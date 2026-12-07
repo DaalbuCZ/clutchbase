@@ -52,6 +52,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/player/access-requests", a.playerAccessRequests)
 	mux.HandleFunc("POST /api/player/access-requests", a.createPlayerAccessRequest)
 	mux.HandleFunc("PATCH /api/player/profile", a.updatePlayerProfile)
+	mux.HandleFunc("GET /api/player/inventory", a.playerInventory)
+	mux.HandleFunc("POST /api/player/inventory/refresh", a.refreshPlayerInventory)
 	mux.HandleFunc("POST /api/player/logout", a.playerLogout)
 	mux.HandleFunc("POST /api/player/matches", a.playerCreateMatch)
 	mux.HandleFunc("POST /api/player/matches/{id}/load", a.playerLoadMatch)

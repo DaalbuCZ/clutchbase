@@ -1581,6 +1581,35 @@ test('leaderboard uses server ranks and stays in the public sidebar', async () =
   } finally { await ui.finish(); }
 });
 
+test('player skins read the Steam inventory only on request', async () => {
+  let refreshes = 0, refreshed = { status: 'public', total: 7, itemsAt: '2026-12-07T10:00:00Z', checkedAt: '2026-12-07T10:00:00Z', items: [
+    { assetId: '2', name: '★ Karambit | Doppler (Factory New)', kind: 'knife', weapon: 'weapon_knife_karambit', exterior: 'Factory New', rarity: 'Covert', rarityColor: 'eb4b4b' },
+    { assetId: '1', name: 'AK-47 | Redline (Field-Tested)', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Field-Tested' }] };
+  const ui = await page('/play#skins', async (url, options) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/inventory') return response({ status: '', items: [], total: 0, itemsAt: null, checkedAt: null });
+    if (url === '/api/player/inventory/refresh' && options.method === 'POST') { refreshes++; return response(refreshed); }
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    assert.ok(document.querySelector('aside').contains(button('Skins')));
+    assert.equal(refreshes, 0);
+    assert.match(document.body.textContent, /read from your public Steam inventory/);
+    await act(async () => button('Read Steam inventory').click());
+    assert.equal(refreshes, 1);
+    const rows = [...document.querySelectorAll('.fleet-table tbody tr')].map((row) => row.textContent);
+    assert.deepEqual(rows, ['★ Karambit | DopplerKnifeFactory NewCovert', 'AK-47 | RedlineWeaponField-Tested—']);
+    assert.match(document.body.textContent, /2 skins from 7 inventory items/);
+    refreshed = { status: 'private', total: 0, itemsAt: null, checkedAt: '2026-12-07T10:01:00Z', items: [] };
+    await act(async () => button('Refresh from Steam').click());
+    assert.match(document.body.textContent, /Your Steam inventory is private/);
+    assert.equal(document.querySelector('.fleet-table'), null);
+  } finally { await ui.finish(); }
+});
+
 test('management opens the leaderboard using its administrator stream', async () => {
   const ui = await page('/manage', async () => response({}));
   try {

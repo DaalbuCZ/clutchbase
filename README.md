@@ -22,6 +22,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Copy another server's SteamID whitelist when creating a server.
 - Stop every server on a machine from one confirmation.
 - Remove a machine registration once it has no servers, revoking its agent token.
+- Players can read their weapon, knife and glove skins from their public Steam inventory.
 - Request a guarded restart on a running managed server without an open match.
   Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.

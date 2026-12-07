@@ -34,11 +34,12 @@ import { useView, viewHash } from "./view";
 import { JoinSteps, PlayerMatchTable, PlayerServerTable, joinSteps } from "./PlayerJoin";
 import { Button } from "./ui";
 import { ArrowLeft } from "lucide-react";
+import { PlayerSkins } from "./PlayerSkins";
 import { entryStatusLabel, formatLabel, tournamentStatusLabel, tournamentStatusState } from "./tournamentLabels";
 import { TournamentTeams } from "./TournamentTeams";
 import "./PlayerExperience.css";
 
-const playerViews = ["servers", "matches", "tournaments", "schedule", "teams", "history", "profile", "stats", "leaderboard", "reports", "access"] as const;
+const playerViews = ["servers", "matches", "tournaments", "schedule", "teams", "history", "profile", "stats", "leaderboard", "skins", "reports", "access"] as const;
 
 type PlayerTournamentCardProps = {
   tournament: Tournament;
@@ -331,6 +332,7 @@ export function PlayerApp() {
             <button className={`nav-item nav-button ${shownView === "schedule" ? "selected" : ""}`} aria-current={shownView === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
             <button className={`nav-item nav-button ${shownView === "stats" ? "selected" : ""}`} aria-current={shownView === "stats" ? "page" : undefined} onClick={() => setView("stats")}>My statistics</button>
             <button className={`nav-item nav-button ${shownView === "leaderboard" ? "selected" : ""}`} aria-current={shownView === "leaderboard" ? "page" : undefined} onClick={() => setView("leaderboard")}>Leaderboard</button>
+            <button className={`nav-item nav-button ${shownView === "skins" ? "selected" : ""}`} aria-current={shownView === "skins" ? "page" : undefined} onClick={() => setView("skins")}>Skins</button>
             <button className={`nav-item nav-button ${shownView === "reports" ? "selected" : ""}`} aria-current={shownView === "reports" ? "page" : undefined} onClick={() => setView("reports")}>My reports</button>
             <button className={`nav-item nav-button ${shownView === "access" ? "selected" : ""}`} aria-current={shownView === "access" ? "page" : undefined} onClick={() => setView("access")}>Access requests</button>
             <button className={`nav-item nav-button ${shownView === "profile" ? "selected" : ""}`} aria-current={shownView === "profile" ? "page" : undefined} onClick={() => setView("profile")}>Profile</button>
@@ -341,7 +343,7 @@ export function PlayerApp() {
       </aside>
       <div className="workspace">
         <main className="content" id="play">
-          <div className="page-heading"><h1>{shownView === "servers" ? "Servers" : shownView === "matches" ? "Matches" : shownView === "tournaments" ? "Tournaments" : shownView === "schedule" ? "Schedule" : shownView === "teams" ? "My team" : shownView === "history" ? "Match history" : shownView === "stats" ? "My statistics" : shownView === "leaderboard" ? "Leaderboard" : shownView === "reports" ? "My reports" : shownView === "access" ? "Access requests" : "Profile"}</h1>{identity?.steamId && <span className="small muted">SteamID {identity.steamId}</span>}</div>
+          <div className="page-heading"><h1>{shownView === "servers" ? "Servers" : shownView === "matches" ? "Matches" : shownView === "tournaments" ? "Tournaments" : shownView === "schedule" ? "Schedule" : shownView === "teams" ? "My team" : shownView === "history" ? "Match history" : shownView === "stats" ? "My statistics" : shownView === "leaderboard" ? "Leaderboard" : shownView === "skins" ? "Skins" : shownView === "reports" ? "My reports" : shownView === "access" ? "Access requests" : "Profile"}</h1>{identity?.steamId && <span className="small muted">SteamID {identity.steamId}</span>}</div>
           {error && <p className="error banner" role="alert">{error}</p>}
           {notice && <p className="small muted" role="status">{notice}</p>}
           {profileNotice && <p className="small muted" role="status">{profileNotice}</p>}
@@ -454,6 +456,7 @@ export function PlayerApp() {
           {identity?.steamId && shownView === "history" && <MatchHistory player />}
           {identity?.steamId && shownView === "stats" && <Statistics player />}
           {identity?.steamId && shownView === "leaderboard" && <Leaderboard player />}
+          {identity?.steamId && shownView === "skins" && <PlayerSkins key={identity.steamId} />}
           {identity?.steamId && shownView === "reports" && <Reports player />}
           {shownView === "access" && <PlayerAccessRequests key={`${identity?.steamId || "anonymous"}:${selectedEntityID}`} identity={identity} hostId={selectedEntityID} />}
           {identity?.steamId && shownView === "schedule" && <FixtureSchedule tournaments={snapshot?.tournaments || []} connected={live} loading={!snapshot} onOpen={(id) => setView("tournaments", id)} />}

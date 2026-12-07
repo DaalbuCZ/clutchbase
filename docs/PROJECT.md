@@ -264,6 +264,17 @@ Steam inventory by default. Skins can also drop after games; these are
 Clutchbase loadout items, not Steam items, and the user will supply the exact
 drop rules later.
 
+Steam inventory import (implemented 2026-12-07): the player Skins page reads
+the signed-in player's own public CS2 inventory from
+`steamcommunity.com/inventory/<steamid>/730/2` only when they press the button,
+at most once per 30 seconds per player (claimed in PostgreSQL) and two reads at
+a time per API process, up to five pages of 1000 items within 8 seconds. Only
+weapon, knife and glove skins are kept in `player_inventories`: asset ID, name,
+kind, weapon class, exterior, rarity and StatTrak. A private inventory clears the
+stored items; a failed read keeps the last copy and says so. Paint kit, seed and
+float are not read, and servers do not apply skins yet. Tested with a recorded
+response shape and a fake Steam transport, not against live Steam.
+
 Skin plugin research (2026-12-07; the choice is still the user's):
 Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
 2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
