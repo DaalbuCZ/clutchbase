@@ -144,3 +144,18 @@ func Hostname(name string) string {
 func ValidHostname(value string) bool {
 	return value != "" && utf8.ValidString(value) && Hostname(value) == value
 }
+
+// ModeLabel names what a server plays. A loaded MatchZy preset replaces the
+// configured game mode while it is active.
+func ModeLabel(settings ServerSettings, activePreset string) string {
+	switch activePreset {
+	case "match":
+		return "Match"
+	case "practice":
+		return "Practice"
+	}
+	if mode, ok := LookupGameMode(settings.GameMode); ok {
+		return mode.Label
+	}
+	return ""
+}

@@ -204,6 +204,11 @@ the new server copies; the API reads that list inside the creation
 transaction, requires whitelist support on the target agent and rejects a
 source that was removed or no longer has a whitelist.
 
+Server mode label (2026-12-07): admin and player snapshots carry `mode`, set
+by the API: "Match" or "Practice" while that MatchZy preset is active (or, for
+a stopped server, configured for the next start), otherwise the configured
+game mode's label. Both server tables show it in a Mode column.
+
 Server names (implemented 2026-12-07): the server Setup section renames a
 server with a revision-checked request, including while it runs. The desired
 state now carries `hostname`, the dashboard name with quotes, backslashes,

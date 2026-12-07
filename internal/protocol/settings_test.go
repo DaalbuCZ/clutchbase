@@ -93,3 +93,23 @@ func TestHostnameIsSafeInsideAQuotedCfgValue(t *testing.T) {
 		}
 	}
 }
+
+func TestModeLabelFollowsThePreset(t *testing.T) {
+	wingman := ServerSettings{GameMode: "wingman", MaxPlayers: 4}
+	match := "match"
+	for _, c := range []struct {
+		host Host
+		want string
+	}{
+		{Host{Settings: wingman, ObservedState: "running"}, "Wingman"},
+		{Host{Settings: wingman, ObservedState: "running", ActivePreset: "practice"}, "Practice"},
+		{Host{Settings: wingman, ObservedState: "stopped", ActivePreset: "practice"}, "Wingman"},
+		{Host{Settings: wingman, ObservedState: "stopped", Preset: &match}, "Match"},
+		{Host{Settings: ServerSettings{GameMode: "unknown"}}, ""},
+	} {
+		c.host.Project(time.Now())
+		if c.host.Mode != c.want {
+			t.Errorf("%+v: mode %q, want %q", c.host, c.host.Mode, c.want)
+		}
+	}
+}

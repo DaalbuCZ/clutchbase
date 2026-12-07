@@ -56,7 +56,7 @@ export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, on
     <div className="fleet-table-wrap">
       <table className="fleet-table">
         <thead>
-          <tr><th>Server</th><th>Status</th><th>Map</th><th className="num">Players</th><th>Address</th><th>Machine</th><th aria-label="Actions" /></tr>
+          <tr><th>Server</th><th>Status</th><th>Map</th><th>Mode</th><th className="num">Players</th><th>Address</th><th>Machine</th><th aria-label="Actions" /></tr>
         </thead>
         <tbody>
           {hosts.map((host) => {
@@ -71,6 +71,7 @@ export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, on
                 </td>
                 <td><span className={`status status-${host.status}`}><i aria-hidden="true" />{statusNames[host.status] || host.status}</span></td>
                 <td>{serverMapLabel(host)}</td>
+                <td>{host.mode || "—"}</td>
                 {(() => { const count = host.status === "running" && host.players != null && host.maxPlayers != null ? `${host.players}/${host.maxPlayers}` : ""; return <td className={count ? "num has-value" : "num"}>{count || "—"}</td>; })()}
                 <td className="mono fleet-address">{connection(host)}</td>
                 <td className="fleet-machine">{machineNames.get(host.machineId) || "—"}</td>

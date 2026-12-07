@@ -1979,3 +1979,19 @@ test('server creation can name a server whose whitelist the API copies', async (
     assert.deepEqual(bodies, [{ name: 'Second', map: 'de_mirage', port: 0, whitelistFrom: 'h1' }]);
   } finally { await ui.finish(); }
 });
+
+test('players see the mode the server reports', async () => {
+  const ui = await page('/play', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    const server = { id: 's', name: 'Friends', address: '127.0.0.1', port: 27015, map: 'de_nuke', mode: 'Wingman', status: 'running', players: 1, maxPlayers: 4, canJoin: true, preset: null, activePreset: '', matchPhase: 'idle', simulated: false };
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-12T10:00:00Z', servers: [server], matches: [] }); });
+    const row = [...document.querySelectorAll('.player-server-table tbody tr')][0];
+    assert.match(row.textContent, /Wingman/);
+    await act(async () => ui.sockets[0].snapshot({ capturedAt: '2026-11-12T10:00:01Z', servers: [{ ...server, mode: 'Match' }], matches: [] }));
+    assert.match(document.querySelector('.player-server-table tbody tr').textContent, /Match/);
+  } finally { await ui.finish(); }
+});

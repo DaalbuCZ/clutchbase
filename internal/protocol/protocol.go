@@ -111,11 +111,13 @@ type Host struct {
 	Status                  string            `json:"status"`
 	Actions                 Actions           `json:"actions"`
 	Removing                bool              `json:"removing"`
-	CanRemove               bool              `json:"-"`
-	Whitelist               []string          `json:"whitelist"`
-	WhitelistHash           string            `json:"-"`
-	WhitelistApplied        bool              `json:"whitelistApplied"`
-	CanWhitelist            bool              `json:"-"`
+	// Mode is what players get: the active MatchZy preset, or the configured game mode.
+	Mode             string   `json:"mode"`
+	CanRemove        bool     `json:"-"`
+	Whitelist        []string `json:"whitelist"`
+	WhitelistHash    string   `json:"-"`
+	WhitelistApplied bool     `json:"whitelistApplied"`
+	CanWhitelist     bool     `json:"-"`
 }
 
 // ReporterInventory describes files last observed by the agent, not loaded code.
@@ -499,6 +501,15 @@ type MachineDesired struct {
 // Project is the single lifecycle/action policy used by reads and mutations.
 func (h *Host) Project(now time.Time) {
 	h.Online = h.LastSeen != nil && now.Sub(*h.LastSeen) < 20*time.Second
+	// A running server reports its preset; otherwise the configured one is what the next start loads.
+	preset := h.ActivePreset
+	if h.ObservedState != "running" {
+		preset = ""
+		if h.Preset != nil {
+			preset = *h.Preset
+		}
+	}
+	h.Mode = ModeLabel(h.Settings, preset)
 	h.AvailableMaps = append([]string{}, Maps...)
 	if h.Online && h.Driver == "managed" && h.WorkshopMapsSeen != nil && !h.WorkshopMapsSeen.After(now) && now.Sub(*h.WorkshopMapsSeen) < 20*time.Second && ValidWorkshopMaps(h.WorkshopMaps) {
 		h.AvailableMaps = append(h.AvailableMaps, h.WorkshopMaps...)

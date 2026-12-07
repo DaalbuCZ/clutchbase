@@ -42,6 +42,7 @@ export type Host = {
   revision: number;
   actions: { changeSettings?: boolean; changePassword?: boolean; openMatch: boolean; start: boolean; stop: boolean; changeMap: boolean; remove: boolean; changeWhitelist: boolean; changePreset: boolean; switchMode: boolean; pauseMatch: boolean; resumeMatch: boolean; updateReporter: boolean; updateGame: boolean; stopAndUpdate?: boolean; cancelGameUpdate?: boolean; changePlayerRooms?: boolean; restart?: boolean; cancelRestart?: boolean };
   removing: boolean;
+  mode?: string;
   settings: ServerSettings;
   settingsApplied: boolean;
   passwordChangePending: boolean;
@@ -148,6 +149,7 @@ export function connection(host: Pick<Host, "address" | "port">): string {
 
 
 export type PlayerServer = {
+  mode?: string;
   availableMaps?: string[];
   workshopMap?: string;
   supportsManualReady?: boolean;

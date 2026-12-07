@@ -21,7 +21,7 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
     <div className="fleet-table-wrap">
       <table className="fleet-table player-server-table">
         <thead>
-          <tr><th>Server</th><th>Status</th><th>Map</th><th className="num">Players</th><th>Room</th><th className="fleet-actions"><span className="visually-hidden">Join</span></th></tr>
+          <tr><th>Server</th><th>Status</th><th>Map</th><th>Mode</th><th className="num">Players</th><th>Room</th><th className="fleet-actions"><span className="visually-hidden">Join</span></th></tr>
         </thead>
         <tbody>
           {servers.map((server) => {
@@ -41,6 +41,7 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
                 </td>
                 <td><span className={`status status-${state}`}><i aria-hidden="true" />{!live ? "Last reported: " : ""}{server.canJoin ? "Ready to join" : server.status}</span></td>
                 <td>{server.workshopMap ? `Workshop ${server.workshopMap}` : server.map ? mapLabel(server.map) : "—"}</td>
+                <td>{server.mode || "—"}</td>
                 <td className="num has-value">{server.status === "running" && server.players != null && server.maxPlayers != null ? `${server.players}/${server.maxPlayers}` : "—"}</td>
                 <td>{room ? <button className="fleet-name" onClick={() => onRoom(room.id)}>{room.title}</button> : <span className="muted">—</span>}</td>
                 <td className="fleet-actions">
