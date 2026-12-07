@@ -19,6 +19,7 @@ import "./ServerDetail.css";
 import { MatchTable } from "./MatchTable";
 import { ServerSettings } from "./ServerSettings";
 import { ServerProfiles } from "./ServerProfiles";
+import { ServerName } from "./ServerName";
 import { PlayerScore } from "./PlayerScore";
 import { PlayerDirectory } from "./PlayerDirectory";
 import { loadBlockerLabels } from "./LoadBlockers";
@@ -943,6 +944,7 @@ function ManagementApp() {
                       {!host.machineId && <p className="small muted">Player access is managed on this server's host.</p>}
                       </>}
                       {serverSection === "setup" && <>
+                      <ServerName host={host} disabled={unavailable || busy === host.id} onRename={(name, revision) => hostCommand(host, "/name", "PUT", { name, revision })} />
                       {host.machineId && <ServerSettings host={host} gameModes={snapshot?.gameModes || []} profiles={snapshot?.serverProfiles || []} disabled={unavailable || busy === host.id}
                         onSave={(settings, revision) => hostCommand(host, "/settings", "PUT", { ...settings, revision })}
                         onPassword={(body, revision) => hostCommand(host, "/join-password", "POST", { ...body, revision })} />}

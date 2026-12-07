@@ -80,3 +80,41 @@ func TestWorkshopMapReplacesStartupMap(t *testing.T) {
 		t.Fatal("accepted a Workshop ID that could inject a command")
 	}
 }
+
+func TestHostnameIsWrittenOnStart(t *testing.T) {
+	m := fixture(t)
+	create(t, m, "friends", 27015)
+	ctx := context.Background()
+	if err := m.Install(ctx, "friends", false); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := m.Dir("friends")
+	config := func() string {
+		data, _ := os.ReadFile(filepath.Join(dir, "server", "game", "csgo", "cfg", "server.cfg"))
+		return string(data)
+	}
+	if err := m.Start(ctx, "friends", "de_nuke"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(config(), "hostname \"friends\"\n") {
+		t.Fatalf("an instance without a hostname must keep its local name: %s", config())
+	}
+	if err := m.SyncHostname("friends", "Friday night crew"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SyncHostname("friends", `x"; rcon_password "y`); err == nil {
+		t.Fatal("accepted a hostname that escapes the cfg value")
+	}
+	if err := m.Stop(ctx, "friends"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx, "friends", "de_nuke"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(config(), "hostname \"Friday night crew\"\n") {
+		t.Fatalf("server.cfg does not use the dashboard name: %s", config())
+	}
+	if got, _ := m.Load("friends"); got.Name != "friends" {
+		t.Fatalf("renaming changed the local instance name: %+v", got)
+	}
+}

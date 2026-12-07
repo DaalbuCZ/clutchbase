@@ -198,6 +198,16 @@ time and sends its settings, and the API rejects non-default settings for an
 agent without settings support and Workshop maps for one without Workshop
 support.
 
+Server names (implemented 2026-12-07): the server Setup section renames a
+server with a revision-checked request, including while it runs. The desired
+state now carries `hostname`, the dashboard name with quotes, backslashes,
+semicolons and control characters replaced by spaces, whitespace collapsed and
+cut to 64 characters. The agent stores it in instance.json and writes it to
+server.cfg on every start, so fleet servers no longer show their local `s-<id>`
+name in game; a rename shows in game after the next start. The local instance
+name, unit and directory never change. Older agents ignore the field. Whether
+CS2 displays every Unicode name correctly is unverified.
+
 Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
 the agent download CS2 once per machine root and build each instance from
 hardlinks, not symlinks, because CS2 locates game/csgo from its resolved

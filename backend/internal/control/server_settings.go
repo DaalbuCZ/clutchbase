@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"strings"
 
 	"clutchbase/internal/protocol"
 	"github.com/jackc/pgx/v5"
@@ -72,6 +73,47 @@ func (a *API) changeServerSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, http.StatusAccepted, map[string]string{"status": "pending"})
+}
+
+// renameServer changes the dashboard name. It is also the in-game hostname,
+// which the agent applies on the server's next start.
+func (a *API) renameServer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Revision *int64 `json:"revision"`
+		Name     string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len(in.Name) > 80 || protocol.Hostname(in.Name) == "" {
+		fail(w, 400, "Provide a server name of up to 80 characters")
+		return
+	}
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	h, ok := lockForSettings(ctx, w, tx, r.PathValue("id"), in.Revision)
+	if !ok {
+		return
+	}
+	if h.Removing {
+		fail(w, 409, "This server is being removed")
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE hosts SET name=$2,revision=revision+1 WHERE id=$1`, h.ID, in.Name); err != nil {
+		internal(w, err)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // changeJoinPassword queues a password for the agent. The API keeps it only

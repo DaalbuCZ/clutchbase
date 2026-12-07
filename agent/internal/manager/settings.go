@@ -62,3 +62,36 @@ func (m *Manager) SyncConfig(ctx context.Context, name string, settings protocol
 	}
 	return password != nil, nil
 }
+
+// SyncHostname stores the in-game name. server.cfg is rewritten on every start,
+// so a running server shows the new name after its next start.
+func (m *Manager) SyncHostname(name, hostname string) error {
+	if !protocol.ValidHostname(hostname) {
+		return errors.New("unsupported hostname")
+	}
+	release, err := m.access(name)
+	if err != nil {
+		return err
+	}
+	defer release()
+	in, err := m.Load(name)
+	if err != nil || in.Hostname == hostname {
+		return err
+	}
+	dir, _ := m.Dir(name)
+	unlock, err := lock(filepath.Join(dir, "operation.lock"))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// Reload under the operation lock so a concurrent settings write is not lost.
+	if in, err = m.Load(name); err != nil {
+		return err
+	}
+	in.Hostname = hostname
+	data, err := json.MarshalIndent(in, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicWrite(filepath.Join(dir, "instance.json"), data)
+}

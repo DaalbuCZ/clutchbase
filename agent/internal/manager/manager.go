@@ -46,7 +46,18 @@ type Instance struct {
 	MaxPlayers int    `json:"maxPlayers,omitempty"`
 	// WorkshopMap is a published file ID that replaces the startup map when set.
 	WorkshopMap string `json:"workshopMap,omitempty"`
+	// Hostname is the dashboard name shown in game; instances without one show Name.
+	Hostname string `json:"hostname,omitempty"`
 }
+
+// DisplayName is the hostname written to server.cfg.
+func (in Instance) DisplayName() string {
+	if protocol.ValidHostname(in.Hostname) {
+		return in.Hostname
+	}
+	return in.Name
+}
+
 type Info struct {
 	Name  string `json:"name"`
 	Port  int    `json:"port"`
@@ -552,7 +563,7 @@ func (m *Manager) writeConfig(in Instance, mapName string) error {
 	if err := os.MkdirAll(cfgDir, 0700); err != nil {
 		return err
 	}
-	config := fmt.Sprintf("// Managed by Clutchbase.\nhostname \"%s\"\nsv_password \"%s\"\nsv_lan 0\ntv_enable 0\ntv_port %d\n", in.Name, in.Password, in.Port+2)
+	config := fmt.Sprintf("// Managed by Clutchbase.\nhostname \"%s\"\nsv_password \"%s\"\nsv_lan 0\ntv_enable 0\ntv_port %d\n", in.DisplayName(), in.Password, in.Port+2)
 	// CS2 resets game cvars on map load, then executes server.cfg. Keep map
 	// commands out of it so reapplying the private settings cannot reload the map.
 	if err := atomicWrite(filepath.Join(cfgDir, "server.cfg"), []byte(config)); err != nil {

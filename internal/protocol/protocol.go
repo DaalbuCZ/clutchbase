@@ -629,6 +629,8 @@ func (h *Host) Project(now time.Time) {
 }
 
 type Desired struct {
+	// Hostname is the dashboard name prepared by Hostname; agents apply it on the next start.
+	Hostname       string          `json:"hostname,omitempty"`
 	Settings       *ServerSettings `json:"settings,omitempty"`
 	PasswordChange *PasswordChange `json:"passwordChange,omitempty"`
 	Restart        *RestartCommand `json:"restart,omitempty"`

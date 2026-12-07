@@ -74,7 +74,7 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	if desired.Preset != nil && !protocol.ValidPreset(*desired.Preset) {
 		return errors.New("unsupported preset")
 	}
-	if (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
+	if (desired.Hostname != "" && !protocol.ValidHostname(desired.Hostname)) || (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
 		return errors.New("backend returned invalid server settings")
 	}
 	if desired.LiveMode != nil && (!protocol.ValidCommandID(desired.LiveMode.ID) || (desired.LiveMode.Mode != "match" && desired.LiveMode.Mode != "practice")) {
@@ -228,7 +228,7 @@ func (m *Managed) applyRestart(ctx context.Context, desired protocol.Desired, co
 	if desired.Preset != nil && !protocol.ValidPreset(*desired.Preset) {
 		return errors.New("unsupported preset")
 	}
-	if (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
+	if (desired.Hostname != "" && !protocol.ValidHostname(desired.Hostname)) || (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
 		return errors.New("backend returned invalid server settings")
 	}
 	if desired.Whitelist != nil {
@@ -404,6 +404,11 @@ func (m *Managed) syncWhitelist(ctx context.Context, desired protocol.Desired) e
 }
 
 func (m *Managed) syncPreset(ctx context.Context, desired protocol.Desired) error {
+	if desired.Hostname != "" {
+		if err := m.Manager.SyncHostname(m.Name, desired.Hostname); err != nil {
+			return err
+		}
+	}
 	if desired.Settings != nil {
 		var password *string
 		if desired.PasswordChange != nil {

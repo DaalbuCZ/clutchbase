@@ -561,7 +561,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	rows, err := tx.Query(r.Context(), "SELECT id,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
+	rows, err := tx.Query(r.Context(), "SELECT id,name,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
 	if err != nil {
 		internal(w, err)
 		return
@@ -572,11 +572,13 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		var whitelist []string
 		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID, passwordID, password string
 		var settings protocol.ServerSettings
-		if err = rows.Scan(&s.ID, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &settings.WorkshopMap, &passwordID, &password); err != nil {
+		var name string
+		if err = rows.Scan(&s.ID, &name, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &settings.WorkshopMap, &passwordID, &password); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
 		}
+		s.Hostname = protocol.Hostname(name)
 		if whitelist != nil {
 			if in.SupportsWhitelist {
 				s.Whitelist = &whitelist

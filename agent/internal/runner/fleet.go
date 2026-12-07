@@ -68,7 +68,7 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		if s.Preset != nil && !protocol.ValidPreset(*s.Preset) {
 			return errors.New("unsupported preset")
 		}
-		if (s.Settings != nil && !s.Settings.Valid()) || (s.PasswordChange != nil && (!s.PasswordChange.Valid() || s.Settings == nil || s.State != "stopped")) {
+		if (s.Hostname != "" && !protocol.ValidHostname(s.Hostname)) || (s.Settings != nil && !s.Settings.Valid()) || (s.PasswordChange != nil && (!s.PasswordChange.Valid() || s.Settings == nil || s.State != "stopped")) {
 			return errors.New("backend returned invalid server settings")
 		}
 		if s.ResultAck != nil && !s.ResultAck.Valid() {

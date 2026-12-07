@@ -11,6 +11,7 @@ bootstrap.window.close();
 const vite = await createServer({ configFile: false, root: new URL('..', import.meta.url).pathname, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 const { ServerSettings } = await vite.ssrLoadModule('/src/ServerSettings.tsx');
 const { ServerProfiles } = await vite.ssrLoadModule('/src/ServerProfiles.tsx');
+const { ServerName } = await vite.ssrLoadModule('/src/ServerName.tsx');
 test.after(() => vite.close());
 
 const modes = [{ name: 'casual', label: 'Casual', maxPlayers: 20 }, { name: 'competitive', label: 'Competitive', maxPlayers: 10 }];
@@ -139,4 +140,30 @@ test('profiles are created, and edits and deletes are blocked once the profile c
     await act(async () => ui.button('Confirm delete').click());
     assert.deepEqual(ui.calls.at(-1), ['delete', 'p2', 2]);
   } finally { await ui.finish(); }
+});
+
+test('renaming trims the name, sends the opened revision and blocks a stale draft', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost:5173/manage' });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const calls = [];
+  const root = createRoot(document.getElementById('root'));
+  const render = (h) => act(async () => root.render(React.createElement(ServerName, { host: h, disabled: false, onRename: async (name, revision) => { calls.push({ name, revision }); return true; } })));
+  const input = () => document.querySelector('input[aria-label="Name for Aim"]');
+  const type = async (value) => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input(), value);
+    await act(async () => input().dispatchEvent(new dom.window.Event('input', { bubbles: true })));
+  };
+  const rename = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Rename');
+  try {
+    await render(host({ machineId: 'm', removing: false }));
+    assert.equal(rename().disabled, true);
+    await type('  Aim night ');
+    await render(host({ machineId: 'm', removing: false, revision: 4 }));
+    assert.equal(rename().disabled, true);
+    assert.match(document.body.textContent, /changed while you were editing/);
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Discard').click());
+    await type('  Aim night ');
+    await act(async () => rename().click());
+    assert.deepEqual(calls, [{ name: 'Aim night', revision: 4 }]);
+  } finally { await act(async () => root.unmount()); }
 });

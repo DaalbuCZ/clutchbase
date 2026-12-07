@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
+	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // GameMode is a fixed CS2 game_type/game_mode pair. Browsers pick a name; only
@@ -117,4 +119,28 @@ func ValidJoinPassword(value string) bool {
 		}
 	}
 	return true
+}
+
+const maxHostnameRunes = 64
+
+// Hostname turns a dashboard server name into a value that is safe inside a
+// quoted cfg string: quotes, backslashes, semicolons and control characters
+// become spaces, runs of whitespace collapse and the result is cut to 64 runes.
+func Hostname(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		if r == '"' || r == '\\' || r == ';' || !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, name)
+	runes := []rune(strings.Join(strings.Fields(clean), " "))
+	if len(runes) > maxHostnameRunes {
+		runes = []rune(strings.TrimSpace(string(runes[:maxHostnameRunes])))
+	}
+	return string(runes)
+}
+
+// ValidHostname accepts only values Hostname would produce unchanged.
+func ValidHostname(value string) bool {
+	return value != "" && utf8.ValidString(value) && Hostname(value) == value
 }

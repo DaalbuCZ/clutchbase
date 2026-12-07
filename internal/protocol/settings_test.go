@@ -3,6 +3,7 @@ package protocol
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,5 +66,30 @@ func TestWorkshopSettings(t *testing.T) {
 	}
 	if plain.Hash() == workshop.Hash() {
 		t.Fatal("a Workshop map must change the settings hash")
+	}
+}
+
+func TestHostnameIsSafeInsideAQuotedCfgValue(t *testing.T) {
+	cases := map[string]string{
+		"Friday night crew":            "Friday night crew",
+		`  Bad "name"; quit \ x  `:     "Bad name quit x",
+		"line\nbreak\tand\x00nul":      "line break and nul",
+		"Šárka's 🎯 aim":                "Šárka's 🎯 aim",
+		"\"\";;":                       "",
+		strings.Repeat("ab", 40):       strings.Repeat("ab", 32),
+		strings.Repeat("a", 63) + " b": strings.Repeat("a", 63),
+	}
+	for in, want := range cases {
+		if got := Hostname(in); got != want {
+			t.Errorf("Hostname(%q) = %q, want %q", in, got, want)
+		}
+		if got := Hostname(in); got != "" && !ValidHostname(got) {
+			t.Errorf("Hostname(%q) produced an invalid value %q", in, got)
+		}
+	}
+	for _, bad := range []string{"", " x", `a"b`, "a;b", "a\nb", "a  b", strings.Repeat("a", 65), "\xff"} {
+		if ValidHostname(bad) {
+			t.Errorf("ValidHostname accepted %q", bad)
+		}
 	}
 }
