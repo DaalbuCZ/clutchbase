@@ -129,6 +129,32 @@ UI copy preference: remove pointless subheadings, decorative eyebrow labels,
 marketing taglines, and redundant headings. Keep meaningful field/status labels.
 This preference is also recorded in `AGENTS.md`.
 
+## Decisions (2026-12-07)
+
+Server management is the priority gap. The next work adds dashboard-editable
+join passwords, game modes, server profiles, Workshop downloads and a shared
+per-machine CS2 install.
+
+The UI will be rebuilt with a dense, dark layout inspired by Auto-Tournament's
+workflow, without copying its styling or assets. It uses shared tokens and
+components and avoids generic AI-styled decoration and explanatory filler.
+
+Skins (option A): a per-server opt-in skin changer for private friend servers,
+off by default. The user accepted that Valve's server rules prohibit giving
+players items they do not own and that this risks a GSLT ban; the dashboard
+must state this before enabling it. Players start with the skins from their own
+Steam inventory by default. Skins can also drop after games; these are
+Clutchbase loadout items, not Steam items, and the user will supply the exact
+drop rules later.
+
+State consistency: each published workspace is read in one PostgreSQL
+`REPEATABLE READ READ ONLY` transaction, including the player projection, so a
+snapshot never mixes data from before and after a commit. Each snapshot carries
+`version` (the database snapshot xmax); clients discard any snapshot older than
+the one shown. Remaining client work: hold only IDs and revision-stamped drafts
+instead of copies of server objects, and block confirmations whose revision the
+server has moved past.
+
 ## Ownership and dependencies
 
 Auto-Tournament, cs2-server-manager, and Ready Up were inspiration only. Their

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { APIError, connection, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
+import { APIError, connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
 import type { Host, Machine, MatchRoom, Workspace } from "./api";
 import { connectLive } from "./live";
 import { PlayerApp } from "./PlayerApp";
@@ -113,9 +113,7 @@ function ManagementApp() {
   const matchHosts = hosts.filter((host) => host.actions.openMatch);
   const selectedMatchHost = matchHosts.find((host) => host.id === matchHostID) || matchHosts[0];
   const accept = (next: Workspace) =>
-    setSnapshot((previous) =>
-      !previous || next.capturedAt >= previous.capturedAt ? next : previous,
-    );
+    setSnapshot((previous) => newerSnapshot(previous, next));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [live, setLive] = useState(false);

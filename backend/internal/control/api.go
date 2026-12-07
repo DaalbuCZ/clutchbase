@@ -195,9 +195,17 @@ func lockHost(ctx context.Context, tx pgx.Tx, id string) (protocol.Host, error) 
 	}
 	return scan(tx.QueryRow(ctx, "SELECT "+columns+" FROM hosts WHERE id=$1 AND removed_at IS NULL", id))
 }
-func (a *API) workspace(ctx context.Context) (protocol.Workspace, error) {
+func (a *API) workspace(ctx context.Context) (state protocol.Workspace, err error) {
+	err = a.withSnapshot(ctx, func(ctx context.Context) error {
+		state, err = a.readWorkspace(ctx)
+		return err
+	})
+	return state, err
+}
+
+func (a *API) readWorkspace(ctx context.Context) (protocol.Workspace, error) {
 	capturedAt := time.Now().UTC()
-	rows, err := a.DB.Query(ctx, "SELECT "+columns+" FROM hosts WHERE removed_at IS NULL ORDER BY created_at, id")
+	rows, err := a.q(ctx).Query(ctx, "SELECT "+columns+" FROM hosts WHERE removed_at IS NULL ORDER BY created_at, id")
 	if err != nil {
 		return protocol.Workspace{}, err
 	}
@@ -242,12 +250,14 @@ func (a *API) workspace(ctx context.Context) (protocol.Workspace, error) {
 		hosts[i].Actions.StopAndUpdate = hosts[i].Actions.StopAndUpdate && !openRooms[hosts[i].ID]
 	}
 	hostByID := make(map[string]protocol.Host, len(hosts))
-	for _, host := range hosts { hostByID[host.ID] = host }
+	for _, host := range hosts {
+		hostByID[host.ID] = host
+	}
 	for i := range matches {
 		host, found := hostByID[matches[i].HostID]
 		matches[i].CanReopen = matches[i].CanReopen && found && host.Actions.OpenMatch && hostHasMap(host, matches[i].Map)
 	}
-	rows, err = a.DB.Query(ctx, `SELECT steam_id, game_name FROM players ORDER BY lower(game_name), steam_id`)
+	rows, err = a.q(ctx).Query(ctx, `SELECT steam_id, game_name FROM players ORDER BY lower(game_name), steam_id`)
 	if err != nil {
 		return protocol.Workspace{}, err
 	}
@@ -263,7 +273,7 @@ func (a *API) workspace(ctx context.Context) (protocol.Workspace, error) {
 	if err := rows.Err(); err != nil {
 		return protocol.Workspace{}, err
 	}
-	return protocol.Workspace{CapturedAt: capturedAt.Format("2006-01-02T15:04:05.000000000Z"), Hosts: hosts, Matches: matches, Teams: teams, Tournaments: tournaments, Maps: protocol.Maps, Machines: machines, Presets: protocol.Presets, Players: players}, nil
+	return protocol.Workspace{Version: snapshotVersion(ctx), CapturedAt: capturedAt.Format("2006-01-02T15:04:05.000000000Z"), Hosts: hosts, Matches: matches, Teams: teams, Tournaments: tournaments, Maps: protocol.Maps, Machines: machines, Presets: protocol.Presets, Players: players}, nil
 }
 func (a *API) list(w http.ResponseWriter, r *http.Request) {
 	state, err := a.workspace(r.Context())

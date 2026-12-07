@@ -95,7 +95,7 @@ export function tournamentMatchProgress(match: Pick<TournamentMatch, "status" | 
   if (match.vetoStep > 0) return { key: "veto", label: "Map veto" };
   return { key: "pending", label: "Ready to start" };
 }
-export type Workspace = { capturedAt: string; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
+export type Workspace = { version: string; capturedAt: string; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
 
 export function tournamentSeriesDecided(bestOf: number, teamA?: number | null, teamB?: number | null): boolean {
   const target = Math.floor(bestOf / 2) + 1;
@@ -160,6 +160,7 @@ export type PlayerServer = {
   joinBlocker?: string;
 };
 export type PlayerWorkspace = {
+  version: string;
   capturedAt: string;
   steamId: string;
   gameName: string;
@@ -181,4 +182,14 @@ export function presetName(value: string | null): string {
 }
 export function presetStatus(value: string): string {
   return ({ verified: "Runtime verified", pending: "Awaiting runtime verification", unknown: "Runtime mode unavailable", mismatch: "Running mode differs from selected preset" } as Record<string, string>)[value] || "";
+}
+
+// Database snapshot versions only increase, so an older state arriving late is discarded.
+export function newerSnapshot<T extends { version: string }>(previous: T | null, next: T): T {
+  if (!previous) return next;
+  try {
+    return BigInt(next.version) >= BigInt(previous.version) ? next : previous;
+  } catch {
+    return next;
+  }
 }

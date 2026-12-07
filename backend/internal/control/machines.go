@@ -48,7 +48,7 @@ func validReport(in protocol.Report) bool {
 }
 
 func (a *API) machines(ctx context.Context) ([]protocol.Machine, error) {
-	rows, err := a.DB.Query(ctx, `SELECT id,name,address,driver,last_seen,storage_total,storage_available,cpu_percent,memory_total,memory_available,(SELECT count(*) FROM hosts WHERE machine_id=machines.id AND removed_at IS NULL) FROM machines ORDER BY created_at,id`)
+	rows, err := a.q(ctx).Query(ctx, `SELECT id,name,address,driver,last_seen,storage_total,storage_available,cpu_percent,memory_total,memory_available,(SELECT count(*) FROM hosts WHERE machine_id=machines.id AND removed_at IS NULL) FROM machines ORDER BY created_at,id`)
 	if err != nil {
 		return nil, err
 	}

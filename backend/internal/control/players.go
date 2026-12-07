@@ -54,6 +54,7 @@ type playerServer struct {
 
 type playerWorkspace struct {
 	Maps        []string              `json:"maps"`
+	Version     string                `json:"version"`
 	CapturedAt  string                `json:"capturedAt"`
 	SteamID     string                `json:"steamId"`
 	GameName    string                `json:"gameName"`
@@ -167,26 +168,11 @@ func (a *API) playerState(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	state, err := a.workspace(r.Context())
+	out, _, err := a.playerSnapshot(r.Context(), p.SteamID, p.GameName)
 	if err != nil {
 		internal(w, err)
 		return
 	}
-	out := projectPlayer(state, p.SteamID)
-	out.GameName = p.GameName
-	out.Matches, err = a.playerMatches(r.Context(), p.SteamID)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	a.projectPlayerRoomActions(&out, state, p.SteamID)
-	team, err := a.playerTeam(r.Context(), p.SteamID)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	out.Team = team
-	out.Tournaments = projectPlayerTournaments(state.Tournaments, p.SteamID, team)
 	respond(w, 200, out)
 }
 
@@ -226,7 +212,7 @@ func playerJoinBlocker(h protocol.Host) string {
 }
 
 func projectPlayer(state protocol.Workspace, steamID string) playerWorkspace {
-	out := playerWorkspace{CapturedAt: state.CapturedAt, SteamID: steamID, Maps: state.Maps, Servers: []playerServer{}, Tournaments: []protocol.Tournament{}}
+	out := playerWorkspace{Version: state.Version, CapturedAt: state.CapturedAt, SteamID: steamID, Maps: state.Maps, Servers: []playerServer{}, Tournaments: []protocol.Tournament{}}
 	for _, h := range state.Hosts {
 		allowed := false
 		for _, id := range h.Whitelist {
@@ -539,4 +525,25 @@ func (a *API) verifySteam(ctx context.Context, v url.Values, returnTo string) (s
 		return "", invalid
 	}
 	return id, nil
+}
+
+// playerSnapshot projects a player's view from one consistent database snapshot.
+func (a *API) playerSnapshot(ctx context.Context, steamID, gameName string) (out playerWorkspace, state protocol.Workspace, err error) {
+	err = a.withSnapshot(ctx, func(ctx context.Context) error {
+		if state, err = a.workspace(ctx); err != nil {
+			return err
+		}
+		out = projectPlayer(state, steamID)
+		out.GameName = gameName
+		if out.Matches, err = a.playerMatches(ctx, steamID); err != nil {
+			return err
+		}
+		a.projectPlayerRoomActions(&out, state, steamID)
+		if out.Team, err = a.playerTeam(ctx, steamID); err != nil {
+			return err
+		}
+		out.Tournaments = projectPlayerTournaments(state.Tournaments, steamID, out.Team)
+		return nil
+	})
+	return out, state, err
 }

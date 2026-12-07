@@ -145,6 +145,7 @@ type Workspace struct {
 	Teams       []Team       `json:"teams"`
 	Tournaments []Tournament `json:"tournaments"`
 	Presets     []string     `json:"presets"`
+	Version     string       `json:"version"`
 	CapturedAt  string       `json:"capturedAt"`
 	Hosts       []Host       `json:"hosts"`
 	Matches     []Match      `json:"matches"`

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { connection, request, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
+import { connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
 import type { PlayerMatch, PlayerServer, PlayerWorkspace, Tournament } from "./api";
 import { connectLive } from "./live";
 import { MatchHistory } from "./MatchHistory";
@@ -166,7 +166,7 @@ export function PlayerApp() {
     if (!identity?.steamId) return;
     return connectLive<PlayerWorkspace>("player", undefined,
       (next) => {
-        setSnapshot((previous) => !previous || next.capturedAt >= previous.capturedAt ? next : previous);
+        setSnapshot((previous) => newerSnapshot(previous, next));
         setError("");
       },
       (online) => {
