@@ -11,7 +11,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
-    "lucide-react": "0.468.0",
+    "lucide-react": "1.88.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
