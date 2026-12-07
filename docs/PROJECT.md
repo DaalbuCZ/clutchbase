@@ -150,8 +150,11 @@ Matches page (room table plus a room page) and the player `/play` join flow
 are rebuilt: players see shared servers as a table with a copy-connect button,
 rooms as a table with their own rooms first, and each room page shows four
 steps (pick a side, ready up, load, connect) derived only from the room
-snapshot, with the current step's actions beside it. Tournaments, history and
-the remaining pages still use older markup styled by the unified rules.
+snapshot, with the current step's actions beside it. Match history is one
+dense list with a headline score per room; tournaments are a table plus a
+page with the bracket ahead of a collapsed team list; players are a table
+that shows which servers already whitelist each SteamID. Statistics,
+leaderboard, schedule, reports and teams use the unified rules unchanged.
 
 Server settings (implemented 2026-12-07): stopped managed servers have a game
 mode (competitive, casual, wingman, deathmatch, arms race) and player slots
