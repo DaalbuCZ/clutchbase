@@ -455,8 +455,10 @@ Evaluate/pin compatible independently licensed releases, verify loaded plugins
 and allowed/denied real client joins, and fail closed before replacing
 passwords. Reference: https://shobhit-pathak.github.io/MatchZy/configuration/ .
 Dashboard Steam sign-in/groups waits until the UI is shared with other people.
-The Docker image build and a delete operation for stopped fleet instances
-remain small open items.
+Stopped fleet servers can now be removed (see below). The Docker image was
+built and run on 2026-12-07: it applied all 64 migrations to an empty
+PostgreSQL 18 database, served the dashboard, rejected unauthenticated API
+calls and created a server profile.
 
 ## Dependency security update (2026-10-23)
 
