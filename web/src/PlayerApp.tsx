@@ -119,6 +119,9 @@ function PlayerTournamentCard({ tournament, live, busy, teamName, onAction, onWi
   </article>;
 }
 
+// A close confirmation is only valid for the room state it was opened on.
+const roomKey = (match: PlayerMatch) => `${match.settingsRevision ?? ""}:${match.rosterFingerprint ?? ""}:${match.loadStatus ?? ""}`;
+
 export function PlayerApp() {
   const fragmentInvite = window.location.hash.startsWith("#teams?") ? new URLSearchParams(window.location.hash.split("?", 2)[1]).get("invite") || "" : "";
   const initialInvite = fragmentInvite || (window.location.hash === "#teams" ? sessionStorage.getItem("clutchbase-pending-invite") || "" : "");
@@ -132,7 +135,7 @@ export function PlayerApp() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyMatch, setBusyMatch] = useState("");
-  const [confirmPlayerClose, setConfirmPlayerClose] = useState("");
+  const [confirmPlayerClose, setConfirmPlayerClose] = useState<{ id: string; key: string } | null>(null);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [busyTeam, setBusyTeam] = useState(false);
   const [teamInvite, setTeamInvite] = useState("");
@@ -242,7 +245,7 @@ export function PlayerApp() {
   }
   async function manageOwnRoom(match: PlayerMatch, action: "load" | "close") {
     setBusyMatch(match.id); setError("");
-    try { await request("", `/player/matches/${match.id}/${action}`, { method: "POST" }); setConfirmPlayerClose(""); }
+    try { await request("", `/player/matches/${match.id}/${action}`, { method: "POST" }); setConfirmPlayerClose(null); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not update match room"); }
     finally { setBusyMatch(""); }
   }
@@ -405,7 +408,7 @@ export function PlayerApp() {
                 {match.manualReady && match.loadStatus === "" && matchServer && !matchServer.supportsManualReady && <p className="small error" role="status">The host must update the agent and reporter before loading this match with in-game ready.</p>}
                 {matchServer?.gameBuildStatus === "outdated" && <p className="small error" role="status">{!live && "Last reported: "}CS2 server update available. Connections may fail until the host updates it.</p>}
                 <RoomLiveScore score={match.liveScore} connected={live} active={match.matchPhase === "live" || match.matchPhase === "paused"} />
-                {match.actions.close && (confirmPlayerClose !== match.id ? <button className="secondary" disabled={!live || busyMatch === match.id} onClick={() => setConfirmPlayerClose(match.id)}>Close room</button> : <div className="team-confirmation"><p>Close this unstarted room?</p><button className="secondary" disabled={!live || busyMatch === match.id} onClick={() => void manageOwnRoom(match, "close")}>Confirm close room</button><button className="secondary" disabled={busyMatch === match.id} onClick={() => setConfirmPlayerClose("")}>Keep room</button></div>)}
+                {match.actions.close && (confirmPlayerClose?.id !== match.id ? <button className="secondary" disabled={!live || busyMatch === match.id} onClick={() => setConfirmPlayerClose({ id: match.id, key: roomKey(match) })}>Close room</button> : <div className="team-confirmation">{confirmPlayerClose.key !== roomKey(match) ? <p className="error" role="alert">The room changed. Keep it and review before closing.</p> : <p>Close this unstarted room?</p>}<button className="secondary" disabled={!live || busyMatch === match.id || confirmPlayerClose.key !== roomKey(match)} onClick={() => void manageOwnRoom(match, "close")}>Confirm close room</button><button className="secondary" disabled={busyMatch === match.id} onClick={() => setConfirmPlayerClose(null)}>Keep room</button></div>)}
 
                 <MatchLineups participants={match.participants} playersPerSide={match.playersPerSide} ctPlayers={match.ctPlayers} tPlayers={match.tPlayers}
                   renderPlayer={(participant, index) => <div className="match-player" key={`${participant.side}-${index}`}><PlayerScore participant={participant} matchId={match.id} online={live} showReady={match.status === "open"} compact /><PlayerRoomRemove match={match} participant={participant} connected={live} /></div>}

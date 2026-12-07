@@ -1884,3 +1884,21 @@ test('room creator removes a participant only after confirming the current roste
     assert.doesNotMatch(document.body.textContent,/Remove Friend/);
   } finally { await ui.finish(); }
 });
+
+test('room creator cannot confirm closing a room that changed after the confirmation opened', async () => {
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Owner'});if(url==='/api/player/matches/room/close'){calls.push(url);return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
+  const owner={gameName:'Owner',side:'ct',ready:false,stats:null,reportedStats:null};
+  const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',status:'open',players:1,playersPerSide:2,ctPlayers:1,tPlayers:0,ready:0,participants:[owner],joined:true,mySide:'ct',myReady:false,settingsRevision:1,rosterFingerprint:'first',actions:{close:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
+  const state={capturedAt:'2026-11-17T10:00:00Z',servers:[],matches:[room],tournaments:[]};
+  try {
+    await ui.render(); const socket=ui.sockets[0]; await act(async()=>{socket.open();socket.snapshot(state)});
+    await act(async()=>button('Close room').click());
+    await act(async()=>socket.snapshot({...state,matches:[{...room,players:2,tPlayers:1,rosterFingerprint:'second'}]}));
+    assert.match(document.body.textContent,/The room changed/);
+    assert.equal(button('Confirm close room').disabled,true);
+    await act(async()=>button('Keep room').click());
+    await act(async()=>button('Close room').click());
+    await act(async()=>button('Confirm close room').click());
+    assert.deepEqual(calls,['/api/player/matches/room/close']);
+  } finally { await ui.finish(); }
+});

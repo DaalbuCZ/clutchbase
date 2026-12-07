@@ -206,9 +206,11 @@ State consistency: each published workspace is read in one PostgreSQL
 `REPEATABLE READ READ ONLY` transaction, including the player projection, so a
 snapshot never mixes data from before and after a commit. Each snapshot carries
 `version` (the database snapshot xmax); clients discard any snapshot older than
-the one shown. Remaining client work: hold only IDs and revision-stamped drafts
-instead of copies of server objects, and block confirmations whose revision the
-server has moved past.
+the one shown. Client state holds only IDs and revision-stamped drafts, never
+copies of server objects; dialogs look their object up in the current snapshot.
+Every confirmation records the revision (or room state) it was opened on and
+disables its confirm button with a notice once the snapshot moves past it, and
+mutating requests carry that revision so the server rejects a stale action.
 
 ## Ownership and dependencies
 

@@ -88,6 +88,9 @@ function hostAttentionReasons(host: Host): string[] {
   return reasons;
 }
 
+// A close confirmation is only valid for the room state it was opened on.
+const closeKey = (match: MatchRoom) => `${match.settingsRevision}:${match.loadStatus ?? ""}:${match.setupUnloaded ? 1 : 0}`;
+
 export function App() {
   return window.location.pathname === "/manage" ? <ManagementApp /> : <PlayerApp />;
 }
@@ -122,11 +125,11 @@ function ManagementApp() {
   const [adding, setAdding] = useState<"machine" | "server" | "match" | "tournament" | null>(null);
   const [busy, setBusy] = useState("");
   const [winnerSelections, setWinnerSelections] = useState<Record<string, string>>({});
-  const [confirmRemoval, setConfirmRemoval] = useState("");
+  const [confirmRemoval, setConfirmRemoval] = useState<{ id: string; revision: number } | null>(null);
   const [confirmRestart, setConfirmRestart] = useState<{ id: string; revision: number } | null>(null);
   const [confirmUpdate, setConfirmUpdate] = useState<{ id: string; revision: number } | null>(null);
-  const [confirmCloseMatch, setConfirmCloseMatch] = useState("");
-  const [confirmEndMatch, setConfirmEndMatch] = useState("");
+  const [confirmCloseMatch, setConfirmCloseMatch] = useState<{ id: string; key: string } | null>(null);
+  const [confirmEndMatch, setConfirmEndMatch] = useState<{ id: string; revision: number } | null>(null);
   const [editingMatch, setEditingMatch] = useState<{ id: string; settingsRevision: number } | null>(null);
   const [editingResult, setEditingResult] = useState<{ id: string; resultRevision?: number } | null>(null);
   const [view, setView, selectedEntityID] = useView(managementViews, "overview");
@@ -137,7 +140,7 @@ function ManagementApp() {
   const previousServer = useRef("");
   useEffect(() => {
     setServerSection("setup");
-    setConfirmRemoval("");
+    setConfirmRemoval(null);
     setConfirmUpdate(null);
     setRoster(null);
   }, [selectedServerID]);
@@ -190,7 +193,8 @@ function ManagementApp() {
     agentToken: string;
     rotated?: boolean;
   } | null>(null);
-  const [rotationTarget, setRotationTarget] = useState<Machine | null>(null);
+  const [rotationTargetID, setRotationTarget] = useState<string | null>(null);
+  const rotationTarget = rotationTargetID ? machines.find((machine) => machine.id === rotationTargetID) ?? null : null;
   const [rotationError, setRotationError] = useState("");
 
   function signOut() {
@@ -208,7 +212,7 @@ function ManagementApp() {
     setEditingMatch(null);
     setEditingResult(null);
     setView("servers");
-    setConfirmRemoval("");
+    setConfirmRemoval(null);
     setRoster(null);
   }
   async function refresh() {
@@ -252,7 +256,7 @@ function ManagementApp() {
         method: remove ? "DELETE" : "PATCH",
         body: JSON.stringify({ ...patch, revision: host.revision }),
       });
-      setConfirmRemoval("");
+      setConfirmRemoval(null);
       setRoster(null);
       await refresh();
     } catch (err) {
@@ -467,8 +471,8 @@ function ManagementApp() {
   async function closeMatch(match: MatchRoom) {
     setBusy(match.id); setError("");
     try {
-      await request(token, `/matches/${match.id}`, { method: "PATCH", body: JSON.stringify({ status: "closed", confirmLoaded: match.loadStatus === "complete" && confirmCloseMatch === match.id }) });
-      setConfirmCloseMatch("");
+      await request(token, `/matches/${match.id}`, { method: "PATCH", body: JSON.stringify({ status: "closed", confirmLoaded: match.loadStatus === "complete" && confirmCloseMatch?.id === match.id && confirmCloseMatch.key === closeKey(match) }) });
+      setConfirmCloseMatch(null);
       await refresh();
     } catch (err) { setError(message(err)); }
     finally { setBusy(""); }
@@ -486,11 +490,9 @@ function ManagementApp() {
     } finally { setBusy(""); }
   }
 
-  async function endMatch(match: MatchRoom) {
-    const host = hosts.find((item) => item.id === match.hostId);
-    if (!host) return;
+  async function endMatch(match: MatchRoom, revision: number) {
     setBusy(match.id); setError("");
-    try { await request(token, `/matches/${match.id}/end`, { method: "POST", body: JSON.stringify({ revision: host.revision }) }); setConfirmEndMatch(""); await refresh(); }
+    try { await request(token, `/matches/${match.id}/end`, { method: "POST", body: JSON.stringify({ revision }) }); setConfirmEndMatch(null); await refresh(); }
     catch (err) { setError(message(err)); }
     finally { setBusy(""); }
   }
@@ -705,7 +707,7 @@ function ManagementApp() {
                   <span className="machine-meta">{m.online ? (m.driver === "simulated" ? "Simulated agent" : "Agent connected") : m.lastSeen ? "Agent disconnected" : "Waiting for agent"}</span>
                   {m.online && m.driver === "managed" && <span className="machine-meta">{m.storage ? `${storageSize(m.storage.availableBytes)} free of ${storageSize(m.storage.totalBytes)}` : "Storage unavailable"}</span>}
                   <MachineResources machine={m} live={live} />
-                  <button className="text-button" disabled={unavailable || !!busy} onClick={() => { setRotationError(""); setRotationTarget(m); }}>Replace agent token</button>
+                  <button className="text-button" disabled={unavailable || !!busy} onClick={() => { setRotationError(""); setRotationTarget(m.id); }}>Replace agent token</button>
                 </div>
               ))}
             </div>
@@ -968,17 +970,18 @@ function ManagementApp() {
                       </label>
                       </>}
                       {serverSection === "updates" && <>
-                      {host.actions.remove && confirmRemoval !== host.id && (
-                        <button className="text-button" disabled={busy === host.id || unavailable} onClick={() => setConfirmRemoval(host.id)}>
+                      {host.actions.remove && confirmRemoval?.id !== host.id && (
+                        <button className="text-button" disabled={busy === host.id || unavailable} onClick={() => setConfirmRemoval({ id: host.id, revision: host.revision })}>
                           Remove server
                         </button>
                       )}
-                      {host.actions.remove && confirmRemoval === host.id && (
+                      {host.actions.remove && confirmRemoval?.id === host.id && (
                         <div role="group" aria-label={`Remove ${host.name}`}>
                           <p className="small muted">Remove {host.name}? Its installation will be retained on the machine.</p>
+                          {confirmRemoval.revision !== host.revision && <p className="error" role="alert">The server changed. Cancel and review its current state.</p>}
                           <div className="heading-actions">
-                            <button className="secondary" disabled={busy === host.id} onClick={() => setConfirmRemoval("")}>Cancel</button>
-                            <button className="secondary" disabled={busy === host.id || unavailable} onClick={() => void update(host, {}, true)}>Confirm removal</button>
+                            <button className="secondary" disabled={busy === host.id} onClick={() => setConfirmRemoval(null)}>Cancel</button>
+                            <button className="secondary" disabled={busy === host.id || unavailable || confirmRemoval.revision !== host.revision} onClick={() => void update(host, {}, true)}>Confirm removal</button>
                           </div>
                         </div>
                       )}
@@ -1046,13 +1049,13 @@ function ManagementApp() {
                 </div>}
                 <div className="admin-match-actions">
                 <RoomReopen id={match.id} title={match.title} revision={match.settingsRevision} allowed={!!match.canReopen} connected={live} token={token} />
-                {match.canEnd && <div className="server-footer">{confirmEndMatch !== match.id ? <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => setConfirmEndMatch(match.id)}>End MatchZy match</button> : <><span className="small">End this match without a winner?</span><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => void endMatch(match)}>Confirm end match</button><button className="secondary" onClick={() => setConfirmEndMatch("")}>Cancel</button></>}</div>}
+                {match.canEnd && matchHost && <div className="server-footer">{confirmEndMatch?.id !== match.id ? <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => setConfirmEndMatch({ id: match.id, revision: matchHost.revision })}>End MatchZy match</button> : <><span className={confirmEndMatch.revision !== matchHost.revision ? "small error" : "small"} role={confirmEndMatch.revision !== matchHost.revision ? "alert" : undefined}>{confirmEndMatch.revision !== matchHost.revision ? "The server changed. Cancel and review the match before ending it." : "End this match without a winner?"}</span><button className="secondary" disabled={busy === match.id || unavailable || confirmEndMatch.revision !== matchHost.revision} onClick={() => void endMatch(match, confirmEndMatch.revision)}>Confirm end match</button><button className="secondary" onClick={() => setConfirmEndMatch(null)}>Cancel</button></>}</div>}
                 {matchHost?.matchControlAction === "end" && matchHost?.matchControlStatus === "pending" && <p className="small muted" role="status">Waiting for MatchZy to confirm the match has ended…</p>}
                 {match.canEditResult && <div className="server-footer"><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => { setEditingResult({ id: match.id, resultRevision: match.resultRevision }); setResultError(""); }}>{match.resultCT == null ? "Record result" : "Edit result"}</button></div>}
                 {match.status === "open" && <div className="server-footer">
                   {match.canEdit && <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => { setEditingMatch({ id: match.id, settingsRevision: match.settingsRevision }); setMatchEditError(""); }}>Edit room</button>}
-                  {match.canClose && confirmCloseMatch !== match.id && <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => match.loadStatus === "complete" ? setConfirmCloseMatch(match.id) : void closeMatch(match)}>{busy === match.id ? "Saving…" : "Close match room"}</button>}
-                  {match.canClose && confirmCloseMatch === match.id && <><span className="small">Closing the room does not end the MatchZy match or stop the server.</span><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => void closeMatch(match)}>Confirm close room</button><button className="secondary" disabled={busy === match.id} onClick={() => setConfirmCloseMatch("")}>Cancel</button></>}
+                  {match.canClose && confirmCloseMatch?.id !== match.id && <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => match.loadStatus === "complete" ? setConfirmCloseMatch({ id: match.id, key: closeKey(match) }) : void closeMatch(match)}>{busy === match.id ? "Saving…" : "Close match room"}</button>}
+                  {match.canClose && confirmCloseMatch?.id === match.id && <><span className={confirmCloseMatch.key !== closeKey(match) ? "small error" : "small"} role={confirmCloseMatch.key !== closeKey(match) ? "alert" : undefined}>{confirmCloseMatch.key !== closeKey(match) ? "The room changed. Cancel and review it before closing." : "Closing the room does not end the MatchZy match or stop the server."}</span><button className="secondary" disabled={busy === match.id || unavailable || confirmCloseMatch.key !== closeKey(match)} onClick={() => void closeMatch(match)}>Confirm close room</button><button className="secondary" disabled={busy === match.id} onClick={() => setConfirmCloseMatch(null)}>Cancel</button></>}
                 </div>}
                 </div>
               </div>
@@ -1158,6 +1161,11 @@ function ManagementApp() {
           {resultError && <p className="error" role="alert">{resultError}</p>}
           <div className="heading-actions"><button className="primary" type="submit" disabled={busy === editingResult.id || !live || !canSaveResult}>{busy === editingResult.id ? "Saving…" : "Save result"}</button>{currentResultMatch?.resultCT != null && <button type="button" className="secondary" disabled={busy === editingResult.id || !live || !canSaveResult} onClick={() => void saveResult(editingResult, null)}>Clear result</button>}</div>
         </form>
+      </Dialog>}
+      {rotationTargetID && !rotationTarget && <Dialog onClose={() => setRotationTarget(null)}>
+        <h2 id="modal-title">Machine removed</h2>
+        <p className="muted">This machine is no longer in the current server state, so its token cannot be replaced.</p>
+        <div className="heading-actions"><button className="secondary" onClick={() => setRotationTarget(null)}>Close</button></div>
       </Dialog>}
       {rotationTarget && <Dialog onClose={() => { if (busy !== `rotate:${rotationTarget.id}`) setRotationTarget(null); }}>
         <h2 id="modal-title">Replace agent token for {rotationTarget.name}?</h2>
