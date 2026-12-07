@@ -489,7 +489,8 @@ is idempotent on an existing database.
 pgx 5.9.2 → 5.13.0 and coder/websocket 1.8.15 → 1.8.16, plus in-range npm
 updates. pgx 5.13 requires Go 1.26, which is now the minimum (the Docker
 builder already used it). lucide-react moved to 1.88.0 (pinned): every icon
-name still type-checks. TypeScript 7 is a major update and was not taken. npm audit and govulncheck v1.10.0 reported no
+name still type-checks. TypeScript moved to 7.0.2 (the native compiler); the
+existing tsconfig needed no changes and a planted type error is still reported. npm audit and govulncheck v1.10.0 reported no
 vulnerabilities; Go race/integration tests, frontend tests and the Docker
 image build passed.
 
