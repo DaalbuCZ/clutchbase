@@ -15,10 +15,6 @@
 .public-tournament-entries { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }
 .public-tournament-entries summary { cursor: pointer; font-weight: 600; }
 .public-tournament-entries .machine-list { margin-top: 10px; }
-.tournament-picker .tournament-list-item { padding: 16px 20px; }
-.tournament-picker .tournament-list-main { gap: 4px; }
-.tournament-picker .tournament-list-main small { line-height: 1.4; }
 @media (max-width: 540px) {
   .public-room-card .server-footer button { width: 100%; }
-  .tournament-picker .tournament-list-item { padding: 14px; }
 }

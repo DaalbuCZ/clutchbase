@@ -34,6 +34,8 @@ import { useView, viewHash } from "./view";
 import { JoinSteps, PlayerMatchTable, PlayerServerTable, joinSteps } from "./PlayerJoin";
 import { Button } from "./ui";
 import { ArrowLeft } from "lucide-react";
+import { entryStatusLabel, formatLabel, tournamentStatusLabel, tournamentStatusState } from "./tournamentLabels";
+import { TournamentTeams } from "./TournamentTeams";
 import "./PlayerExperience.css";
 
 const playerViews = ["servers", "matches", "tournaments", "schedule", "teams", "history", "profile", "stats", "leaderboard", "reports", "access"] as const;
@@ -71,19 +73,18 @@ function matchNextStep(match: PlayerMatch, server: PlayerServer | undefined, liv
 function PlayerTournamentCard({ tournament, live, busy, teamName, onAction, onWithdraw, onViewMatches, onDispute }: PlayerTournamentCardProps) {
   return <article className="server-card match-card tournament-card" id={`tournament-${tournament.id}`} tabIndex={-1}>
     <div className="server-body public-tournament-body">
-      <div className="server-card-head">
-        <div><h2>{tournament.name}</h2><p className="server-meta">{tournament.format === "round_robin" ? "Round robin" : tournament.format === "double_elimination" ? "Double elimination" : "Single elimination"} · Best of {tournament.bestOf} · {tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.entries.length} {tournament.entries.length === 1 ? "team" : "teams"}</p></div>
-        <span className={`state-pill ${tournament.status === "active" ? "state-running" : "state-stopped"}`}>{tournament.status}</span>
+      <div className="room-head">
+        <div><h2>{tournament.name}</h2><p className="server-meta">{formatLabel(tournament.format)} · Best of {tournament.bestOf} · {tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.entries.length} {tournament.entries.length === 1 ? "team" : "teams"}</p></div>
+        <span className={`status status-${tournamentStatusState(tournament.status)}`}><i aria-hidden="true" />{tournamentStatusLabel(tournament.status)}</span>
       </div>
       <TournamentProgress tournament={tournament} />
       <div className="public-tournament-actions">
       {tournament.canRegisterTeam && <button className="primary" disabled={!live || busy} onClick={() => onAction(`/player/tournaments/${tournament.id}/register`)}>Register {teamName}</button>}
       {tournament.canCheckInTeam && <button className="primary" disabled={!live || busy} onClick={() => onAction(`/player/tournaments/${tournament.id}/checkin`)}>Check in {teamName}</button>}
       <TournamentWithdrawal tournament={tournament} teamName={teamName} live={live} busy={busy} onWithdraw={onWithdraw} />
-      {tournament.myEntryStatus && <p className="small muted">{tournament.status === "cancelled" ? "Archived team entry" : "Your team"}: {tournament.myEntryStatus}</p>}
+      {tournament.myEntryStatus && <p className="small muted">{tournament.status === "cancelled" ? "Archived team entry" : "Your team"}: {entryStatusLabel(tournament.myEntryStatus)}</p>}
       </div>
       <TournamentStandings tournament={tournament} />
-      {tournament.entries.length > 0 && <details className="public-tournament-entries"><summary>Teams ({tournament.entries.length})</summary><div className="machine-list">{tournament.entries.map((entry) => <div className="machine-row" key={entry.teamId}><strong>{entry.teamName}</strong><span className="small muted">{entry.status}</span></div>)}</div></details>}
       {tournament.matches.length > 0 && <TournamentBracket format={tournament.format} matches={tournament.matches} label={`${tournament.name} ${tournament.format === "round_robin" ? "fixtures" : "bracket"}`} renderMatch={(match) => {
         const active = !!match.teamA && !!match.teamB && match.status === "pending";
         const progress = tournamentMatchProgress(match);
@@ -112,6 +113,7 @@ function PlayerTournamentCard({ tournament, live, busy, teamName, onAction, onWi
           {match.roomId && <><p className="small muted">Match room · {match.roomStatus || "pending"}{match.map && ` · ${mapLabel(match.map)}`}</p><button className="secondary" onClick={() => onViewMatches(match.roomId!)}>View match room</button></>}
         </div>;
       }} />}
+      <TournamentTeams tournament={tournament} />
       {tournament.winnerTeamId && <p role="status">Champion: {tournament.entries.find((entry) => entry.teamId === tournament.winnerTeamId)?.teamName || "Champion decided"}</p>}
     </div>
   </article>;

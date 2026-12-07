@@ -277,14 +277,14 @@ test('team check-in shows the server stage and waits for the next snapshot', asy
     assert.match(document.body.textContent, /0 of 1 teams checked in/);
     await act(async () => button('Check in Alpha').click());
     assert.equal(checkinRequested, true);
-    assert.match(document.body.textContent, /Your team: registered/);
+    assert.match(document.body.textContent, /Your team: Registered/);
     await act(async () => socket.snapshot({
       capturedAt: '2026-11-14T10:00:01Z', servers: [], matches: [],
       team: { id: 'alpha', name: 'Alpha', captainSteamId: '76561198154367261', members: [{ steamId: '76561198154367261', gameName: 'Friend' }] },
       tournaments: [{ id: 'cup', name: 'Saturday cup', playersPerSide: 1, bestOf: 1, mapPool: [], status: 'checkin', winnerTeamId: '', entries: [{ teamId: 'alpha', teamName: 'Alpha', status: 'checked_in', members: 1 }], matches: [], myEntryStatus: 'checked_in', canRegisterTeam: false, canCheckInTeam: false }],
     }));
     assert.match(document.body.textContent, /1 teams checked in/);
-    assert.match(document.body.textContent, /Your team: checked_in/);
+    assert.match(document.body.textContent, /Your team: Checked in/);
   } finally { await ui.finish(); }
 });
 
@@ -1062,10 +1062,10 @@ test('tournament withdrawal confirms the current registration and waits for the 
     assert.match(document.body.textContent, /Registration is closed, so the team cannot rejoin/);
     await act(async () => button('Confirm withdrawal').click());
     assert.deepEqual(selection, { teamRevision: 0, teamId: 'team', entryStatus: 'checked_in', phase: 'checkin' });
-    assert.match(document.body.textContent, /Your team: checked_in/);
+    assert.match(document.body.textContent, /Your team: Checked in/);
     assert.match(document.body.textContent, /Waiting for the updated tournament/);
     await act(async () => ui.sockets[0].snapshot(snapshot({ ...tournament, entries: [], myEntryStatus: '', canWithdrawTeam: false }, '2026-11-15T10:00:01Z')));
-    assert.doesNotMatch(document.body.textContent, /Your team: checked_in/);
+    assert.doesNotMatch(document.body.textContent, /Your team: Checked in/);
     assert.equal(document.querySelector('.tournament-withdrawal'), null);
   } finally { await ui.finish(); }
 });
@@ -1174,11 +1174,11 @@ test('admin cancellation confirms and waits for the canonical cancelled tourname
     assert.match(document.body.textContent, /cannot be undone/);
     await act(async () => button('Confirm cancellation').click());
     assert.deepEqual(cancelled, { phase: 'checkin' });
-    assert.match(document.querySelector('.tournament-card .state-pill').textContent, /checkin/);
+    assert.match(document.querySelector('.tournament-card .room-head .status').textContent, /Team check-in/);
     assert.match(document.body.textContent, /Waiting for the updated tournament/);
     current = { ...current, capturedAt: '2026-11-15T10:00:01Z', tournaments: [{ ...cup, status: 'cancelled', canCancel: false }] };
     await act(async () => ui.sockets[0].snapshot(current));
-    assert.match(document.querySelector('.tournament-card .state-pill').textContent, /cancelled/);
+    assert.match(document.querySelector('.tournament-card .room-head .status').textContent, /Cancelled/);
     assert.match(document.body.textContent, /Tournament cancelled. No fixtures were started/);
     assert.equal(document.querySelector('.team-confirmation'), null);
   } finally { await ui.finish(); }

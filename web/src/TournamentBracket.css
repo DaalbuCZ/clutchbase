@@ -2,11 +2,14 @@
 .tournament-bracket { align-items: start; gap: 16px; padding: 8px 4px 16px; scroll-padding-inline: 12px; scrollbar-color: var(--accent-line) var(--surface); }
 .tournament-bracket:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .bracket-round { flex-basis: clamp(240px, 27vw, 300px); scroll-margin: 14px; }
-.bracket-round > h3 { position: sticky; top: 0; z-index: 1; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); }
-.bracket-round.is-current-round > h3 { border-color: var(--accent-line); color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
-.bracket-round-matches { gap: 12px; }
+.bracket-round > h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 0 2px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.bracket-round.is-current-round > h3 { color: var(--text); }
+.bracket-round-matches { gap: 8px; }
 .bracket-match { min-width: 0; overflow-wrap: anywhere; }
-.bracket-match button, .bracket-match select, .bracket-match a { min-height: 36px; }
+.bracket-match button, .bracket-match select, .bracket-match a { min-height: 28px; font-size: 12px; }
+
+.bracket-match > p { margin: 0; }
+
 .bracket-round-nav { position: sticky; left: 0; z-index: 2; display: flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .bracket-round-nav > span { padding: 0 4px; white-space: nowrap; }
 .bracket-round-nav button { display: grid; min-width: 36px; min-height: 36px; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); color: var(--text); background: var(--surface-3); font-size: 12px; }
@@ -21,3 +24,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .tournament-bracket { scroll-behavior: smooth; }
 }
+.tournament-teams > summary { width: fit-content; cursor: pointer; color: var(--text-muted); font-size: 13px; }
+.tournament-teams[open] > summary { margin-bottom: 8px; color: var(--text); }
+.tournament-teams ul { display: grid; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); list-style: none; }
+.tournament-teams li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.tournament-teams li:last-child { border-bottom: 0; }
+.tournament-teams li span { color: var(--text-muted); }
+.tournament-card > .server-body { display: flex; flex-direction: column; gap: 14px; }
+.tournament-card > .server-body > * { margin-top: 0; margin-bottom: 0; }

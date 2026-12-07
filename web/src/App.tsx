@@ -6,6 +6,8 @@ import { APIError, connection, newerSnapshot, request, presetName, presetStatus,
 import type { Host, Machine, MatchRoom, Workspace } from "./api";
 import { connectLive } from "./live";
 import { PlayerApp } from "./PlayerApp";
+import { formatLabel, tournamentStatusLabel, tournamentStatusState } from "./tournamentLabels";
+import { TournamentTeams } from "./TournamentTeams";
 import { MatchHistory } from "./MatchHistory";
 import { Statistics } from "./Statistics";
 import { Leaderboard } from "./Leaderboard";
@@ -1066,11 +1068,9 @@ function ManagementApp() {
             <div className="page-heading"><h1 id="tournaments-heading">Tournaments</h1><button className="primary" disabled={!live} onClick={() => setAdding("tournament")}><Plus aria-hidden="true" className="icon" />Create tournament</button></div>
             <TournamentPicker tournaments={snapshot?.tournaments || []} loading={!snapshot} selectedID={selectedTournamentID} onSelect={(id) => setView("tournaments", id)} onBack={() => setView("tournaments")} />
             <div className="server-grid">{(selectedTournament ? [selectedTournament] : []).map((tournament) => <article className="server-card match-card tournament-card" id={`tournament-${tournament.id}`} tabIndex={-1} key={tournament.id}><div className="server-body">
-              <div className="server-card-head"><div><h2>{tournament.name}</h2><p className="server-meta">{tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.entries.length} {tournament.entries.length === 1 ? "team" : "teams"}</p></div><span className={`state-pill ${tournament.status === "active" ? "state-running" : "state-stopped"}`}>{tournament.status}</span></div>
+              <div className="room-head"><div><h2>{tournament.name}</h2><p className="server-meta">{formatLabel(tournament.format)} · Best of {tournament.bestOf} · {tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.mapPool.map(mapName).join(", ")}</p></div><span className={`status status-${tournamentStatusState(tournament.status)}`}><i aria-hidden="true" />{tournamentStatusLabel(tournament.status)}</span></div>
               <TournamentProgress tournament={tournament} />
               <TournamentStandings tournament={tournament} />
-              <div className="machine-list">{tournament.entries.map((entry) => <div className="machine-row" key={entry.teamId}><strong>{entry.teamName}</strong><span className="small muted">{entry.status} · {entry.members}/{tournament.playersPerSide} players</span></div>)}</div>
-              <p className="small muted">{tournament.format === "round_robin" ? "Round robin" : tournament.format === "double_elimination" ? "Double elimination" : "Single elimination"} · Best of {tournament.bestOf} · {tournament.mapPool.map(mapName).join(" · ")}</p>
               {tournament.canCheckIn && <button className="secondary" disabled={!live || busy.includes(tournament.id)} onClick={() => void tournamentAction(`/tournaments/${tournament.id}/checkin`, { method: "POST" })}>Close registration and start check-in</button>}
               {tournament.status === "open" && tournament.entries.length < 2 && <p className="small muted">Registration stays open until at least two teams sign up.</p>}
               {tournament.canBuildBracket && <button className="primary" disabled={!live || busy.includes(tournament.id)} onClick={() => void tournamentAction(`/tournaments/${tournament.id}/bracket`, { method: "POST" })}>{tournament.format === "round_robin" ? "Generate fixtures" : "Generate bracket"}</button>}
@@ -1117,6 +1117,7 @@ function ManagementApp() {
                 </form>}
               </div>;
               }} />}
+              <TournamentTeams tournament={tournament} />
             </div></article>)}</div>
           </section>}
           {view === "players" && <section className="match-rooms" id="players" aria-labelledby="players-heading">

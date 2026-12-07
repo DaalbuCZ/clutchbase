@@ -845,14 +845,14 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
 .bracket-round { display: grid; flex: 0 0 270px; align-content: start; gap: 10px; }
 .bracket-round > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 0 2px 8px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 12px; font-weight: 650; }
 .bracket-round-matches { display: grid; gap: 10px; }
-.bracket-match { position: relative; display: grid; gap: 7px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.bracket-match { position: relative; display: grid; gap: 4px; padding: 10px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .bracket-round:not(:last-child) .bracket-match::after { position: absolute; top: 50%; right: -16px; width: 12px; height: 1px; background: var(--border-strong); content: ""; }
 .bracket-match-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .bracket-state { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); background: var(--surface-2); font-size: 10px; line-height: 1; white-space: nowrap; }
 .bracket-state-complete, .bracket-state-live { border-color: var(--ok-line); color: var(--ok); background: var(--surface-3); }
 .bracket-state-decision, .bracket-state-result { border-color: var(--warn-line); color: var(--warn); background: var(--surface-3); }
 .bracket-state-veto, .bracket-state-ready { border-color: var(--info-line); color: var(--info); background: var(--surface-3); }
-.bracket-match > .bracket-team { padding: 8px 10px; border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text); }
+.bracket-match > .bracket-team { padding: 5px 8px; border-radius: var(--radius); background: var(--surface-2); color: var(--text); }
 .bracket-match > .bracket-team-winner { border: 1px solid var(--ok-line); background: var(--surface-3); color: var(--ok); }
 .bracket-match-complete { border-color: var(--ok-bg); }
 .bracket-match-live { border-color: var(--ok-line); box-shadow: inset 3px 0 var(--ok); }
@@ -1099,7 +1099,7 @@ dialog::backdrop { background: var(--scrim); }
 .btn-danger { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
 .btn-sm { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .btn:disabled, .primary:disabled, .secondary:disabled, .text-button:disabled { opacity: 0.4; cursor: not-allowed; }
-.server-card, .room-live-score, .stats-summary article, .tournament-list-item, .match-side, .attention-panel, .machine-list, .maintenance-panel, .bracket-match, .veto-panel, .match-admin-controls, .match-ready-to-load, .overview-metric, .overview-panel, .tournament-progress, .tournament-standings, .public-tournament-entries, .admin-match-details, .empty, .team-confirmation { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; }
+.server-card, .room-live-score, .stats-summary article, .match-side, .attention-panel, .machine-list, .maintenance-panel, .bracket-match, .veto-panel, .match-admin-controls, .match-ready-to-load, .overview-metric, .overview-panel, .tournament-progress, .tournament-standings, .public-tournament-entries, .admin-match-details, .empty, .team-confirmation { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; }
 .attention-panel { margin: 0 0 16px; padding: 10px 12px; border-color: var(--warn-line); }
 .attention-panel h2 { font-size: 13px; }
 .state-pill, .status-badge, .simulation, .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
@@ -1122,3 +1122,4 @@ dialog::backdrop { background: var(--scrim); }
 .close { display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; padding: 0; }
 a.primary, a.secondary { text-decoration: none; }
 .logout, .sidebar .logout { justify-content: flex-start; text-align: left; }
+[tabindex="-1"]:focus { outline: none; }
