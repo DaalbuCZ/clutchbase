@@ -484,6 +484,15 @@ quick start was run the same day under a separate project name and port: a
 machine registration survived an app container restart, so startup migration
 is idempotent on an existing database.
 
+## Dependency update (2026-12-07)
+
+pgx 5.9.2 → 5.13.0 and coder/websocket 1.8.15 → 1.8.16, plus in-range npm
+updates. pgx 5.13 requires Go 1.26, which is now the minimum (the Docker
+builder already used it). lucide-react 1.x and TypeScript 7 are major updates
+and were not taken. npm audit and govulncheck v1.10.0 reported no
+vulnerabilities; Go race/integration tests, frontend tests and the Docker
+image build passed.
+
 ## Dependency security update (2026-10-23)
 
 Upgraded pgx from v5.7.6 to v5.9.2 to address the GitHub dependency alerts.

@@ -59,7 +59,7 @@ place. Once sent, the update must finish or fail before the server can start.
 3. Open http://127.0.0.1:8080/manage and enter `CLUTCHBASE_ADMIN_TOKEN`. In Komodo, find it in the stack's Environment settings; this is separate from the machine-agent token.
 4. Choose **Connect machine**, enter a name and its game hostname/IP, and save
    the displayed agent command privately. The agent credential is shown once.
-5. Build the agent with Go 1.25+ (`make build`) and run that command on the Linux
+5. Build the agent with Go 1.26+ (`make build`) and run that command on the Linux
    game machine. Install SteamCMD and required OS libraries first. Use your HTTPS
    API origin for remote machines; loopback HTTP works for local development.
 6. Once the machine is online, choose **Create server**, select a machine and map,
@@ -200,7 +200,7 @@ remain protected; the recorded match score is not changed by a correction.
 
 ## Local development
 
-Requirements: Go 1.25+, Node.js 24+, npm, PostgreSQL 18 (or Compose for the database).
+Requirements: Go 1.26+, Node.js 24+, npm, PostgreSQL 18 (or Compose for the database).
 
 ```bash
 cp .env.example .env
