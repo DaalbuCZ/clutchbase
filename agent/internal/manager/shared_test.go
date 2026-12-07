@@ -122,6 +122,12 @@ func TestSharedInstallLinksOneDownload(t *testing.T) {
 	if !sameInode(t, filepath.Join(bravo, binary), filepath.Join(m.sharedDir(), "game", "bin", "linuxsteamrt64", "cs2")) {
 		t.Fatal("start must relink a changed shared install")
 	}
+	if got := string(mustRead(t, filepath.Join(bravo, casual))); got != "shipped 2\n" {
+		t.Fatalf("an unedited shipped config must follow the update, got %q", got)
+	}
+	if got := string(mustRead(t, filepath.Join(alpha, casual))); got != "mp_roundtime 2\n" {
+		t.Fatalf("relinking replaced an edited config: %q", got)
+	}
 	if hasMetamod(mustRead(t, filepath.Join(bravo, "server", "game", "csgo", "gameinfo.gi"))) {
 		t.Fatal("Metamod must not spread to instances that never had it")
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -21,8 +22,11 @@ import (
 // not symlinks: CS2 resolves its own executable path to find game/csgo, so a
 // symlinked binary would load the shared, unconfigured game directory.
 
-// privatePaths are copied into an instance once and never replaced afterwards:
-// they hold per-server config, plugins, logs and Workshop downloads.
+// privatePaths are copied into an instance instead of linked: they hold
+// per-server config, plugins, logs and Workshop downloads. A private file is
+// replaced on relink only while it still matches the shipped copy it came from
+// (recorded in shippedManifest), so Valve's updates reach unedited files and
+// local edits are never overwritten.
 var privatePaths = []string{
 	"game/csgo/cfg",
 	"game/csgo/addons",
@@ -35,6 +39,60 @@ var privatePaths = []string{
 // gameinfoPath is rebuilt from the shared copy on every link so CS2 updates
 // apply, keeping an instance's Metamod search path when it had one.
 const gameinfoPath = "game/csgo/gameinfo.gi"
+
+// shippedManifest maps each private file's relative path to the hash of the
+// shared copy it was last taken from.
+const shippedManifest = "shared-private.json"
+
+func fileHash(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func readShipped(dir string) map[string]string {
+	shipped := map[string]string{}
+	if data, err := os.ReadFile(filepath.Join(dir, shippedManifest)); err == nil {
+		_ = json.Unmarshal(data, &shipped)
+	}
+	return shipped
+}
+
+// syncPrivate copies a shipped private file when the instance lacks it or still
+// holds the previously shipped version, and records what it now matches.
+func syncPrivate(src, dest, rel string, before, after map[string]string) error {
+	sum, err := fileHash(src)
+	if err != nil {
+		return err
+	}
+	current, err := fileHash(dest)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	case current == sum:
+		after[rel] = sum
+		return nil
+	case before[rel] == "" || current != before[rel]:
+		// Edited locally, or present before tracking began: leave it alone.
+		if before[rel] != "" {
+			after[rel] = before[rel]
+		}
+		return nil
+	}
+	if err := copyFile(src, dest); err != nil {
+		return err
+	}
+	after[rel] = sum
+	return nil
+}
 
 func (m *Manager) sharedDir() string { return filepath.Join(m.Root, "shared", "cs2") }
 
@@ -177,6 +235,7 @@ func (m *Manager) linkShared(name string) error {
 	if !gameFilesPresent(shared) {
 		return errors.New("the shared CS2 install is missing; reinstall the server")
 	}
+	before, after := readShipped(dir), map[string]string{}
 	err := filepath.WalkDir(shared, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -201,10 +260,7 @@ func (m *Manager) linkShared(name string) error {
 		case !entry.Type().IsRegular() || filepath.ToSlash(rel) == gameinfoPath:
 			return nil
 		case isPrivate(rel):
-			if _, err := os.Lstat(dest); err == nil {
-				return nil
-			}
-			return copyFile(path, dest)
+			return syncPrivate(path, dest, filepath.ToSlash(rel), before, after)
 		}
 		return linkFile(path, dest)
 	})
@@ -212,6 +268,13 @@ func (m *Manager) linkShared(name string) error {
 		return err
 	}
 	if err = m.mergeGameinfo(shared, serverDir); err != nil {
+		return err
+	}
+	manifest, err := json.Marshal(after)
+	if err != nil {
+		return err
+	}
+	if err = atomicWrite(filepath.Join(dir, shippedManifest), manifest); err != nil {
 		return err
 	}
 	if !gameFilesPresent(serverDir) {

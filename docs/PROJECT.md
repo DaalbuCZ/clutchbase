@@ -223,7 +223,10 @@ Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
 the agent download CS2 once per machine root and build each instance from
 hardlinks, not symlinks, because CS2 locates game/csgo from its resolved
 executable path. Config, addons, logs, Workshop folders and gameinfo.gi stay
-private; gameinfo.gi is regenerated from the shared copy and keeps an existing
+private. Private files are copied, and `shared-private.json` records the hash of
+the shipped copy each came from: a relink replaces a private file only while it
+still matches that hash, so Valve's updated defaults reach unedited files and
+local edits are kept. Files that existed before this tracking are left alone; gameinfo.gi is regenerated from the shared copy and keeps an existing
 Metamod line. A CS2 update rewrites the shared copy, so the agent refuses it
 unless every server on the machine is stopped, and stopped servers relink on
 their next start. The machine strip offers "Stop all" when two or more of its
