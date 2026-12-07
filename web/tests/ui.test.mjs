@@ -1584,12 +1584,15 @@ test('leaderboard uses server ranks and stays in the public sidebar', async () =
 });
 
 test('player skins read the Steam inventory only on request', async () => {
-  let refreshes = 0, refreshed = { status: 'public', total: 7, itemsAt: '2026-12-07T10:00:00Z', checkedAt: '2026-12-07T10:00:00Z', items: [
+  let chosen, refreshes = 0, refreshed = { status: 'public', total: 7, itemsAt: '2026-12-07T10:00:00Z', checkedAt: '2026-12-07T10:00:00Z', loadoutRevision: 1, loadout: [
+    { slot: 'knife', label: 'Knife', team: 'ct', assetId: '2', chosen: false }, { slot: 'knife', label: 'Knife', team: 't', assetId: '2', chosen: false },
+    { slot: 'weapon_ak47', label: 'AK-47', team: 'ct', assetId: '1', chosen: false }, { slot: 'weapon_ak47', label: 'AK-47', team: 't', assetId: '1', chosen: false }], items: [
     { assetId: '2', name: '★ Karambit | Doppler (Factory New)', kind: 'knife', weapon: 'weapon_knife_karambit', exterior: 'Factory New', rarity: 'Covert', rarityColor: 'eb4b4b' },
     { assetId: '1', name: 'AK-47 | Redline (Field-Tested)', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Field-Tested' }] };
   const ui = await page('/play#skins', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
-    if (url === '/api/player/inventory') return response({ status: '', items: [], total: 0, itemsAt: null, checkedAt: null });
+    if (url === '/api/player/inventory') return response({ status: '', items: [], total: 0, itemsAt: null, checkedAt: null, loadout: [], loadoutRevision: 0 });
+    if (url === '/api/player/loadout' && options.method === 'PUT') { chosen = JSON.parse(options.body); return response({ ...refreshed, loadoutRevision: 2, loadout: refreshed.loadout.map((entry) => entry.team === 't' && entry.slot === 'weapon_ak47' ? { ...entry, assetId: '', chosen: true } : entry) }); }
     if (url === '/api/player/inventory/refresh' && options.method === 'POST') { refreshes++; return response(refreshed); }
     if (url === '/api/player/state') return response({ servers: [], matches: [] });
     throw new Error(`Unexpected fetch ${url}`);
@@ -1602,10 +1605,17 @@ test('player skins read the Steam inventory only on request', async () => {
     assert.match(document.body.textContent, /read from your public Steam inventory/);
     await act(async () => button('Read Steam inventory').click());
     assert.equal(refreshes, 1);
-    const rows = [...document.querySelectorAll('.fleet-table tbody tr')].map((row) => row.textContent);
+    const rows = [...document.querySelectorAll('details .fleet-table tbody tr')].map((row) => row.textContent);
     assert.deepEqual(rows, ['★ Karambit | DopplerKnifeFactory NewCovert', 'AK-47 | RedlineWeaponField-Tested—']);
     assert.match(document.body.textContent, /2 skins from 7 inventory items/);
-    refreshed = { status: 'private', total: 0, itemsAt: null, checkedAt: '2026-12-07T10:01:00Z', items: [] };
+    const ak = document.querySelector('select[aria-label="AK-47 skin for T"]');
+    assert.equal(ak.value, 'auto');
+    assert.match(ak.textContent, /Automatic · AK-47 \| Redline · Field-Tested/);
+    await act(async () => { ak.value = ''; ak.dispatchEvent(new ui.window.Event('change', { bubbles: true })); });
+    assert.deepEqual(chosen, { revision: 1, team: 't', slot: 'weapon_ak47', assetId: '' });
+    assert.equal(document.querySelector('select[aria-label="AK-47 skin for T"]').value, '');
+    assert.equal(document.querySelector('select[aria-label="AK-47 skin for CT"]').value, 'auto');
+    refreshed = { status: 'private', total: 0, itemsAt: null, checkedAt: '2026-12-07T10:01:00Z', items: [], loadout: [], loadoutRevision: 3 };
     await act(async () => button('Refresh from Steam').click());
     assert.match(document.body.textContent, /Your Steam inventory is private/);
     assert.equal(document.querySelector('.fleet-table'), null);

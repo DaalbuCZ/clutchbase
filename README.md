@@ -23,7 +23,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Stop every server on a machine from one confirmation.
 - Remove a machine registration once it has no servers, revoking its agent token.
 - See the names of players on each running server (from the game's A2S_PLAYER reply).
-- Players can read their weapon, knife and glove skins from their public Steam inventory.
+- Players can read their weapon, knife and glove skins from their public Steam inventory and choose one per weapon and team (not yet applied in game).
 - Request a guarded restart on a running managed server without an open match.
   Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.

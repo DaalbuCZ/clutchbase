@@ -54,6 +54,9 @@ type playerInventory struct {
 	Total     int             `json:"total"`
 	ItemsAt   *time.Time      `json:"itemsAt"`
 	CheckedAt *time.Time      `json:"checkedAt"`
+	// Loadout is the effective choice per slot and team, derived from Items.
+	Loadout         []LoadoutEntry `json:"loadout"`
+	LoadoutRevision int64          `json:"loadoutRevision"`
 }
 
 type steamTag struct {
@@ -193,16 +196,27 @@ func (a *API) fetchInventory(ctx context.Context, steamID string) ([]InventoryIt
 }
 
 func (a *API) readInventory(ctx context.Context, steamID string) (playerInventory, error) {
-	inv := playerInventory{Items: []InventoryItem{}}
-	var raw []byte
-	err := a.DB.QueryRow(ctx, `SELECT status,items,total,items_at,checked_at FROM player_inventories WHERE steam_id=$1`, steamID).Scan(&inv.Status, &raw, &inv.Total, &inv.ItemsAt, &inv.CheckedAt)
+	inv := playerInventory{Items: []InventoryItem{}, Loadout: []LoadoutEntry{}}
+	var raw, chosen []byte
+	// One statement, so the items and the choices come from the same snapshot.
+	err := a.DB.QueryRow(ctx, `SELECT status,items,total,items_at,checked_at,loadout_revision,
+		COALESCE((SELECT jsonb_agg(jsonb_build_object('team',team,'slot',slot,'assetId',asset_id)) FROM player_loadouts l WHERE l.steam_id=i.steam_id),'[]')
+		FROM player_inventories i WHERE steam_id=$1`, steamID).Scan(&inv.Status, &raw, &inv.Total, &inv.ItemsAt, &inv.CheckedAt, &inv.LoadoutRevision, &chosen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return inv, nil
 	}
 	if err != nil {
 		return inv, err
 	}
-	return inv, json.Unmarshal(raw, &inv.Items)
+	var choices []loadoutChoice
+	if err = json.Unmarshal(raw, &inv.Items); err != nil {
+		return inv, err
+	}
+	if err = json.Unmarshal(chosen, &choices); err != nil {
+		return inv, err
+	}
+	inv.Loadout = effectiveLoadout(inv.Items, choices)
+	return inv, nil
 }
 
 func (a *API) playerInventory(w http.ResponseWriter, r *http.Request) {
@@ -255,13 +269,13 @@ func (a *API) refreshPlayerInventory(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errPrivate):
 		// A private inventory withdraws what was read before.
-		_, err = a.DB.Exec(ctx, `UPDATE player_inventories SET status='private',items='[]',total=0,items_at=NULL,checked_at=now() WHERE steam_id=$1`, p.SteamID)
+		_, err = a.DB.Exec(ctx, `UPDATE player_inventories SET status='private',items='[]',total=0,items_at=NULL,checked_at=now(),loadout_revision=loadout_revision+1 WHERE steam_id=$1`, p.SteamID)
 	case err != nil:
 		_, err = a.DB.Exec(ctx, `UPDATE player_inventories SET status='unavailable',checked_at=now() WHERE steam_id=$1`, p.SteamID)
 	default:
 		var raw []byte
 		if raw, err = json.Marshal(items); err == nil {
-			_, err = a.DB.Exec(ctx, `UPDATE player_inventories SET status='public',items=$2,total=$3,items_at=now(),checked_at=now() WHERE steam_id=$1`, p.SteamID, raw, max(total, 0))
+			_, err = a.DB.Exec(ctx, `UPDATE player_inventories SET status='public',items=$2,total=$3,items_at=now(),checked_at=now(),loadout_revision=loadout_revision+1 WHERE steam_id=$1`, p.SteamID, raw, max(total, 0))
 		}
 	}
 	if err != nil {

@@ -295,6 +295,18 @@ weapon tag is ignored. Seed and float are not read, and servers do not apply
 skins yet. Tested with a recorded
 response shape and a fake Steam transport, not against live Steam.
 
+Loadout choices (implemented 2026-12-07): the Skins page lists one slot per
+weapon class the inventory has a skin for, plus knife and gloves, with a CT and
+a T choice each: Automatic (the first inventory skin for that slot, which is
+the default when nothing is chosen), Default skin, or a specific owned skin.
+Choices live in `player_loadouts` and are checked against
+`player_inventories.loadout_revision`, which every choice and inventory read
+increments; a stale or foreign choice is rejected and the page reloads the
+server's loadout. A choice whose skin left the inventory falls back to
+Automatic. Steam does not expose which skin a player has equipped in their own
+game loadout, so Automatic is only a guess. Nothing applies these choices on a
+server yet.
+
 Skin plugin research (2026-12-07; the choice is still the user's):
 Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
 2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
