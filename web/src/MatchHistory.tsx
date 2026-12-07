@@ -3,6 +3,7 @@ import { connectLive } from "./live";
 import type { MatchParticipant } from "./api";
 import { request } from "./api";
 import { PlayerScore } from "./PlayerScore";
+import { mapLabel } from "./AdminServerFleet";
 import "./MatchHistory.css";
 
 type HistoryPage = {
@@ -10,6 +11,17 @@ type HistoryPage = {
   nextCursor: string;
   matches: { id: string; title: string; hostName: string; map: string; createdAt: string; resultCT: number | null; resultT: number | null; reportedCT: number | null; reportedT: number | null; seriesMatch: boolean; seriesTeam1: number | null; seriesTeam2: number | null; seriesMaps?: { number: number; map: string; team1: number | null; team2: number | null }[]; resultRevision: number; canEditResult: boolean; removedHost: boolean; participants: MatchParticipant[] }[];
 };
+
+type HistoryMatch = HistoryPage["matches"][number];
+
+// The one score worth reading at a glance: manual beats reported, a series shows maps won.
+function HeadlineScore({ match }: { match: HistoryMatch }) {
+  const [a, b, label] = match.seriesMatch && match.seriesTeam1 != null && match.seriesTeam2 != null ? [match.seriesTeam1, match.seriesTeam2, "maps"]
+    : match.resultCT != null && match.resultT != null ? [match.resultCT, match.resultT, "manual"]
+    : match.reportedCT != null && match.reportedT != null ? [match.reportedCT, match.reportedT, "reported"] : [null, null, ""];
+  if (a == null || b == null) return <div className="history-headline" aria-hidden="true"><span className="muted">—</span></div>;
+  return <div className="history-headline" aria-hidden="true"><strong className={a > b ? "is-lead" : undefined}>{a}</strong><span>:</span><strong className={b > a ? "is-lead" : undefined}>{b}</strong><small>{label}</small></div>;
+}
 
 export function MatchHistory({ token, player }: { token?: string; player?: boolean }) {
   const [cursors, setCursors] = useState([""]);
@@ -61,12 +73,12 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
   }
   return <section className="match-rooms" aria-labelledby="history-heading">
     {player ? <h2 id="history-heading" className="visually-hidden">Match history</h2> : <div className="page-heading"><h1 id="history-heading">Match history</h1></div>}
-    <p className="small muted">Closed rooms with a confirmed loaded setup. Reported player stats include only players available to the server at capture; manual values are separate.</p>
-    <form className="history-search" onSubmit={(event) => { event.preventDefault(); const next = search.trim(); if (next !== query || cursor) { navigate([""]); setQuery(next); } }}><label>Search match history<input type="search" maxLength={40} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Match, server, map or player" /></label><button className="secondary" type="submit">Search</button></form>
+        <form className="history-search" onSubmit={(event) => { event.preventDefault(); const next = search.trim(); if (next !== query || cursor) { navigate([""]); setQuery(next); } }}><label>Search match history<input type="search" maxLength={40} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Match, server, map or player" /></label><button className="secondary" type="submit">Search</button></form>
     {expired ? <p className="error" role="alert">Session expired. Sign in again.</p> : !online ? <p role="status">{page ? "Reconnecting to match history…" : "Connecting to match history…"}</p> : null}
     {page && <p className="small muted history-snapshot" role="status">{!online ? "Last received snapshot" : "Updated"} · <time dateTime={page.capturedAt}>{new Date(page.capturedAt).toLocaleString()}</time> · Page {page.pageNumber}{page.query ? ` · Search: ${page.query}` : ""}{!online ? " · Editing and paging unavailable until connected." : ""}</p>}
     {page && (page.matches.length === 0 ? <p className="small muted" role="status">{page.query ? "No matches found." : "No matches on this page."}</p> : <div className="history-cards">{page.matches.map((match) => <article className="history-card" key={match.id}>
-      <header className="history-card-heading"><div><h3>{match.title}</h3><p className="small muted">{match.hostName}{match.removedHost ? " · removed server" : ""} · {match.seriesMatch ? "First map: " : ""}{match.map.replace(/^de_/, "")} · <time dateTime={match.createdAt}>{new Date(match.createdAt).toLocaleDateString()}</time></p></div></header>
+      <header className="history-card-heading"><div><h3>{match.title}</h3><p className="small muted">{match.hostName}{match.removedHost ? " · removed server" : ""} · {match.seriesMatch ? "First map: " : ""}{mapLabel(match.map)} · <time dateTime={match.createdAt}>{new Date(match.createdAt).toLocaleDateString()}</time></p></div></header>
+      <HeadlineScore match={match} />
       {match.seriesMatch && match.seriesTeam1 != null && match.seriesTeam2 != null && <div className="history-series-result"><strong>Series</strong><span>Team 1 {match.seriesTeam1} – {match.seriesTeam2} Team 2</span></div>}
       <div className="history-result"><span>{match.resultCT != null && match.resultT != null ? `Manual result · started CT ${match.resultCT} – ${match.resultT} started T` : (match.reportedCT == null || match.reportedT == null) && (match.seriesTeam1 == null || match.seriesTeam2 == null) ? "No score recorded" : ""}</span>
         {match.reportedCT != null && match.reportedT != null && <p>{match.seriesMatch ? `Reported final map · CT ${match.reportedCT} – ${match.reportedT} T` : `Reported final score · started CT ${match.reportedCT} – ${match.reportedT} started T`}</p>}
@@ -106,10 +118,10 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
           })}
         </div>
       </details>}
-      <details className="history-scoreboard-details"><summary>Player scoreboard · {match.participants.length} {match.participants.length === 1 ? "player" : "players"}</summary><div className="history-scoreboard" tabIndex={0} role="region" aria-label={`${match.title} player scoreboard`}><table><caption>Player scoreboard</caption><thead><tr><th scope="col">Player</th><th scope="col">Starting side</th><th scope="col">Reported K / D / A</th><th scope="col">Manual K / D / A</th></tr></thead><tbody>
+      {match.participants.length > 0 && <details className="history-scoreboard-details"><summary>Player scoreboard · {match.participants.length} {match.participants.length === 1 ? "player" : "players"}</summary><div className="history-scoreboard" tabIndex={0} role="region" aria-label={`${match.title} player scoreboard`}><table><caption>Player scoreboard</caption><thead><tr><th scope="col">Player</th><th scope="col">Starting side</th><th scope="col">Reported K / D / A</th><th scope="col">Manual K / D / A</th></tr></thead><tbody>
       {match.participants.map((p,i) => <tr key={p.steamId || `${p.side}-${p.gameName}-${i}`}><th scope="row"><PlayerScore participant={p} matchId={match.id} revision={match.resultRevision} token={token} canEdit={!player && match.canEditResult} online={online} compact hideStats /></th><td>{p.side.toUpperCase()}</td><td>{p.reportedStats ? `${p.reportedStats.kills} / ${p.reportedStats.deaths} / ${p.reportedStats.assists}` : "—"}</td><td>{p.stats ? `${p.stats.kills} / ${p.stats.deaths} / ${p.stats.assists}` : "—"}</td></tr>)}
-      </tbody></table>{match.participants.length === 0 && <p className="small muted">No player scoreboard was captured.</p>}</div></details>
+      </tbody></table><p className="small muted">Reported stats cover only players the server saw at capture; manual values are separate.</p></div></details>}
     </article>)}</div>)}
-    <div className="heading-actions"><button className="secondary" disabled={!online || cursors.length === 1} onClick={() => navigate(cursors.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="secondary" disabled={!online || !page?.nextCursor} onClick={() => page && navigate([...cursors, page.nextCursor])}>Next</button></div>
+    {(cursors.length > 1 || !!page?.nextCursor) && <div className="history-pager"><button className="secondary" disabled={!online || cursors.length === 1} onClick={() => navigate(cursors.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="secondary" disabled={!online || !page?.nextCursor} onClick={() => page && navigate([...cursors, page.nextCursor])}>Next</button></div>}
   </section>;
 }
