@@ -25,6 +25,8 @@ type fleetEntry struct {
 	removed       bool
 	whitelistHash string
 	appliedPreset *string
+	settingsHash  string
+	passwordID    string
 }
 
 // Fleet owns locally derived instance names, never API-provided paths or commands.
@@ -65,6 +67,9 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		}
 		if s.Preset != nil && !protocol.ValidPreset(*s.Preset) {
 			return errors.New("unsupported preset")
+		}
+		if (s.Settings != nil && !s.Settings.Valid()) || (s.PasswordChange != nil && (!s.PasswordChange.Valid() || s.Settings == nil || s.State != "stopped")) {
+			return errors.New("backend returned invalid server settings")
 		}
 		if s.ResultAck != nil && !s.ResultAck.Valid() {
 			return errors.New("backend returned an invalid match result acknowledgement")
@@ -140,6 +145,13 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 					value := *s.Preset
 					entry.appliedPreset = &value
 				}
+				// Simulated servers record settings only while stopped, like managed ones.
+				if s.Settings != nil && entry.runner.Status(ctx).State != "running" {
+					entry.settingsHash = s.Settings.Hash()
+					if s.PasswordChange != nil {
+						entry.passwordID = s.PasswordChange.ID
+					}
+				}
 				entry.whitelistHash = ""
 				if s.Whitelist != nil {
 					entry.whitelistHash = protocol.WhitelistHash(*s.Whitelist)
@@ -167,7 +179,7 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 	}
 	// ManualReady is a per-instance runtime capability. It is reported only
 	// from fresh evidence emitted by the reporter that is actually running.
-	out := protocol.MachineReport{Driver: driver, SupportsRestart: !f.simulate, SupportsRemoval: true, SupportsWhitelist: true, SupportsPresets: true, SupportsLiveMode: !f.simulate, SupportsMatchSetup: !f.simulate, SupportsMatchSetupExpiry: !f.simulate, SupportsMatchCancel: !f.simulate, SupportsMatchControl: !f.simulate, SupportsMapObservation: !f.simulate, SupportsReporterUpdate: !f.simulate, SupportsGameUpdate: !f.simulate, Servers: []protocol.ServerReport{}}
+	out := protocol.MachineReport{Driver: driver, SupportsRestart: !f.simulate, SupportsRemoval: true, SupportsWhitelist: true, SupportsPresets: true, SupportsSettings: true, SupportsLiveMode: !f.simulate, SupportsMatchSetup: !f.simulate, SupportsMatchSetupExpiry: !f.simulate, SupportsMatchCancel: !f.simulate, SupportsMatchControl: !f.simulate, SupportsMapObservation: !f.simulate, SupportsReporterUpdate: !f.simulate, SupportsGameUpdate: !f.simulate, Servers: []protocol.ServerReport{}}
 	if !f.simulate {
 		out.Storage = storageAt(f.manager.Root)
 		out.Resources = f.resources.sample("/proc", time.Now())
@@ -189,6 +201,11 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 		if f.simulate {
 			report.WhitelistHash = entry.whitelistHash
 			report.AppliedPreset = entry.appliedPreset
+			report.SettingsHash = entry.settingsHash
+			if report.SettingsHash == "" {
+				report.SettingsHash = protocol.DefaultSettings.Hash()
+			}
+			report.PasswordChangeID = entry.passwordID
 		}
 		if !f.simulate {
 			if report.State == "installing" || report.GameUpdateStatus == "pending" {

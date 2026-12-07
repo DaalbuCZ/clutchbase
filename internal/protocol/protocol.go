@@ -35,6 +35,11 @@ func ValidReporterHash(hash string) bool {
 }
 
 type Host struct {
+	Settings                ServerSettings    `json:"settings"`
+	AppliedSettingsHash     string            `json:"-"`
+	SettingsApplied         bool              `json:"settingsApplied"`
+	CanSettings             bool              `json:"-"`
+	PasswordChangePending   bool              `json:"passwordChangePending"`
 	AvailableMaps           []string          `json:"availableMaps"`
 	WorkshopMaps            []string          `json:"-"`
 	WorkshopMapsSeen        *time.Time        `json:"-"`
@@ -129,6 +134,8 @@ type Actions struct {
 	StopAndUpdate     bool `json:"stopAndUpdate"`
 	CancelGameUpdate  bool `json:"cancelGameUpdate"`
 	ChangePreset      bool `json:"changePreset"`
+	ChangeSettings    bool `json:"changeSettings"`
+	ChangePassword    bool `json:"changePassword"`
 	SwitchMode        bool `json:"switchMode"`
 	PauseMatch        bool `json:"pauseMatch"`
 	ResumeMatch       bool `json:"resumeMatch"`
@@ -145,6 +152,7 @@ type Workspace struct {
 	Teams       []Team       `json:"teams"`
 	Tournaments []Tournament `json:"tournaments"`
 	Presets     []string     `json:"presets"`
+	GameModes   []GameMode   `json:"gameModes"`
 	Version     string       `json:"version"`
 	CapturedAt  string       `json:"capturedAt"`
 	Hosts       []Host       `json:"hosts"`
@@ -463,6 +471,7 @@ type MachineReport struct {
 	Resources                *MachineResources `json:"resources,omitempty"`
 	Storage                  *MachineStorage   `json:"storage,omitempty"`
 	SupportsPresets          bool              `json:"supportsPresets,omitempty"`
+	SupportsSettings         bool              `json:"supportsSettings,omitempty"`
 	SupportsLiveMode         bool              `json:"supportsLiveMode,omitempty"`
 	SupportsMatchSetup       bool              `json:"supportsMatchSetup,omitempty"`
 	SupportsMatchSetupExpiry bool              `json:"supportsMatchSetupExpiry,omitempty"`
@@ -517,6 +526,9 @@ func (h *Host) Project(now time.Time) {
 	h.CanObserveMap = h.CanObserveMap && h.Online && h.Driver == "managed"
 	h.Actions = Actions{}
 	h.PresetApplied = h.Preset == nil || (h.Online && h.CanPreset && h.AppliedPreset != nil && *h.Preset == *h.AppliedPreset)
+	// Agents without settings support always launch the default competitive configuration.
+	h.Settings = h.Settings.OrDefault()
+	h.SettingsApplied = (h.CanSettings && h.Online && h.AppliedSettingsHash == h.Settings.Hash()) || (!h.CanSettings && h.Settings == DefaultSettings)
 	h.PresetStatus = ""
 	if h.Preset != nil && *h.Preset != "" {
 		switch {
@@ -564,11 +576,13 @@ func (h *Host) Project(now time.Time) {
 	h.Actions.ChangeMap = h.DesiredState == "stopped" && (h.ObservedState == "stopped" || h.ObservedState == "uninstalled")
 	h.Actions.ChangeWhitelist = h.CanWhitelist && h.MachineID != "" && h.DesiredState == "stopped" && h.ObservedState == "stopped"
 	h.Actions.ChangePreset = h.CanPreset && h.MachineID != "" && h.Actions.ChangeMap
+	h.Actions.ChangeSettings = h.CanSettings && h.MachineID != "" && h.Actions.ChangeMap
+	h.Actions.ChangePassword = h.Actions.ChangeSettings && !h.PasswordChangePending
 	h.Actions.SwitchMode = h.CanLiveMode && h.DesiredState == "running" && h.ObservedState == "running" && (h.ActivePreset == "match" || h.ActivePreset == "practice") && h.ModeCommandStatus != "pending"
 	canControlMatch := h.MachineID != "" && h.Driver == "managed" && h.Error == "" && h.DesiredState == "running" && h.ObservedState == "running" && h.ModeCommandStatus != "pending" && h.MatchControlStatus != "pending"
 	h.Actions.PauseMatch = canControlMatch && h.CanPauseMatch && h.MatchPhase == "live"
 	h.Actions.ResumeMatch = canControlMatch && h.CanResumeMatch && h.MatchPhase == "paused"
-	h.Actions.Start = h.Actions.Start && h.WhitelistApplied && h.PresetApplied && slices.Contains(h.AvailableMaps, h.Map)
+	h.Actions.Start = h.Actions.Start && h.WhitelistApplied && h.PresetApplied && h.SettingsApplied && !h.PasswordChangePending && slices.Contains(h.AvailableMaps, h.Map)
 	h.Actions.Remove = h.CanRemove && h.MachineID != "" && h.Actions.ChangeMap
 	h.Actions.UpdateReporter = h.ReporterUpdateAvailable && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.ReporterUpdateStatus != "pending"
 	h.Actions.UpdateGame = h.CanUpdateGame && h.Online && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.GameUpdateStatus != "pending"
@@ -589,7 +603,7 @@ func (h *Host) Project(now time.Time) {
 	if restarting {
 		h.Actions.ChangePlayerRooms = false
 		h.Actions.StopAndUpdate = false
-		h.Actions.Restart, h.Actions.Start, h.Actions.ChangeMap, h.Actions.ChangeWhitelist, h.Actions.ChangePreset, h.Actions.Remove, h.Actions.UpdateReporter, h.Actions.UpdateGame, h.Actions.SwitchMode = false, false, false, false, false, false, false, false, false
+		h.Actions.Restart, h.Actions.Start, h.Actions.ChangeMap, h.Actions.ChangeWhitelist, h.Actions.ChangePreset, h.Actions.ChangeSettings, h.Actions.ChangePassword, h.Actions.Remove, h.Actions.UpdateReporter, h.Actions.UpdateGame, h.Actions.SwitchMode = false, false, false, false, false, false, false, false, false, false, false
 		h.Actions.PauseMatch, h.Actions.ResumeMatch = false, false
 		h.Actions.CancelRestart = h.RestartPhase != "cancelling"
 	}
@@ -610,6 +624,8 @@ func (h *Host) Project(now time.Time) {
 }
 
 type Desired struct {
+	Settings       *ServerSettings `json:"settings,omitempty"`
+	PasswordChange *PasswordChange `json:"passwordChange,omitempty"`
 	Restart        *RestartCommand `json:"restart,omitempty"`
 	GameUpdate     *GameUpdate     `json:"gameUpdate,omitempty"`
 	ReporterUpdate *ReporterUpdate `json:"reporterUpdate,omitempty"`
@@ -661,6 +677,8 @@ type MatchCancel struct {
 }
 
 type Report struct {
+	SettingsHash               string       `json:"settingsHash,omitempty"`
+	PasswordChangeID           string       `json:"passwordChangeId,omitempty"`
 	WorkshopMaps               *[]string    `json:"workshopMaps,omitempty"`
 	RestartID                  string       `json:"restartId,omitempty"`
 	RestartPhase               string       `json:"restartPhase,omitempty"`

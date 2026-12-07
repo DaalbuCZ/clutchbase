@@ -1,0 +1,91 @@
+package protocol
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
+	"unicode"
+)
+
+// GameMode is a fixed CS2 game_type/game_mode pair. Browsers pick a name; only
+// these numeric values ever reach a launch command.
+type GameMode struct {
+	Name       string `json:"name"`
+	Label      string `json:"label"`
+	GameType   int    `json:"-"`
+	GameMode   int    `json:"-"`
+	MaxPlayers int    `json:"maxPlayers"`
+}
+
+var GameModes = []GameMode{
+	{Name: "competitive", Label: "Competitive", GameType: 0, GameMode: 1, MaxPlayers: 10},
+	{Name: "casual", Label: "Casual", GameType: 0, GameMode: 0, MaxPlayers: 20},
+	{Name: "wingman", Label: "Wingman", GameType: 0, GameMode: 2, MaxPlayers: 4},
+	{Name: "deathmatch", Label: "Deathmatch", GameType: 1, GameMode: 2, MaxPlayers: 16},
+	{Name: "armsrace", Label: "Arms Race", GameType: 1, GameMode: 0, MaxPlayers: 10},
+}
+
+func LookupGameMode(name string) (GameMode, bool) {
+	for _, mode := range GameModes {
+		if mode.Name == name {
+			return mode, true
+		}
+	}
+	return GameMode{}, false
+}
+
+// ServerSettings is the declarative game configuration applied while a server is stopped.
+type ServerSettings struct {
+	GameMode   string `json:"gameMode"`
+	MaxPlayers int    `json:"maxPlayers"`
+}
+
+const MinMaxPlayers, MaxMaxPlayers = 2, 64
+
+var DefaultSettings = ServerSettings{GameMode: "competitive", MaxPlayers: 10}
+
+// OrDefault treats unset settings as the default competitive configuration.
+func (s ServerSettings) OrDefault() ServerSettings {
+	if s == (ServerSettings{}) {
+		return DefaultSettings
+	}
+	return s
+}
+
+func (s ServerSettings) Valid() bool {
+	_, ok := LookupGameMode(s.GameMode)
+	return ok && s.MaxPlayers >= MinMaxPlayers && s.MaxPlayers <= MaxMaxPlayers
+}
+
+// Hash identifies applied settings so the API can compare intent with the agent's report.
+func (s ServerSettings) Hash() string {
+	sum := sha256.Sum256([]byte("v1\x00" + s.GameMode + "\x00" + strconv.Itoa(s.MaxPlayers)))
+	return hex.EncodeToString(sum[:])
+}
+
+// PasswordChange delivers a new join password once; the API discards it after acknowledgement.
+type PasswordChange struct {
+	ID       string `json:"id"`
+	Password string `json:"password"`
+}
+
+func (c *PasswordChange) Valid() bool {
+	return c != nil && ValidCommandID(c.ID) && ValidJoinPassword(c.Password)
+}
+
+// ValidJoinPassword allows an empty password (no password) or 4–64 printable
+// characters that cannot break out of a quoted cfg value.
+func ValidJoinPassword(value string) bool {
+	if value == "" {
+		return true
+	}
+	if len(value) < 4 || len(value) > 64 {
+		return false
+	}
+	for _, r := range value {
+		if r > unicode.MaxASCII || !unicode.IsPrint(r) || r == '"' || r == '\\' || r == ';' {
+			return false
+		}
+	}
+	return true
+}

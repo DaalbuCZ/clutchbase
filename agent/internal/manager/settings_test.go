@@ -1,0 +1,55 @@
+package manager
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"clutchbase/internal/protocol"
+)
+
+func TestSyncConfigAppliesOnlyWhileStopped(t *testing.T) {
+	m := fixture(t)
+	create(t, m, "friends", 27015)
+	ctx := context.Background()
+	if err := m.Install(ctx, "friends", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Status(ctx, "friends").SettingsHash; got != protocol.DefaultSettings.Hash() {
+		t.Fatalf("legacy instance must report default settings, got %s", got)
+	}
+	wingman := protocol.ServerSettings{GameMode: "wingman", MaxPlayers: 4}
+	password := "friday-night"
+	stored, err := m.SyncConfig(ctx, "friends", wingman, &password)
+	if err != nil || !stored {
+		t.Fatalf("stopped instance did not store settings: %v %v", stored, err)
+	}
+	if got := m.Status(ctx, "friends"); got.SettingsHash != wingman.Hash() || got.JoinPassword != password {
+		t.Fatalf("status does not reflect stored settings: %+v", got)
+	}
+	if err := m.Start(ctx, "friends", "de_nuke"); err != nil {
+		t.Fatal(err)
+	}
+	service, _ := os.ReadFile(filepath.Join(m.UnitDir, unit("friends")))
+	if !strings.Contains(string(service), " -maxplayers 4 +game_type 0 +game_mode 2 +exec clutchbase.cfg") {
+		t.Fatalf("launch command does not use stored settings: %s", service)
+	}
+	dir, _ := m.Dir("friends")
+	config, _ := os.ReadFile(filepath.Join(dir, "server", "game", "csgo", "cfg", "server.cfg"))
+	if !strings.Contains(string(config), `sv_password "friday-night"`) {
+		t.Fatalf("server.cfg does not use the new password: %s", config)
+	}
+	deathmatch := protocol.ServerSettings{GameMode: "deathmatch", MaxPlayers: 16}
+	if stored, err := m.SyncConfig(ctx, "friends", deathmatch, nil); err != nil || stored {
+		t.Fatalf("running instance must defer changes: %v %v", stored, err)
+	}
+	if got := m.Status(ctx, "friends").SettingsHash; got != wingman.Hash() {
+		t.Fatal("settings changed while the server was running")
+	}
+	bad := `x"; rcon_password "y`
+	if _, err := m.SyncConfig(ctx, "friends", wingman, &bad); err == nil {
+		t.Fatal("accepted a password that escapes the cfg value")
+	}
+}

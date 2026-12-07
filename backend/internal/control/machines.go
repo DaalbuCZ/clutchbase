@@ -44,7 +44,8 @@ func validReport(in protocol.Report) bool {
 	buildOK := (in.GameBuildInstalled == "" && in.GameBuildLatest == "" && in.GameBuildCheckedAt == 0) || (in.Driver == "managed" && validBuildID.MatchString(in.GameBuildInstalled) && validBuildID.MatchString(in.GameBuildLatest) && in.GameBuildCheckedAt > 0)
 	resultOK := in.MatchResult == nil || (in.Driver == "managed" && in.MatchResult.Valid())
 	liveScoreOK := in.LiveScore == nil || (in.Driver == "managed" && in.State == "running" && in.AccessStatus == "verified" && in.ActivePreset == "match" && (in.MatchPhase == "live" || in.MatchPhase == "paused") && in.LiveScore.Valid() && in.LiveScore.SetupID == in.ActiveMatchSetupID && in.LiveScore.Map == in.ActiveMap)
-	return (in.WorkshopMaps == nil || (in.Driver == "managed" && protocol.ValidWorkshopMaps(*in.WorkshopMaps))) && restartOK && liveScoreOK && buildOK && resultOK && reporterHashOK && reporterStatusOK && gameUpdateOK && fenceOK && cancelOK && activeSetupOK && presetOK && modeOK && matchCapabilityOK && matchSeriesCapabilityOK && matchPhaseOK && matchControlCapabilityOK && matchControlStatusOK && commandOK && setupOK && hashOK && stateOK && driverOK && mapOK && accessOK && len(in.JoinPassword) <= 128 && len(in.Error) <= 1000 && len(in.LogTail) <= 4096 && countOK(in.Players) && countOK(in.MaxPlayers)
+	settingsOK := (in.SettingsHash == "" || protocol.ValidReporterHash(in.SettingsHash)) && (in.PasswordChangeID == "" || protocol.ValidCommandID(in.PasswordChangeID))
+	return settingsOK && (in.WorkshopMaps == nil || (in.Driver == "managed" && protocol.ValidWorkshopMaps(*in.WorkshopMaps))) && restartOK && liveScoreOK && buildOK && resultOK && reporterHashOK && reporterStatusOK && gameUpdateOK && fenceOK && cancelOK && activeSetupOK && presetOK && modeOK && matchCapabilityOK && matchSeriesCapabilityOK && matchPhaseOK && matchControlCapabilityOK && matchControlStatusOK && commandOK && setupOK && hashOK && stateOK && driverOK && mapOK && accessOK && len(in.JoinPassword) <= 128 && len(in.Error) <= 1000 && len(in.LogTail) <= 4096 && countOK(in.Players) && countOK(in.MaxPlayers)
 }
 
 func (a *API) machines(ctx context.Context) ([]protocol.Machine, error) {
@@ -293,7 +294,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		memoryTotal = &in.Resources.MemoryTotalBytes
 		memoryAvailable = &in.Resources.MemoryAvailableBytes
 	}
-	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,supports_settings=$20,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart, in.SupportsSettings); err != nil {
 		internal(w, err)
 		return
 	}
@@ -363,6 +364,18 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		if result.RowsAffected() != 1 {
 			fail(w, 400, "Server does not belong to this machine")
 			return
+		}
+		if in.SupportsSettings && server.State != "removed" {
+			if _, err = tx.Exec(r.Context(), `UPDATE hosts SET applied_settings_hash=$2 WHERE id=$1 AND applied_settings_hash<>$2`, server.ID, server.SettingsHash); err != nil {
+				internal(w, err)
+				return
+			}
+			if server.PasswordChangeID != "" {
+				if _, err = tx.Exec(r.Context(), `DELETE FROM server_password_changes WHERE host_id=$1 AND id=$2`, server.ID, server.PasswordChangeID); err != nil {
+					internal(w, err)
+					return
+				}
+			}
 		}
 		if server.State != "removed" {
 			if server.WorkshopMaps != nil {
@@ -482,7 +495,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	rows, err := tx.Query(r.Context(), "SELECT id,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
+	rows, err := tx.Query(r.Context(), "SELECT id,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
 	if err != nil {
 		internal(w, err)
 		return
@@ -491,8 +504,9 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s protocol.ServerDesired
 		var whitelist []string
-		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID string
-		if err = rows.Scan(&s.ID, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID); err != nil {
+		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID, passwordID, password string
+		var settings protocol.ServerSettings
+		if err = rows.Scan(&s.ID, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &passwordID, &password); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
@@ -506,6 +520,15 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Preset != nil && !in.SupportsPresets {
 			s.Preset = nil
+			s.State = "stopped"
+		}
+		if in.SupportsSettings {
+			s.Settings = &settings
+			// A new password is written while stopped and takes effect on the next start.
+			if s.State == "stopped" && passwordID != "" {
+				s.PasswordChange = &protocol.PasswordChange{ID: passwordID, Password: password}
+			}
+		} else if settings != protocol.DefaultSettings || passwordID != "" {
 			s.State = "stopped"
 		}
 		if commandStatus == "pending" && s.State == "running" && in.SupportsLiveMode && protocol.ValidCommandID(commandID) && (commandMode == "match" || commandMode == "practice") {

@@ -39,6 +39,9 @@ type Instance struct {
 	Password  string   `json:"password"`
 	GSLT      string   `json:"gslt,omitempty"`
 	Whitelist []string `json:"whitelist,omitempty"`
+	// GameMode and MaxPlayers are empty for instances created before dashboard settings.
+	GameMode   string `json:"gameMode,omitempty"`
+	MaxPlayers int    `json:"maxPlayers,omitempty"`
 }
 type Info struct {
 	Name  string `json:"name"`
@@ -144,6 +147,9 @@ func (m *Manager) Load(name string) (Instance, error) {
 	}
 	if err := validateWhitelist(in.Whitelist); err != nil {
 		return in, err
+	}
+	if !in.Settings().Valid() {
+		return in, errors.New("invalid local instance configuration")
 	}
 	return in, nil
 }
@@ -284,6 +290,7 @@ func (m *Manager) Status(ctx context.Context, name string) protocol.Report {
 		return report
 	}
 	report.JoinPassword = in.Password
+	report.SettingsHash = in.Settings().Hash()
 	dir, _ := m.Dir(name)
 	unlock, err := lock(filepath.Join(dir, "operation.lock"))
 	if errors.Is(err, ErrBusy) {
@@ -611,7 +618,8 @@ func (m *Manager) writeUnit(in Instance) error {
 		}
 		launch = unitQuote(strings.ReplaceAll(guard, "$", "$$")) + " --access-dir " + unitQuote(strings.ReplaceAll(m.accessDir(in.Name), "$", "$$")) + " -- " + launch
 	}
-	data := marker + "[Unit]\nDescription=Clutchbase CS2 " + in.Name + "\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=" + strings.ReplaceAll(serverDir, "%", "%%") + "\nExecStart=" + launch + " -dedicated -console -usercon -strictportbind -port " + strconv.Itoa(in.Port) + " -clientport " + strconv.Itoa(in.Port+1) + " +game_type 0 +game_mode 1 +exec clutchbase.cfg\nKillSignal=SIGINT\nTimeoutStopSec=20\nRestart=no\n\n[Install]\nWantedBy=default.target\n"
+	mode, _ := protocol.LookupGameMode(in.Settings().GameMode)
+	data := marker + "[Unit]\nDescription=Clutchbase CS2 " + in.Name + "\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=" + strings.ReplaceAll(serverDir, "%", "%%") + "\nExecStart=" + launch + " -dedicated -console -usercon -strictportbind -port " + strconv.Itoa(in.Port) + " -clientport " + strconv.Itoa(in.Port+1) + " -maxplayers " + strconv.Itoa(in.Settings().MaxPlayers) + " +game_type " + strconv.Itoa(mode.GameType) + " +game_mode " + strconv.Itoa(mode.GameMode) + " +exec clutchbase.cfg\nKillSignal=SIGINT\nTimeoutStopSec=20\nRestart=no\n\n[Install]\nWantedBy=default.target\n"
 	return atomicWrite(path, []byte(data))
 }
 func (m *Manager) Start(ctx context.Context, name, mapName string) error {

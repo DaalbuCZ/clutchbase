@@ -40,8 +40,11 @@ export type Host = {
   gameBuildCheckedAt?: string | null;
   status: string;
   revision: number;
-  actions: { openMatch: boolean; start: boolean; stop: boolean; changeMap: boolean; remove: boolean; changeWhitelist: boolean; changePreset: boolean; switchMode: boolean; pauseMatch: boolean; resumeMatch: boolean; updateReporter: boolean; updateGame: boolean; stopAndUpdate?: boolean; cancelGameUpdate?: boolean; changePlayerRooms?: boolean; restart?: boolean; cancelRestart?: boolean };
+  actions: { changeSettings?: boolean; changePassword?: boolean; openMatch: boolean; start: boolean; stop: boolean; changeMap: boolean; remove: boolean; changeWhitelist: boolean; changePreset: boolean; switchMode: boolean; pauseMatch: boolean; resumeMatch: boolean; updateReporter: boolean; updateGame: boolean; stopAndUpdate?: boolean; cancelGameUpdate?: boolean; changePlayerRooms?: boolean; restart?: boolean; cancelRestart?: boolean };
   removing: boolean;
+  settings: ServerSettings;
+  settingsApplied: boolean;
+  passwordChangePending: boolean;
   whitelist: string[] | null;
   whitelistApplied: boolean;
   driver: string;
@@ -95,7 +98,9 @@ export function tournamentMatchProgress(match: Pick<TournamentMatch, "status" | 
   if (match.vetoStep > 0) return { key: "veto", label: "Map veto" };
   return { key: "pending", label: "Ready to start" };
 }
-export type Workspace = { version: string; capturedAt: string; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
+export type ServerSettings = { gameMode: string; maxPlayers: number };
+export type GameMode = { name: string; label: string; maxPlayers: number };
+export type Workspace = { version: string; capturedAt: string; gameModes?: GameMode[]; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
 
 export function tournamentSeriesDecided(bestOf: number, teamA?: number | null, teamB?: number | null): boolean {
   const target = Math.floor(bestOf / 2) + 1;

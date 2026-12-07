@@ -29,6 +29,7 @@ type Managed struct {
 	gameUpdateStatus string
 	gameUpdateError  string
 	restartStopReady bool
+	passwordChangeID string
 }
 
 func (m *Managed) Status(ctx context.Context) protocol.Report {
@@ -46,6 +47,7 @@ func (m *Managed) Status(ctx context.Context) protocol.Report {
 	}
 	report.WhitelistHash = m.whitelistHash
 	report.AppliedPreset = m.appliedPreset
+	report.PasswordChangeID = m.passwordChangeID
 	report.LogTail = m.Manager.LogTail(m.Name)
 	report.ReporterUpdateID = m.reporterID
 	report.ReporterUpdateStatus = m.reporterStatus
@@ -71,6 +73,9 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	}
 	if desired.Preset != nil && !protocol.ValidPreset(*desired.Preset) {
 		return errors.New("unsupported preset")
+	}
+	if (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
+		return errors.New("backend returned invalid server settings")
 	}
 	if desired.LiveMode != nil && (!protocol.ValidCommandID(desired.LiveMode.ID) || (desired.LiveMode.Mode != "match" && desired.LiveMode.Mode != "practice")) {
 		return errors.New("backend returned an invalid live mode action")
@@ -222,6 +227,9 @@ func (m *Managed) applyRestart(ctx context.Context, desired protocol.Desired, co
 	}
 	if desired.Preset != nil && !protocol.ValidPreset(*desired.Preset) {
 		return errors.New("unsupported preset")
+	}
+	if (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
+		return errors.New("backend returned invalid server settings")
 	}
 	if desired.Whitelist != nil {
 		if err := protocol.ValidateWhitelist(*desired.Whitelist); err != nil {
@@ -396,6 +404,19 @@ func (m *Managed) syncWhitelist(ctx context.Context, desired protocol.Desired) e
 }
 
 func (m *Managed) syncPreset(ctx context.Context, desired protocol.Desired) error {
+	if desired.Settings != nil {
+		var password *string
+		if desired.PasswordChange != nil {
+			password = &desired.PasswordChange.Password
+		}
+		stored, err := m.Manager.SyncConfig(ctx, m.Name, *desired.Settings, password)
+		if err != nil {
+			return err
+		}
+		if stored && desired.PasswordChange != nil {
+			m.passwordChangeID = desired.PasswordChange.ID
+		}
+	}
 	m.appliedPreset = nil
 	if desired.Preset == nil {
 		return nil

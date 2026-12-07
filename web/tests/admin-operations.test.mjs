@@ -26,3 +26,22 @@ test('fleet rows follow the snapshot and offer only server-supplied actions', ()
   assert.match(offline, /Agent disconnected/);
   assert.doesNotMatch(offline, /CS2 update available/);
 });
+
+test('server settings render only what the snapshot allows', async () => {
+  const { ServerSettings } = await vite.ssrLoadModule('/src/ServerSettings.tsx');
+  const modes = [{ name: 'competitive', label: 'Competitive', maxPlayers: 10 }, { name: 'wingman', label: 'Wingman', maxPlayers: 4 }];
+  const base = { id: 'one', name: 'Friends', revision: 3, settings: { gameMode: 'wingman', maxPlayers: 4 }, settingsApplied: true, passwordChangePending: false, actions: { changeSettings: true, changePassword: true } };
+  const render = (host, disabled = false) => renderToStaticMarkup(React.createElement(ServerSettings, { host, gameModes: modes, disabled, onSave: async () => true, onPassword: async () => true }));
+  const editable = render(base);
+  assert.match(editable, /<option value="wingman" selected="">Wingman<\/option>/);
+  assert.match(editable, /Applied on the agent/);
+  assert.doesNotMatch(editable, /<select[^>]*disabled/);
+  const waiting = render({ ...base, settingsApplied: false, passwordChangePending: true, actions: { changeSettings: true, changePassword: false } });
+  assert.match(waiting, /Waiting for the agent to apply these settings · Start is blocked/);
+  assert.match(waiting, /New password waiting for the agent · Start is blocked/);
+  assert.match(waiting, /aria-label="New join password for Friends"[^>]*disabled/);
+  const running = render({ ...base, actions: { changeSettings: false, changePassword: false } });
+  assert.match(running, /Stop the server to change game settings/);
+  assert.match(running, /<select[^>]*disabled/);
+  assert.match(render(base, true), /<select[^>]*disabled/);
+});

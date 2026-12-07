@@ -10,3 +10,11 @@
 .server-section .join-access p, .server-section .join-access pre { overflow-wrap: anywhere; }
 .server-detail-grid .server-logs pre { max-height: 520px; }
 .server-detail-grid .server-card { padding: 16px; }
+.settings-form { display: grid; gap: 4px; margin: 4px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.settings-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.settings-row label { flex: 1 1 180px; margin: 0; }
+.settings-row input[type="number"] { max-width: 120px; }
+.settings-row label:has(input[type="number"]) { flex: 0 0 auto; }
+.settings-actions { display: flex; gap: 8px; }
+.settings-form p { margin: 0 0 8px; }
+.server-card .map-label { color: var(--text-muted); font-size: 12px; letter-spacing: 0; text-transform: none; }

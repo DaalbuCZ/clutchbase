@@ -12,6 +12,7 @@ import { MachineResources } from "./MachineResources";
 import { ReporterInventory } from "./ReporterInventory";
 import { AdminServerFleet } from "./AdminServerFleet";
 import "./ServerDetail.css";
+import { ServerSettings } from "./ServerSettings";
 import { PlayerScore } from "./PlayerScore";
 import { PlayerDirectory } from "./PlayerDirectory";
 import { loadBlockerLabels } from "./LoadBlockers";
@@ -264,6 +265,23 @@ function ManagementApp() {
         }
       }
       setError(message(err));
+    } finally {
+      setBusy("");
+    }
+  }
+  // Returns whether the server accepted the change; the UI waits for the next snapshot.
+  async function hostCommand(host: Host, path: string, method: string, body: object): Promise<boolean> {
+    setBusy(host.id); setError("");
+    try {
+      await request(token, `/hosts/${host.id}${path}`, { method, body: JSON.stringify(body) });
+      await refresh();
+      return true;
+    } catch (err) {
+      if (err instanceof APIError && err.status === 409) {
+        try { await refresh(); } catch { /* Preserve the original action error. */ }
+      }
+      setError(message(err));
+      return false;
     } finally {
       setBusy("");
     }
@@ -891,6 +909,9 @@ function ManagementApp() {
                       {!host.machineId && <p className="small muted">Player access is managed on this server's host.</p>}
                       </>}
                       {serverSection === "setup" && <>
+                      {host.machineId && <ServerSettings host={host} gameModes={snapshot?.gameModes || []} disabled={unavailable || busy === host.id}
+                        onSave={(settings, revision) => hostCommand(host, "/settings", "PUT", { ...settings, revision })}
+                        onPassword={(body, revision) => hostCommand(host, "/join-password", "POST", { ...body, revision })} />}
                       {observing && host.driver === "managed" && !host.canObserveMap && <p className="small muted">Update the machine agent to report the current map and open match rooms.</p>}
                       {host.machineId && (
                         <label className="map-label">
