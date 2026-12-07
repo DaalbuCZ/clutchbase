@@ -1561,6 +1561,35 @@ test('changing the map of a running server confirms a restart on that map', asyn
   } finally { await ui.finish(); }
 });
 
+test('automatic CS2 updates follow the canonical setting', async () => {
+  let body;
+  let current;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/auto-update') { body = JSON.parse(options.body); return response(null, 204); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:0, maxPlayers:10, autoUpdate:false, actions:{ stop:true, changeAutoUpdate:true } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage'], presets:[] });
+    current = snapshot(host, '2026-12-07T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    await act(async () => button('Updates').click());
+    const box = () => [...document.querySelectorAll('label')].find((label) => label.textContent.includes('Update automatically')).querySelector('input');
+    assert.equal(box().checked, false);
+    await act(async () => box().click());
+    assert.deepEqual(body, { enabled: true, revision: 4 });
+    assert.equal(box().checked, false);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:5, autoUpdate:true }, '2026-12-07T10:00:01Z')));
+    assert.equal(box().checked, true);
+    assert.match(document.body.textContent, /started again after 5 minutes without players/);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:6, autoUpdate:true, desiredState:'stopped', status:'stopping', gameUpdateStatus:'pending', gameUpdateRestart:true, actions:{ changeAutoUpdate:true } }, '2026-12-07T10:00:02Z')));
+    assert.match(document.body.textContent, /Automatic update: the server starts again when it finishes/);
+  } finally { await ui.finish(); }
+});
+
 test('leaderboard uses server ranks and stays in the public sidebar', async () => {
   const ui = await page('/play#leaderboard', async (url) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });

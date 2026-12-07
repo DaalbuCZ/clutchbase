@@ -35,45 +35,50 @@ func ValidReporterHash(hash string) bool {
 }
 
 type Host struct {
-	Settings                ServerSettings    `json:"settings"`
-	AppliedSettingsHash     string            `json:"-"`
-	SettingsApplied         bool              `json:"settingsApplied"`
-	CanSettings             bool              `json:"-"`
-	CanWorkshop             bool              `json:"canWorkshop"`
-	PasswordChangePending   bool              `json:"passwordChangePending"`
-	AvailableMaps           []string          `json:"availableMaps"`
-	WorkshopMaps            []string          `json:"-"`
-	WorkshopMapsSeen        *time.Time        `json:"-"`
-	RestartPhase            string            `json:"restartPhase"`
-	CanRestart              bool              `json:"restartSupported"`
-	Preset                  *string           `json:"preset"`
-	AppliedPreset           *string           `json:"-"`
-	ActivePreset            string            `json:"activePreset"`
-	PresetApplied           bool              `json:"presetApplied"`
-	PresetStatus            string            `json:"presetStatus"`
-	ModeCommandMode         string            `json:"modeCommandMode"`
-	ModeCommandStatus       string            `json:"modeCommandStatus"`
-	ModeCommandError        string            `json:"modeCommandError"`
-	ModeCommandID           string            `json:"-"`
-	ModeCommandRequestedAt  *time.Time        `json:"-"`
-	CanPreset               bool              `json:"-"`
-	CanLiveMode             bool              `json:"-"`
-	CanLoadMatch            bool              `json:"canLoadMatch"`
-	SupportsManualReady     bool              `json:"supportsManualReady"`
-	SupportsMatchSeries     bool              `json:"supportsMatchSeries"`
-	CanObserveMap           bool              `json:"canObserveMap"`
-	CanReporterUpdate       bool              `json:"-"`
-	CanUpdateGame           bool              `json:"gameUpdateSupported"`
-	AllowPlayerRooms        bool              `json:"allowPlayerRooms"`
-	ReporterSourceHash      string            `json:"-"`
-	ReporterInstalledHash   string            `json:"-"`
-	ReporterCommandID       string            `json:"-"`
-	ReporterRequestedHash   string            `json:"-"`
-	ReporterUpdateStatus    string            `json:"reporterUpdateStatus"`
-	ReporterUpdateError     string            `json:"reporterUpdateError"`
-	GameUpdateIssued        bool              `json:"-"`
-	GameUpdateStatus        string            `json:"gameUpdateStatus"`
-	GameUpdateError         string            `json:"gameUpdateError"`
+	Settings               ServerSettings `json:"settings"`
+	AppliedSettingsHash    string         `json:"-"`
+	SettingsApplied        bool           `json:"settingsApplied"`
+	CanSettings            bool           `json:"-"`
+	CanWorkshop            bool           `json:"canWorkshop"`
+	PasswordChangePending  bool           `json:"passwordChangePending"`
+	AvailableMaps          []string       `json:"availableMaps"`
+	WorkshopMaps           []string       `json:"-"`
+	WorkshopMapsSeen       *time.Time     `json:"-"`
+	RestartPhase           string         `json:"restartPhase"`
+	CanRestart             bool           `json:"restartSupported"`
+	Preset                 *string        `json:"preset"`
+	AppliedPreset          *string        `json:"-"`
+	ActivePreset           string         `json:"activePreset"`
+	PresetApplied          bool           `json:"presetApplied"`
+	PresetStatus           string         `json:"presetStatus"`
+	ModeCommandMode        string         `json:"modeCommandMode"`
+	ModeCommandStatus      string         `json:"modeCommandStatus"`
+	ModeCommandError       string         `json:"modeCommandError"`
+	ModeCommandID          string         `json:"-"`
+	ModeCommandRequestedAt *time.Time     `json:"-"`
+	CanPreset              bool           `json:"-"`
+	CanLiveMode            bool           `json:"-"`
+	CanLoadMatch           bool           `json:"canLoadMatch"`
+	SupportsManualReady    bool           `json:"supportsManualReady"`
+	SupportsMatchSeries    bool           `json:"supportsMatchSeries"`
+	CanObserveMap          bool           `json:"canObserveMap"`
+	CanReporterUpdate      bool           `json:"-"`
+	CanUpdateGame          bool           `json:"gameUpdateSupported"`
+	AllowPlayerRooms       bool           `json:"allowPlayerRooms"`
+	ReporterSourceHash     string         `json:"-"`
+	ReporterInstalledHash  string         `json:"-"`
+	ReporterCommandID      string         `json:"-"`
+	ReporterRequestedHash  string         `json:"-"`
+	ReporterUpdateStatus   string         `json:"reporterUpdateStatus"`
+	ReporterUpdateError    string         `json:"reporterUpdateError"`
+	GameUpdateIssued       bool           `json:"-"`
+	GameUpdateStatus       string         `json:"gameUpdateStatus"`
+	GameUpdateError        string         `json:"gameUpdateError"`
+	// AutoUpdate queues CS2 updates without an administrator; GameUpdateRestart
+	// marks an automatic update that stopped a running server and will start it.
+	AutoUpdate              bool              `json:"autoUpdate"`
+	GameUpdateRestart       bool              `json:"gameUpdateRestart"`
+	EmptySince              *time.Time        `json:"-"`
 	GameBuildStatus         string            `json:"gameBuildStatus"`
 	GameBuildInstalled      string            `json:"gameBuildInstalled"`
 	GameBuildLatest         string            `json:"gameBuildLatest"`
@@ -137,6 +142,7 @@ type Actions struct {
 	UpdateGame        bool `json:"updateGame"`
 	StopAndUpdate     bool `json:"stopAndUpdate"`
 	CancelGameUpdate  bool `json:"cancelGameUpdate"`
+	ChangeAutoUpdate  bool `json:"changeAutoUpdate"`
 	ChangePreset      bool `json:"changePreset"`
 	ChangeSettings    bool `json:"changeSettings"`
 	ChangePassword    bool `json:"changePassword"`
@@ -606,6 +612,7 @@ func (h *Host) Project(now time.Time) {
 	h.Actions.Remove = h.CanRemove && h.MachineID != "" && h.Actions.ChangeMap
 	h.Actions.UpdateReporter = h.ReporterUpdateAvailable && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.ReporterUpdateStatus != "pending"
 	h.Actions.UpdateGame = h.CanUpdateGame && h.Online && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.GameUpdateStatus != "pending"
+	h.Actions.ChangeAutoUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed"
 	h.Actions.StopAndUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "running" && h.ObservedState == "running" && h.Error == "" && h.GameUpdateStatus != "pending" && h.ReporterUpdateStatus != "pending" && h.ModeCommandStatus != "pending" && h.MatchControlStatus != "pending" && h.MatchPhase != "live" && h.MatchPhase != "paused" && h.MatchPhase != "setup" && (h.ActivePreset != "match" || h.MatchPhase == "idle")
 	if h.GameUpdateStatus == "pending" || h.ReporterUpdateStatus == "pending" {
 		h.Actions.Start = false

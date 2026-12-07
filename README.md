@@ -27,6 +27,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Request a guarded restart on a running managed server without an open match.
   Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.
+- Opt a fleet server into automatic CS2 updates; a running one is updated after 5 minutes empty and started again.
 - Edit SteamID64 rosters on stopped installed fleet servers with an updated agent.
 - Remove stopped fleet servers after agent confirmation, retaining their installations.
 - Persist desired and observed state separately in PostgreSQL.
@@ -305,7 +306,8 @@ make build
 systemd user service, and requests launch through `game/cs2.sh`. It is safe to
 repeat. `install NAME` downloads/prepares without launching. `update NAME` uses
 SteamCMD without routine validation and refuses to update a running, starting,
-or stopping instance. No scheduled automatic updates or plugins are installed automatically.
+or stopping instance. The host command never updates or installs plugins on its
+own; automatic CS2 updates are an opt-in dashboard setting for fleet servers.
 
 The initial download may take a long time. Inspect `logs NAME` in another
 terminal. Output is retained in the instance's private `install.log`. A failed or

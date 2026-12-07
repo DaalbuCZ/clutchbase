@@ -212,6 +212,22 @@ the new server copies; the API reads that list inside the creation
 transaction, requires whitelist support on the target agent and rejects a
 source that was removed or no longer has a whitelist.
 
+Automatic CS2 updates (implemented 2026-12-07, opt-in per server): the
+Updates section has an "Update automatically" setting (revision-checked, managed
+fleet servers whose agent supports CS2 updates). Each machine heartbeat, after
+storing the reports, checks opted-in servers whose build is reported outdated.
+A stopped server gets an ordinary pending update. A running server is stopped
+and updated only when it offers Stop and update, has reported 0 players for 5
+minutes (`hosts.empty_since`), and has no open or loading room and no restart in
+progress; that request carries `restart_after`. Once the agent reports the
+update complete (or an administrator cancels it before delivery), the next
+heartbeat starts the server again if the ordinary Start action is available,
+within 10 minutes; a failed update leaves it stopped. An administrator's start
+or stop clears `restart_after`. At most one automatic request per server per hour,
+so a failing update or a stale build report cannot loop. Tested with the API,
+PostgreSQL and UI tests and a simulated heartbeat sequence, not with real SteamCMD
+or CS2.
+
 Map change on a running server (2026-12-07): the startup map select stays
 enabled on a running server that offers Restart and has no Workshop map.
 Choosing a map opens the restart confirmation for that map, and the restart

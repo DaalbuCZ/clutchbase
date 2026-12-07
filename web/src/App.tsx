@@ -863,11 +863,14 @@ function ManagementApp() {
                       {host.machineId && host.driver === "managed" ? <section className="maintenance-panel" aria-label={`Updates for ${host.name}`}>
                         <div className="maintenance-item">
                           <div><strong>CS2 server files</strong>
-                          {host.gameUpdateStatus === "pending" ? <p className="small muted" role="status">{host.observedState === "stopped" ? "Update requested. Waiting for the machine to finish." : "Waiting for the machine to stop the server before updating."} Starting stays disabled until it finishes.</p> :
+                          {host.gameUpdateStatus === "pending" ? <p className="small muted" role="status">{host.observedState === "stopped" ? "Update requested. Waiting for the machine to finish." : "Waiting for the machine to stop the server before updating."} {host.gameUpdateRestart ? "Automatic update: the server starts again when it finishes." : "Starting stays disabled until it finishes."}</p> :
                               host.gameUpdateStatus === "complete" ? <p className="small muted" role="status">Last update completed.</p> :
                               host.gameUpdateStatus === "cancelled" ? <p className="small muted" role="status">Update cancelled before delivery. The server is still requested to stop.</p> :
                               host.gameUpdateStatus === "failed" ? <p className="small error" role="alert">Update failed: {host.gameUpdateError}</p> :
                               <p className="small muted">Runs while the server is stopped.</p>}
+                            <label className="overtime-choice"><input type="checkbox" checked={!!host.autoUpdate} disabled={!host.actions.changeAutoUpdate || busy === host.id || unavailable}
+                              onChange={() => void hostCommand(host, "/auto-update", "PUT", { enabled: !host.autoUpdate, revision: host.revision })} /> Update automatically</label>
+                            {host.autoUpdate && <p className="small muted">When an update is available, a stopped server updates at once. A running server is stopped, updated and started again after 5 minutes without players or a match room. At most one automatic attempt per hour.</p>}
                           </div>
                         </div>
                         <div className="maintenance-item">

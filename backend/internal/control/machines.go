@@ -432,7 +432,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		var result pgconn.CommandTag
 		if server.State == "removed" {
-			result, err = tx.Exec(r.Context(), `UPDATE hosts SET removed_at=COALESCE(removed_at,now()),last_seen=now(),live_score=NULL,log_tail='',error='',players=NULL,max_players=NULL,online_players=NULL,access_status='' WHERE id=$1 AND machine_id=$2 AND remove_requested`, server.ID, r.PathValue("id"))
+			result, err = tx.Exec(r.Context(), `UPDATE hosts SET removed_at=COALESCE(removed_at,now()),last_seen=now(),live_score=NULL,log_tail='',error='',players=NULL,max_players=NULL,online_players=NULL,empty_since=NULL,access_status='' WHERE id=$1 AND machine_id=$2 AND remove_requested`, server.ID, r.PathValue("id"))
 		} else {
 			result, err = tx.Exec(r.Context(), `UPDATE hosts SET observed_state=$3,active_map=$4,driver=$5,error=$6,players=$7,max_players=$8,log_tail=$9,access_status=$10,whitelist_hash=$11,applied_preset=$12,active_preset=$13,can_live_mode=$14,can_load_match=$15,
 				match_phase=CASE WHEN $19 AND $16 IN ('idle','setup','live','paused') THEN $16 ELSE 'unknown' END,match_paused=($16='paused' AND $19),can_pause_match=($17 AND $19),can_resume_match=($18 AND $19),
@@ -444,7 +444,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
                 reporter_command_error=CASE WHEN reporter_command_status='pending' AND $3<>'stopped' THEN 'Server started before the reporter update completed' WHEN reporter_command_status='pending' AND reporter_command_id=$31 AND $32='failed' THEN $33 WHEN reporter_command_status='pending' AND reporter_command_id=$31 AND $32='complete' AND $30=reporter_requested_hash THEN '' ELSE reporter_command_error END,
 				match_control_status=CASE WHEN match_control_id=$23 AND match_control_action=$24 AND match_control_status='pending' AND $25 IN ('complete','failed') THEN $25 ELSE match_control_status END,
 				match_control_error=CASE WHEN match_control_id=$23 AND match_control_action=$24 AND match_control_status='pending' AND $25 IN ('complete','failed') THEN $26 ELSE match_control_error END,
-				live_score=$34::jsonb,supports_manual_ready=$35,online_players=$36,last_seen=now() WHERE id=$1 AND machine_id=$2 AND removed_at IS NULL`, server.ID, r.PathValue("id"), server.State, server.ActiveMap, server.Driver, server.Error, server.Players, server.MaxPlayers, server.LogTail, server.AccessStatus, server.WhitelistHash, server.AppliedPreset, server.ActivePreset, in.SupportsLiveMode && server.CanLiveMode, in.SupportsMatchSetup && server.CanLoadMatch, server.MatchPhase, fencedControl && server.CanPauseMatch, fencedControl && server.CanResumeMatch, in.SupportsMatchControl, server.ModeCommandID, server.ModeCommandStatus, server.ModeCommandError, server.MatchControlID, server.MatchControlAction, server.MatchControlStatus, server.MatchControlError, server.ActiveMatchSetupID, in.SupportsMatchCancel && server.SupportsMatchFence, reporterHash(in.SupportsReporterUpdate, server.ReporterSourceHash), reporterHash(in.SupportsReporterUpdate, server.ReporterInstalledHash), server.ReporterUpdateID, server.ReporterUpdateStatus, server.ReporterUpdateError, liveScore, in.Driver == "managed" && server.SupportsManualReady, server.PlayerNames)
+				live_score=$34::jsonb,supports_manual_ready=$35,online_players=$36,empty_since=CASE WHEN $3='running' AND $7::int=0 THEN COALESCE(empty_since,now()) ELSE NULL END,last_seen=now() WHERE id=$1 AND machine_id=$2 AND removed_at IS NULL`, server.ID, r.PathValue("id"), server.State, server.ActiveMap, server.Driver, server.Error, server.Players, server.MaxPlayers, server.LogTail, server.AccessStatus, server.WhitelistHash, server.AppliedPreset, server.ActivePreset, in.SupportsLiveMode && server.CanLiveMode, in.SupportsMatchSetup && server.CanLoadMatch, server.MatchPhase, fencedControl && server.CanPauseMatch, fencedControl && server.CanResumeMatch, in.SupportsMatchControl, server.ModeCommandID, server.ModeCommandStatus, server.ModeCommandError, server.MatchControlID, server.MatchControlAction, server.MatchControlStatus, server.MatchControlError, server.ActiveMatchSetupID, in.SupportsMatchCancel && server.SupportsMatchFence, reporterHash(in.SupportsReporterUpdate, server.ReporterSourceHash), reporterHash(in.SupportsReporterUpdate, server.ReporterInstalledHash), server.ReporterUpdateID, server.ReporterUpdateStatus, server.ReporterUpdateError, liveScore, in.Driver == "managed" && server.SupportsManualReady, server.PlayerNames)
 		}
 		if err != nil {
 			internal(w, err)
@@ -583,6 +583,10 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	if err = applyAutomaticUpdates(r.Context(), tx, r.PathValue("id"), time.Now()); err != nil {
+		internal(w, err)
+		return
 	}
 	rows, err := tx.Query(r.Context(), "SELECT id,name,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
 	if err != nil {
