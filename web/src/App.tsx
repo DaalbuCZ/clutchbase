@@ -90,6 +90,9 @@ function hostAttentionReasons(host: Host): string[] {
   return reasons;
 }
 
+// Identifies the stoppable servers and their revisions at the moment a confirmation opened.
+const stopKey = (hosts: Host[]) => hosts.map((host) => `${host.id}:${host.revision}`).sort().join(",");
+
 // A close confirmation is only valid for the room state it was opened on.
 const closeKey = (match: MatchRoom) => `${match.settingsRevision}:${match.loadStatus ?? ""}:${match.setupUnloaded ? 1 : 0}`;
 
@@ -199,6 +202,8 @@ function ManagementApp() {
   const rotationTarget = rotationTargetID ? machines.find((machine) => machine.id === rotationTargetID) ?? null : null;
   const [rotationError, setRotationError] = useState("");
   const [confirmMachineRemoval, setConfirmMachineRemoval] = useState("");
+  // Remembers exactly which servers, at which revisions, the administrator agreed to stop.
+  const [confirmStopAll, setConfirmStopAll] = useState<{ machineId: string; key: string } | null>(null);
 
   function signOut() {
     passwordSession.current += 1;
@@ -291,6 +296,21 @@ function ManagementApp() {
     } finally {
       setBusy("");
     }
+  }
+  async function stopAll(machineId: string, targets: Host[]) {
+    setBusy(`machine:${machineId}`); setError("");
+    const failed: string[] = [];
+    for (const host of targets) {
+      try {
+        await request(token, `/hosts/${host.id}`, { method: "PATCH", body: JSON.stringify({ desiredState: "stopped", revision: host.revision }) });
+      } catch (err) {
+        failed.push(`${host.name}: ${message(err)}`);
+      }
+    }
+    setConfirmStopAll(null);
+    try { await refresh(); } catch { /* The live stream still delivers the next snapshot. */ }
+    if (failed.length) setError(failed.join(" · "));
+    setBusy("");
   }
   async function removeMachine(id: string) {
     setBusy(`machine:${id}`); setError("");
@@ -746,6 +766,19 @@ function ManagementApp() {
                   {m.online && m.driver === "managed" && <span className="machine-meta">{m.storage ? `${storageSize(m.storage.availableBytes)} free of ${storageSize(m.storage.totalBytes)}` : "Storage unavailable"}</span>}
                   <MachineResources machine={m} live={live} />
                   <button className="text-button" disabled={unavailable || !!busy} onClick={() => { setRotationError(""); setRotationTarget(m.id); }}>Replace agent token</button>
+                  {(() => {
+                    const targets = hosts.filter((host) => host.machineId === m.id && host.actions.stop);
+                    const key = stopKey(targets);
+                    if (confirmStopAll?.machineId !== m.id) return targets.length > 1 && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmStopAll({ machineId: m.id, key })}>Stop all ({targets.length})</button>;
+                    const stale = confirmStopAll.key !== key;
+                    return <div role="group" aria-label={`Stop all servers on ${m.name}`} className="machine-removal">
+                      {stale ? <p className="small error" role="alert">The servers on this machine changed. Cancel and review them.</p> : <p className="small muted">Stop {targets.map((host) => host.name).join(", ")}? Connected players are disconnected.</p>}
+                      <div className="heading-actions">
+                        <button className="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmStopAll(null)}>Cancel</button>
+                        <button className="secondary" disabled={unavailable || !!busy || stale || targets.length === 0} onClick={() => void stopAll(m.id, targets)}>Confirm stop all</button>
+                      </div>
+                    </div>;
+                  })()}
                   {m.remove && confirmMachineRemoval !== m.id && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmMachineRemoval(m.id)}>Remove machine</button>}
                   {confirmMachineRemoval === m.id && <div role="group" aria-label={`Remove ${m.name}`} className="machine-removal">
                     {m.remove ? <p className="small muted">Remove {m.name}? Its agent token stops working. Files on the machine are kept.</p> : <p className="small error" role="alert">This machine has servers again. Cancel and review it.</p>}

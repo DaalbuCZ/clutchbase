@@ -226,7 +226,10 @@ executable path. Config, addons, logs, Workshop folders and gameinfo.gi stay
 private; gameinfo.gi is regenerated from the shared copy and keeps an existing
 Metamod line. A CS2 update rewrites the shared copy, so the agent refuses it
 unless every server on the machine is stopped, and stopped servers relink on
-their next start. The dashboard still offers updates per server; with a shared
+their next start. The machine strip offers "Stop all" when two or more of its
+servers offer Stop. The confirmation lists them and records each server's
+revision; it blocks if that set changes, then sends one ordinary
+revision-checked stop per server and reports any that the API rejected. The dashboard still offers updates per server; with a shared
 install the request fails with that message while another server runs.
 Existing per-instance downloads are not converted. Tested with a fake SteamCMD
 only.

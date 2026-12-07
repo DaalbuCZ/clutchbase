@@ -1995,3 +1995,35 @@ test('players see the mode the server reports', async () => {
     assert.match(document.querySelector('.player-server-table tbody tr').textContent, /Match/);
   } finally { await ui.finish(); }
 });
+
+test('stop all sends one revision-checked stop per server and blocks when the servers change', async () => {
+  const patches = [];
+  const host = (id, name, revision, stop = true) => ({ id, name, machineId: 'm', revision, status: stop ? 'running' : 'stopped', online: true, address: '10.0.0.2', port: 27015, map: 'de_mirage', actions: { stop, start: !stop }, settings: { gameMode: 'competitive', maxPlayers: 10 } });
+  const base = { capturedAt: '2026-11-14T10:00:00Z', machines: [{ id: 'm', name: 'Box', address: '10.0.0.2', online: true, driver: 'managed' }], matches: [], players: [], maps: [], tournaments: [], teams: [] };
+  const ui = await page('/manage#servers', async (url, options) => {
+    if (url.startsWith('/api/hosts/')) {
+      const body = JSON.parse(options.body);
+      patches.push([url, body]);
+      if (url === '/api/hosts/b') return new Response(JSON.stringify({ error: 'Server state changed; refresh and try again' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      return new Response(null, { status: 204 });
+    }
+    if (url === '/api/state') return response({ ...base, version: '9', hosts: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const socket = ui.sockets[0];
+    await act(async () => { socket.open(); socket.snapshot({ ...base, hosts: [host('a', 'Alpha', 1), host('b', 'Bravo', 2), host('c', 'Idle', 3, false)] }); });
+    await act(async () => button('Stop all (2)').click());
+    assert.match(document.body.textContent, /Stop Alpha, Bravo\?/);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:01Z', hosts: [host('a', 'Alpha', 1), host('b', 'Bravo', 3), host('c', 'Idle', 3, false)] }));
+    assert.equal(button('Confirm stop all').disabled, true);
+    assert.match(document.body.textContent, /servers on this machine changed/);
+    await act(async () => button('Cancel').click());
+    await act(async () => button('Stop all (2)').click());
+    await act(async () => button('Confirm stop all').click());
+    assert.deepEqual(patches, [['/api/hosts/a', { desiredState: 'stopped', revision: 1 }], ['/api/hosts/b', { desiredState: 'stopped', revision: 3 }]]);
+    assert.match(document.body.textContent, /Bravo: Server state changed/);
+  } finally { await ui.finish(); }
+});
