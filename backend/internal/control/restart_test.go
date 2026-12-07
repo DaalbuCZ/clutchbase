@@ -277,3 +277,47 @@ func TestRestartUnsafeStartCancelsAgentFence(t *testing.T) {
 		t.Fatalf("unsafe start not cancelled: %s %s %v", phase, desired, err)
 	}
 }
+
+func TestRestartCanChangeTheMap(t *testing.T) {
+	a := integrationAPI(t)
+	ctx := context.Background()
+	if _, err := a.DB.Exec(ctx, `INSERT INTO machines(id,name,address,token_hash,driver,last_seen,supports_restart) VALUES('machine','Machine','127.0.0.1','secret','managed',now(),true); INSERT INTO hosts(id,name,address,port,token_hash,machine_id,desired_state,observed_state,driver,last_seen,map) VALUES('host','Host','127.0.0.1',27015,'x','machine','running','running','managed',now(),'de_dust2')`); err != nil {
+		t.Fatal(err)
+	}
+	revision := func() (rev int64) {
+		if err := a.DB.QueryRow(ctx, `SELECT revision FROM hosts WHERE id='host'`).Scan(&rev); err != nil {
+			t.Fatal(err)
+		}
+		return rev
+	}
+	call := func(body string) int {
+		req := httptest.NewRequest("POST", "/api/hosts/host/restart", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+a.AdminToken)
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := call(fmt.Sprintf(`{"revision":%d,"map":"de_nowhere"}`, revision())); code != 409 {
+		t.Fatalf("unavailable map accepted: %d", code)
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE hosts SET workshop_map='123456' WHERE id='host'`); err != nil {
+		t.Fatal(err)
+	}
+	if code := call(fmt.Sprintf(`{"revision":%d,"map":"de_mirage"}`, revision())); code != 409 {
+		t.Fatalf("map change accepted with a Workshop map: %d", code)
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE hosts SET workshop_map='' WHERE id='host'`); err != nil {
+		t.Fatal(err)
+	}
+	var phase string
+	if err := a.DB.QueryRow(ctx, `SELECT COALESCE((SELECT phase FROM server_restarts WHERE host_id='host'),'')`).Scan(&phase); err != nil || phase != "" {
+		t.Fatalf("rejected request recorded a restart: %q %v", phase, err)
+	}
+	if code := call(fmt.Sprintf(`{"revision":%d,"map":"de_mirage"}`, revision())); code != 202 {
+		t.Fatalf("map change rejected: %d", code)
+	}
+	var mapName, desired string
+	if err := a.DB.QueryRow(ctx, `SELECT h.map,h.desired_state,r.phase FROM hosts h JOIN server_restarts r ON r.host_id=h.id WHERE h.id='host'`).Scan(&mapName, &desired, &phase); err != nil || mapName != "de_mirage" || desired != "stopped" || phase != "stopping" {
+		t.Fatalf("bad map restart: %s %s %s %v", mapName, desired, phase, err)
+	}
+}

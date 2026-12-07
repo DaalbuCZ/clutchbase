@@ -23,6 +23,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Stop every server on a machine from one confirmation.
 - Remove a machine registration once it has no servers, revoking its agent token.
 - Request a guarded restart on a running managed server without an open match.
+  Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.
 - Edit SteamID64 rosters on stopped installed fleet servers with an updated agent.
 - Remove stopped fleet servers after agent confirmation, retaining their installations.

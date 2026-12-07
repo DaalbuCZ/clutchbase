@@ -212,6 +212,15 @@ the new server copies; the API reads that list inside the creation
 transaction, requires whitelist support on the target agent and rejects a
 source that was removed or no longer has a whitelist.
 
+Map change on a running server (2026-12-07): the startup map select stays
+enabled on a running server that offers Restart and has no Workshop map.
+Choosing a map opens the restart confirmation for that map, and the restart
+request carries it; the API saves it as the startup map in the same
+transaction that records the restart, so the agent's start phase loads it. The
+agent is unchanged. Players are disconnected; there is no in-place
+`changelevel`, which would need a Clutchbase Access plugin change that cannot be
+built here. Tested with the API and UI tests only, not in real CS2.
+
 Server mode label (2026-12-07): admin and player snapshots carry `mode`, set
 by the API: "Match" or "Practice" while that MatchZy preset is active (or, for
 a stopped server, configured for the next start), otherwise the configured

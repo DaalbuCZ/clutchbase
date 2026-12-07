@@ -125,7 +125,8 @@ function ManagementApp() {
   const [busy, setBusy] = useState("");
   const [winnerSelections, setWinnerSelections] = useState<Record<string, string>>({});
   const [confirmRemoval, setConfirmRemoval] = useState<{ id: string; revision: number } | null>(null);
-  const [confirmRestart, setConfirmRestart] = useState<{ id: string; revision: number } | null>(null);
+  // map is set when the restart also changes the startup map of a running server.
+  const [confirmRestart, setConfirmRestart] = useState<{ id: string; revision: number; map?: string } | null>(null);
   const [confirmUpdate, setConfirmUpdate] = useState<{ id: string; revision: number } | null>(null);
   const [confirmCloseMatch, setConfirmCloseMatch] = useState<{ id: string; key: string } | null>(null);
   const [confirmEndMatch, setConfirmEndMatch] = useState<{ id: string; revision: number } | null>(null);
@@ -334,10 +335,10 @@ function ManagementApp() {
       setBusy("");
     }
   }
-  async function restart(host: Host, revision: number) {
+  async function restart(host: Host, revision: number, map?: string) {
     setBusy(host.id); setError("");
     try {
-      await request(token, `/hosts/${host.id}/restart`, { method: "POST", body: JSON.stringify({ revision }) });
+      await request(token, `/hosts/${host.id}/restart`, { method: "POST", body: JSON.stringify({ revision, map }) });
       setConfirmRestart(null);
       await refresh();
     } catch (err) {
@@ -786,6 +787,8 @@ function ManagementApp() {
                 const openRoom = matches.find((match) => match.hostId === host.id && match.status === "open");
                 const observing = host.online && host.desiredState === "running" && (host.observedState === "running" || host.observedState === "starting");
                 const displayMap = observing ? (host.canObserveMap || host.driver === "simulated" ? host.activeMap : "") : host.map;
+                // A running server changes map through a restart that starts it on the new map.
+                const mapRestart = host.actions.restart && !host.settings?.workshopMap;
                 const transitioning =
                   state === "starting" ||
                   state === "stopping" ||
@@ -842,9 +845,9 @@ function ManagementApp() {
                       {(host.restartPhase === "stopping" || host.restartPhase === "starting" || host.restartPhase === "cancelling") && !host.restartSupported && <p className="small muted" role="status">Restart is paused. Reconnect a restart-capable machine agent to finish or cancel it.</p>}
                       {openRoom && <button className="server-room-link" onClick={() => setView("matches", openRoom.id)}><span><strong>{openRoom.title}</strong><small>{matchRoomStatus(openRoom).label} · {openRoom.players} joined · {openRoom.ready} ready</small></span><ArrowRight aria-hidden="true" className="icon" /></button>}
                       {confirmRestart?.id === host.id && <section className="team-confirmation" aria-label={`Restart ${host.name}`}>
-                        <p>Restart {host.name}? Connected players will be disconnected.</p>
+                        <p>{confirmRestart.map ? `Restart ${host.name} on ${mapName(confirmRestart.map)}?` : `Restart ${host.name}?`} Connected players will be disconnected.</p>
                         {(confirmRestart.revision !== host.revision || !host.actions.restart) && <p className="error" role="alert">The server changed. Close this confirmation and review its current state.</p>}
-                        <div className="heading-actions"><Button variant="secondary" disabled={unavailable || busy === host.id || confirmRestart.revision !== host.revision || !host.actions.restart} onClick={() => void restart(host, confirmRestart.revision)}>Confirm restart</Button><Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmRestart(null)}>Keep running</Button></div>
+                        <div className="heading-actions"><Button variant="secondary" disabled={unavailable || busy === host.id || confirmRestart.revision !== host.revision || !host.actions.restart} onClick={() => void restart(host, confirmRestart.revision, confirmRestart.map)}>{confirmRestart.map ? `Restart on ${mapName(confirmRestart.map)}` : "Confirm restart"}</Button><Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmRestart(null)}>Keep running</Button></div>
                       </section>}
                       {confirmUpdate?.id === host.id && <section className="team-confirmation" aria-label={`Stop and update ${host.name}`}>
                         <p>Stop {host.name} and update CS2? Connected players will be disconnected. The server remains stopped afterward. You can cancel the update until it is sent to the agent.</p>
@@ -989,17 +992,19 @@ function ManagementApp() {
                         </div>
                       )}
                       <label className="map-label">
-                        Startup map{host.settings?.workshopMap && <span className="small muted"> · used only without a Workshop map</span>}
+                        Startup map{host.settings?.workshopMap ? <span className="small muted"> · used only without a Workshop map</span> : mapRestart && <span className="small muted"> · changing it restarts the server</span>}
                         <select
                           aria-label={`Startup map for ${host.name}`}
                           value={host.map}
                           disabled={
-                            !host.actions.changeMap ||
+                            !(host.actions.changeMap || mapRestart) ||
                             busy === host.id ||
                             unavailable
                           }
                           onChange={(event) =>
-                            void update(host, { map: event.target.value })
+                            host.actions.changeMap
+                              ? void update(host, { map: event.target.value })
+                              : setConfirmRestart({ id: host.id, revision: host.revision, map: event.target.value })
                           }
                         >
                           {!(host.availableMaps || maps).includes(host.map) && <option value={host.map} disabled>{mapName(host.map)} · unavailable</option>}

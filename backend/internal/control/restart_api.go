@@ -9,10 +9,13 @@ import (
 )
 
 // requestServerRestart records stop intent; only a matching agent acknowledgement
-// can authorize the separate start phase.
+// can authorize the separate start phase. An optional map replaces the startup
+// map in the same transaction, so the start phase loads it: this is how a
+// running server changes map.
 func (a *API) requestServerRestart(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Revision *int64 `json:"revision"`
+		Revision *int64  `json:"revision"`
+		Map      *string `json:"map"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -54,12 +57,24 @@ func (a *API) requestServerRestart(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "Restart is unavailable while the server, agent or match is busy")
 		return
 	}
+	newMap := h.Map
+	if in.Map != nil && *in.Map != h.Map {
+		if h.Settings.WorkshopMap != "" {
+			fail(w, 409, "This server starts a Workshop map; change it in the server settings")
+			return
+		}
+		if !hostHasMap(h, *in.Map) {
+			fail(w, 409, "Map is not currently available on this server")
+			return
+		}
+		newMap = *in.Map
+	}
 	id := rand.Text()
 	if _, err = tx.Exec(ctx, `INSERT INTO server_restarts(host_id,request_id,phase) VALUES($1,$2,'stopping') ON CONFLICT(host_id) DO UPDATE SET request_id=EXCLUDED.request_id,phase='stopping',requested_at=now(),updated_at=now()`, h.ID, id); err != nil {
 		internal(w, err)
 		return
 	}
-	if _, err = tx.Exec(ctx, `UPDATE hosts SET desired_state='stopped',revision=revision+1 WHERE id=$1`, h.ID); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE hosts SET desired_state='stopped',map=$2,revision=revision+1 WHERE id=$1`, h.ID, newMap); err != nil {
 		internal(w, err)
 		return
 	}

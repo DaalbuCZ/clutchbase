@@ -1530,6 +1530,35 @@ test('restart confirmation follows canonical status and cancellation', async () 
   } finally { await ui.finish(); }
 });
 
+test('changing the map of a running server confirms a restart on that map', async () => {
+  let restartBody;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/restart') { restartBody = JSON.parse(options.body); return response({ status: 'stopping' }, 202); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  let current;
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:null, maxPlayers:null, availableMaps:['de_mirage', 'de_inferno'], actions:{ restart:true, stop:true, start:false, changeMap:false } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage', 'de_inferno'], presets:[] });
+    current = snapshot(host, '2026-11-15T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    const select = document.querySelector('select[aria-label="Startup map for Friends"]');
+    assert.equal(select.disabled, false);
+    assert.match(select.closest('label').textContent, /changing it restarts the server/);
+    await act(async () => { select.value = 'de_inferno'; select.dispatchEvent(new ui.window.Event('change', { bubbles: true })); });
+    assert.equal(restartBody, undefined);
+    assert.equal(document.querySelector('select[aria-label="Startup map for Friends"]').value, 'de_mirage');
+    assert.match(document.body.textContent, /Restart Friends on Inferno\?/);
+    await act(async () => button('Restart on Inferno').click());
+    assert.deepEqual(restartBody, { revision:4, map:'de_inferno' });
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:5, settings:{ gameMode:'competitive', maxPlayers:10, workshopMap:'123' } }, '2026-11-15T10:00:01Z')));
+    assert.equal(document.querySelector('select[aria-label="Startup map for Friends"]').disabled, true);
+  } finally { await ui.finish(); }
+});
+
 test('leaderboard uses server ranks and stays in the public sidebar', async () => {
   const ui = await page('/play#leaderboard', async (url) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
