@@ -111,6 +111,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/agent/{id}/heartbeat", a.heartbeat)
 	mux.HandleFunc("POST /api/machines", a.admin(a.createMachine))
 	mux.HandleFunc("POST /api/machines/{id}/rotate-token", a.admin(a.rotateMachineToken))
+	mux.HandleFunc("DELETE /api/machines/{id}", a.admin(a.removeMachine))
 	mux.HandleFunc("POST /api/machines/{id}/servers", a.admin(a.createServer))
 	mux.HandleFunc("POST /api/machine-agent/{id}/heartbeat", a.machineHeartbeat)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "API endpoint not found") })
@@ -469,7 +470,7 @@ func (a *API) update(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) heartbeat(w http.ResponseWriter, r *http.Request) {
 	var hash string
-	err := a.DB.QueryRow(r.Context(), "SELECT token_hash FROM hosts WHERE id=$1 AND machine_id IS NULL", r.PathValue("id")).Scan(&hash)
+	err := a.DB.QueryRow(r.Context(), "SELECT token_hash FROM hosts WHERE id=$1 AND machine_id IS NULL AND removed_at IS NULL", r.PathValue("id")).Scan(&hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 401, "Invalid agent credentials")
 		return
@@ -501,7 +502,7 @@ func (a *API) heartbeat(w http.ResponseWriter, r *http.Request) {
 	if in.WorkshopMaps != nil {
 		workshopMaps = *in.WorkshopMaps
 	}
-	err = tx.QueryRow(r.Context(), "UPDATE hosts SET observed_state=$2,active_map=$3,driver=$4,error=$5,players=$6,max_players=$7,log_tail=$8,access_status=$9,last_seen=now(),workshop_maps=$10,workshop_maps_seen=CASE WHEN $11::boolean THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND machine_id IS NULL RETURNING desired_state,map,port", r.PathValue("id"), in.State, in.ActiveMap, in.Driver, in.Error, in.Players, in.MaxPlayers, in.LogTail, in.AccessStatus, workshopMaps, in.WorkshopMaps != nil).Scan(&desired.State, &desired.Map, &desired.Port)
+	err = tx.QueryRow(r.Context(), "UPDATE hosts SET observed_state=$2,active_map=$3,driver=$4,error=$5,players=$6,max_players=$7,log_tail=$8,access_status=$9,last_seen=now(),workshop_maps=$10,workshop_maps_seen=CASE WHEN $11::boolean THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND machine_id IS NULL AND removed_at IS NULL RETURNING desired_state,map,port", r.PathValue("id"), in.State, in.ActiveMap, in.Driver, in.Error, in.Players, in.MaxPlayers, in.LogTail, in.AccessStatus, workshopMaps, in.WorkshopMaps != nil).Scan(&desired.State, &desired.Map, &desired.Port)
 	if err != nil {
 		internal(w, err)
 		return

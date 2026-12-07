@@ -197,6 +197,7 @@ function ManagementApp() {
   const [rotationTargetID, setRotationTarget] = useState<string | null>(null);
   const rotationTarget = rotationTargetID ? machines.find((machine) => machine.id === rotationTargetID) ?? null : null;
   const [rotationError, setRotationError] = useState("");
+  const [confirmMachineRemoval, setConfirmMachineRemoval] = useState("");
 
   function signOut() {
     passwordSession.current += 1;
@@ -286,6 +287,21 @@ function ManagementApp() {
       }
       setError(message(err));
       return false;
+    } finally {
+      setBusy("");
+    }
+  }
+  async function removeMachine(id: string) {
+    setBusy(`machine:${id}`); setError("");
+    try {
+      await request(token, `/machines/${id}`, { method: "DELETE" });
+      setConfirmMachineRemoval("");
+      await refresh();
+    } catch (err) {
+      if (err instanceof APIError && err.status === 409) {
+        try { await refresh(); } catch { /* Preserve the original action error. */ }
+      }
+      setError(message(err));
     } finally {
       setBusy("");
     }
@@ -725,6 +741,14 @@ function ManagementApp() {
                   {m.online && m.driver === "managed" && <span className="machine-meta">{m.storage ? `${storageSize(m.storage.availableBytes)} free of ${storageSize(m.storage.totalBytes)}` : "Storage unavailable"}</span>}
                   <MachineResources machine={m} live={live} />
                   <button className="text-button" disabled={unavailable || !!busy} onClick={() => { setRotationError(""); setRotationTarget(m.id); }}>Replace agent token</button>
+                  {m.remove && confirmMachineRemoval !== m.id && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmMachineRemoval(m.id)}>Remove machine</button>}
+                  {confirmMachineRemoval === m.id && <div role="group" aria-label={`Remove ${m.name}`} className="machine-removal">
+                    {m.remove ? <p className="small muted">Remove {m.name}? Its agent token stops working. Files on the machine are kept.</p> : <p className="small error" role="alert">This machine has servers again. Cancel and review it.</p>}
+                    <div className="heading-actions">
+                      <button className="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmMachineRemoval("")}>Cancel</button>
+                      <button className="secondary" disabled={unavailable || !!busy || !m.remove} onClick={() => void removeMachine(m.id)}>Confirm removal</button>
+                    </div>
+                  </div>}
                 </div>
               ))}
             </div>

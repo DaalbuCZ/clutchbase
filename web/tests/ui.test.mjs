@@ -1902,3 +1902,31 @@ test('room creator cannot confirm closing a room that changed after the confirma
     assert.deepEqual(calls,['/api/player/matches/room/close']);
   } finally { await ui.finish(); }
 });
+
+test('machine removal is offered only without servers and blocks once servers reappear', async () => {
+  const deletes = [];
+  const base = { capturedAt: '2026-11-14T10:00:00Z', hosts: [], matches: [], players: [], maps: [], tournaments: [], teams: [] };
+  const machine = { id: 'machine', name: 'Spare', address: '10.0.0.3', online: false, driver: 'managed', remove: true };
+  const ui = await page('/manage#servers', async (url, options) => {
+    if (url === '/api/machines/machine') { deletes.push(options.method); return new Response(null, { status: 204 }); }
+    if (url === '/api/state') return response({ ...base, version: '9', machines: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const socket = ui.sockets[0];
+    await act(async () => { socket.open(); socket.snapshot({ ...base, machines: [{ ...machine, remove: false }] }); });
+    assert.equal([...document.querySelectorAll('button')].some((b) => b.textContent === 'Remove machine'), false);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:01Z', machines: [machine] }));
+    await act(async () => button('Remove machine').click());
+    assert.match(document.body.textContent, /agent token stops working/);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:02Z', machines: [{ ...machine, remove: false }] }));
+    assert.match(document.body.textContent, /has servers again/);
+    assert.equal(button('Confirm removal').disabled, true);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:03Z', machines: [machine] }));
+    await act(async () => button('Confirm removal').click());
+    assert.deepEqual(deletes, ['DELETE']);
+    assert.doesNotMatch(document.body.textContent, /Spare/);
+  } finally { await ui.finish(); }
+});

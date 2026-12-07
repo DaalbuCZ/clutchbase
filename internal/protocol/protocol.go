@@ -398,6 +398,8 @@ type Machine struct {
 	LastSeen     *time.Time        `json:"lastSeen"`
 	Online       bool              `json:"online"`
 	CreateServer bool              `json:"createServer"`
+	// Remove is offered once no server, including one still being removed, belongs to the machine.
+	Remove bool `json:"remove"`
 }
 
 type MachineResources struct {

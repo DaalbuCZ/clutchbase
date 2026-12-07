@@ -581,7 +581,18 @@ confirmation, but the final browser confirmation flow could not be fully reteste
 in that browser session. No real CS2 instance was removed for this slice.
 
 Removal retains disk usage and a database tombstone. Automatic restore, permanent
-file purge, legacy removal and machine removal remain unsupported. The existing
+file purge and legacy removal remain unsupported.
+
+Machine removal (2026-12-07): the snapshot offers `remove` on a machine only
+when no server row belongs to it, including servers whose removal the agent has
+not yet confirmed; online and offline machines qualify. The DELETE request
+locks the machine row, which server creation also locks, recounts, detaches
+removed-server tombstones (their match history stays) and deletes the
+registration, which revokes the agent token and frees the address for a new
+registration. Detached tombstones can never authenticate as legacy hosts. The
+inline confirmation blocks if the snapshot withdraws `remove`. The agent
+process, its files and its systemd units on the machine are not touched; the
+operator uninstalls the agent separately. The existing
 human-client whitelist and real multi-instance compatibility limits still apply.
 
 

@@ -68,6 +68,7 @@ export type Machine = {
   online: boolean;
   lastSeen: string | null;
   createServer: boolean;
+  remove?: boolean;
 };
 export type MatchParticipant = { gameName: string; side: "ct" | "t"; ready: boolean; steamId?: string; removalToken?: string; stats: { kills: number; deaths: number; assists: number } | null; reportedStats: { kills: number; deaths: number; assists: number } | null };
 export type LiveScore = { setupId: string; map: string; ct: number; t: number; observedAt: number };

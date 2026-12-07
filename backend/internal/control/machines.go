@@ -71,6 +71,7 @@ func (a *API) machines(ctx context.Context) ([]protocol.Machine, error) {
 			m.Resources = &protocol.MachineResources{CPUPercent: cpu, MemoryTotalBytes: *memoryTotal, MemoryAvailableBytes: *memoryAvailable}
 		}
 		m.CreateServer = m.Online && count < protocol.MaxServers
+		m.Remove = count == 0
 		machines = append(machines, m)
 	}
 	return machines, rows.Err()
@@ -103,6 +104,53 @@ func (a *API) createMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 201, map[string]any{"machine": m, "agentToken": token})
+}
+
+// removeMachine deletes a registration that has no servers left, which also
+// revokes its agent token. Removed servers keep their history; their tombstones
+// are detached from the machine because they can never report again.
+func (a *API) removeMachine(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	id := r.PathValue("id")
+	// Server creation locks the same row, so no server can appear after the count.
+	var locked string
+	err = tx.QueryRow(ctx, "SELECT id FROM machines WHERE id=$1 FOR UPDATE", id).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "Machine not found")
+		return
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	var servers int
+	if err = tx.QueryRow(ctx, "SELECT count(*) FROM hosts WHERE machine_id=$1 AND removed_at IS NULL", id).Scan(&servers); err != nil {
+		internal(w, err)
+		return
+	}
+	if servers > 0 {
+		fail(w, 409, "Remove every server on this machine and wait for the agent to confirm before removing the machine")
+		return
+	}
+	if _, err = tx.Exec(ctx, "UPDATE hosts SET machine_id=NULL WHERE machine_id=$1", id); err != nil {
+		internal(w, err)
+		return
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM machines WHERE id=$1", id); err != nil {
+		internal(w, err)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *API) rotateMachineToken(w http.ResponseWriter, r *http.Request) {

@@ -56,3 +56,6 @@
 .profiles-head h2 { margin: 0; font-size: 0.95rem; }
 .profile-edit input, .profile-edit select { width: 100%; min-width: 0; }
 .profile-edit td.num input { max-width: 80px; }
+.machine-strip .text-button + .text-button { margin-left: 0; }
+.machine-strip .machine-removal { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.machine-strip .machine-removal p { margin: 0; }
