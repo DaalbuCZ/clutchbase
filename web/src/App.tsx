@@ -15,6 +15,7 @@ import { Reports } from "./Reports";
 import { MachineResources } from "./MachineResources";
 import { MachineStrip } from "./MachineStrip";
 import { ReporterInventory } from "./ReporterInventory";
+import { RestartSchedule } from "./RestartSchedule";
 import { AdminServerFleet, serverMapLabel } from "./AdminServerFleet";
 import "./ServerDetail.css";
 import { MatchTable } from "./MatchTable";
@@ -860,6 +861,7 @@ function ManagementApp() {
                       </div>
                       <section className="server-section settings-content" aria-label={`${{ setup: "Setup", access: "Player access", updates: "Updates", logs: "Logs" }[serverSection]} for ${host.name}`}>
                       {serverSection === "updates" && <>
+                      {host.machineId && host.driver === "managed" && <RestartSchedule host={host} disabled={unavailable || busy === host.id} onSave={(minute, revision) => hostCommand(host, "/restart-schedule", "PUT", { minute, revision })} />}
                       {host.machineId && host.driver === "managed" ? <section className="maintenance-panel" aria-label={`Updates for ${host.name}`}>
                         <div className="maintenance-item">
                           <div><strong>CS2 server files</strong>

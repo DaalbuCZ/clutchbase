@@ -8,6 +8,9 @@ import (
 //go:embed player_loadouts.sql
 var playerLoadoutsSchema string
 
+//go:embed restart_schedule.sql
+var restartScheduleSchema string
+
 //go:embed auto_update.sql
 var autoUpdateSchema string
 
@@ -222,7 +225,7 @@ func (a *API) Migrate(ctx context.Context) error {
 	if _, err = tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)"); err != nil {
 		return err
 	}
-	for i, sql := range []string{schema, machineSchema, observabilitySchema, accessSchema, removalSchema, whitelistSchema, liveSchema, playerSchema, presetSchema, matchSchema, matchSidesSchema, liveModeSchema, matchCapacitySchema, playerNamesSchema, matchLoadSchema, matchControlSchema, mapObservationSchema, matchSnapshotSchema, matchEndSchema, matchSettingsSchema, matchExpirySchema, matchCancelSchema, reporterUpdateSchema, matchResultSchema, matchHistorySchema, machineStorageSchema, matchStatsSchema, automaticResultSchema, automaticPlayerStatsSchema, gameUpdateSchema, tournamentSchema, tournamentRoomsSchema, tournamentVetoSchema, matchOvertimeSchema, tournamentSeriesSchema, matchSeriesSupportSchema, gameBuildSchema, tournamentFormatSchema, teamManagementSchema, machineResourcesSchema, liveScoreSchema, tournamentCancelSchema, loginReturnSchema, tournamentScheduleSchema, restartSchema, restartCapabilitySchema, reportsSchema, matchVotesSchema, gameUpdateCancelSchema, playerRoomsSchema, playerRoomOwnerSchema, tournamentNotificationsSchema, seriesMapResultsSchema, accessRequestsSchema, manualReadySchema, pauseVotesSchema, tournamentDisputesSchema, workshopSchema, tournamentDoubleEliminationSchema, tournamentResultRevisionSchema, tournamentWinnerHistorySchema, serverSettingsSchema, serverWorkshopSchema, serverProfilesSchema, playerInventorySchema, onlinePlayersSchema, playerLoadoutsSchema, autoUpdateSchema} {
+	for i, sql := range []string{schema, machineSchema, observabilitySchema, accessSchema, removalSchema, whitelistSchema, liveSchema, playerSchema, presetSchema, matchSchema, matchSidesSchema, liveModeSchema, matchCapacitySchema, playerNamesSchema, matchLoadSchema, matchControlSchema, mapObservationSchema, matchSnapshotSchema, matchEndSchema, matchSettingsSchema, matchExpirySchema, matchCancelSchema, reporterUpdateSchema, matchResultSchema, matchHistorySchema, machineStorageSchema, matchStatsSchema, automaticResultSchema, automaticPlayerStatsSchema, gameUpdateSchema, tournamentSchema, tournamentRoomsSchema, tournamentVetoSchema, matchOvertimeSchema, tournamentSeriesSchema, matchSeriesSupportSchema, gameBuildSchema, tournamentFormatSchema, teamManagementSchema, machineResourcesSchema, liveScoreSchema, tournamentCancelSchema, loginReturnSchema, tournamentScheduleSchema, restartSchema, restartCapabilitySchema, reportsSchema, matchVotesSchema, gameUpdateCancelSchema, playerRoomsSchema, playerRoomOwnerSchema, tournamentNotificationsSchema, seriesMapResultsSchema, accessRequestsSchema, manualReadySchema, pauseVotesSchema, tournamentDisputesSchema, workshopSchema, tournamentDoubleEliminationSchema, tournamentResultRevisionSchema, tournamentWinnerHistorySchema, serverSettingsSchema, serverWorkshopSchema, serverProfilesSchema, playerInventorySchema, onlinePlayersSchema, playerLoadoutsSchema, autoUpdateSchema, restartScheduleSchema} {
 		var applied bool
 		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)", i+1).Scan(&applied); err != nil {
 			return err

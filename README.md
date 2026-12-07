@@ -28,6 +28,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
   Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.
 - Opt a fleet server into automatic CS2 updates; a running one is updated after 5 minutes empty and started again.
+- Restart a fleet server daily at a set time once it has been empty for 5 minutes.
 - Edit SteamID64 rosters on stopped installed fleet servers with an updated agent.
 - Remove stopped fleet servers after agent confirmation, retaining their installations.
 - Persist desired and observed state separately in PostgreSQL.

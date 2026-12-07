@@ -1565,7 +1565,7 @@ test('automatic CS2 updates follow the canonical setting', async () => {
   let body;
   let current;
   const ui = await page('/manage#servers?server=server', async (url, options) => {
-    if (url === '/api/hosts/server/auto-update') { body = JSON.parse(options.body); return response(null, 204); }
+    if (url === '/api/hosts/server/auto-update' || url === '/api/hosts/server/restart-schedule') { body = JSON.parse(options.body); return response({}); }
     if (url === '/api/state') return response(current);
     throw new Error(`Unexpected fetch ${url}`);
   });
@@ -1587,6 +1587,18 @@ test('automatic CS2 updates follow the canonical setting', async () => {
     assert.match(document.body.textContent, /started again after 5 minutes without players/);
     await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:6, autoUpdate:true, desiredState:'stopped', status:'stopping', gameUpdateStatus:'pending', gameUpdateRestart:true, actions:{ changeAutoUpdate:true } }, '2026-12-07T10:00:02Z')));
     assert.match(document.body.textContent, /Automatic update: the server starts again when it finishes/);
+    // The daily restart is entered in local time and sent as minutes after midnight UTC.
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:7, actions:{ stop:true, changeRestartSchedule:true } }, '2026-12-07T10:00:03Z')));
+    const time = document.querySelector('input[aria-label="Daily restart time for Friends"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(time, '03:30'); time.dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    await act(async () => button('Save').click());
+    const utc = (((210 + new Date().getTimezoneOffset()) % 1440) + 1440) % 1440;
+    assert.deepEqual(body, { minute: utc, revision: 7 });
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:8, restartDailyMinute: utc, actions:{ stop:true, changeRestartSchedule:true } }, '2026-12-07T10:00:04Z')));
+    assert.equal(document.querySelector('input[aria-label="Daily restart time for Friends"]').value, '03:30');
+    assert.match(document.body.textContent, /Restarts once a day after 03:30 your time/);
+    await act(async () => button('Turn off').click());
+    assert.deepEqual(body, { minute: null, revision: 8 });
   } finally { await ui.finish(); }
 });
 

@@ -228,6 +228,17 @@ so a failing update or a stale build report cannot loop. Tested with the API,
 PostgreSQL and UI tests and a simulated heartbeat sequence, not with real SteamCMD
 or CS2.
 
+Scheduled restarts (implemented 2026-12-07): a restart-capable managed server
+can have a daily restart time, entered in the browser's time zone and stored as
+minutes after midnight UTC (`hosts.restart_daily_minute`), so the local time
+shifts by an hour across daylight-saving changes. Each machine heartbeat starts
+the ordinary fenced restart (the same gate as the Restart button, shared as
+`restartAllowed`/`beginRestart`) once the scheduled time has passed, the server
+has reported 0 players for 5 minutes and no match room is open; if that does not
+happen within 6 hours the day is skipped. `hosts.scheduled_restart_at` keeps one
+restart per scheduled slot, and saving a new time does not fire for a slot that
+already passed. Tested with the API, PostgreSQL and UI tests, not with real CS2.
+
 Map change on a running server (2026-12-07): the startup map select stays
 enabled on a running server that offers Restart and has no Workshop map.
 Choosing a map opens the restart confirmation for that map, and the restart

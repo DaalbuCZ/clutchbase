@@ -76,9 +76,12 @@ type Host struct {
 	GameUpdateError        string         `json:"gameUpdateError"`
 	// AutoUpdate queues CS2 updates without an administrator; GameUpdateRestart
 	// marks an automatic update that stopped a running server and will start it.
-	AutoUpdate              bool              `json:"autoUpdate"`
-	GameUpdateRestart       bool              `json:"gameUpdateRestart"`
-	EmptySince              *time.Time        `json:"-"`
+	AutoUpdate        bool       `json:"autoUpdate"`
+	GameUpdateRestart bool       `json:"gameUpdateRestart"`
+	EmptySince        *time.Time `json:"-"`
+	// RestartDailyMinute is a daily restart time in minutes after midnight UTC.
+	RestartDailyMinute      *int              `json:"restartDailyMinute"`
+	ScheduledRestartAt      *time.Time        `json:"-"`
 	GameBuildStatus         string            `json:"gameBuildStatus"`
 	GameBuildInstalled      string            `json:"gameBuildInstalled"`
 	GameBuildLatest         string            `json:"gameBuildLatest"`
@@ -135,26 +138,27 @@ type ReporterInventory struct {
 }
 
 type Actions struct {
-	Restart           bool `json:"restart"`
-	CancelRestart     bool `json:"cancelRestart"`
-	OpenMatch         bool `json:"openMatch"`
-	UpdateReporter    bool `json:"updateReporter"`
-	UpdateGame        bool `json:"updateGame"`
-	StopAndUpdate     bool `json:"stopAndUpdate"`
-	CancelGameUpdate  bool `json:"cancelGameUpdate"`
-	ChangeAutoUpdate  bool `json:"changeAutoUpdate"`
-	ChangePreset      bool `json:"changePreset"`
-	ChangeSettings    bool `json:"changeSettings"`
-	ChangePassword    bool `json:"changePassword"`
-	SwitchMode        bool `json:"switchMode"`
-	PauseMatch        bool `json:"pauseMatch"`
-	ResumeMatch       bool `json:"resumeMatch"`
-	Start             bool `json:"start"`
-	Stop              bool `json:"stop"`
-	ChangeMap         bool `json:"changeMap"`
-	Remove            bool `json:"remove"`
-	ChangeWhitelist   bool `json:"changeWhitelist"`
-	ChangePlayerRooms bool `json:"changePlayerRooms"`
+	Restart               bool `json:"restart"`
+	CancelRestart         bool `json:"cancelRestart"`
+	OpenMatch             bool `json:"openMatch"`
+	UpdateReporter        bool `json:"updateReporter"`
+	UpdateGame            bool `json:"updateGame"`
+	StopAndUpdate         bool `json:"stopAndUpdate"`
+	CancelGameUpdate      bool `json:"cancelGameUpdate"`
+	ChangeAutoUpdate      bool `json:"changeAutoUpdate"`
+	ChangeRestartSchedule bool `json:"changeRestartSchedule"`
+	ChangePreset          bool `json:"changePreset"`
+	ChangeSettings        bool `json:"changeSettings"`
+	ChangePassword        bool `json:"changePassword"`
+	SwitchMode            bool `json:"switchMode"`
+	PauseMatch            bool `json:"pauseMatch"`
+	ResumeMatch           bool `json:"resumeMatch"`
+	Start                 bool `json:"start"`
+	Stop                  bool `json:"stop"`
+	ChangeMap             bool `json:"changeMap"`
+	Remove                bool `json:"remove"`
+	ChangeWhitelist       bool `json:"changeWhitelist"`
+	ChangePlayerRooms     bool `json:"changePlayerRooms"`
 }
 
 type Workspace struct {
@@ -613,6 +617,7 @@ func (h *Host) Project(now time.Time) {
 	h.Actions.UpdateReporter = h.ReporterUpdateAvailable && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.ReporterUpdateStatus != "pending"
 	h.Actions.UpdateGame = h.CanUpdateGame && h.Online && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.GameUpdateStatus != "pending"
 	h.Actions.ChangeAutoUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed"
+	h.Actions.ChangeRestartSchedule = h.CanRestart && h.MachineID != "" && h.Driver == "managed"
 	h.Actions.StopAndUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "running" && h.ObservedState == "running" && h.Error == "" && h.GameUpdateStatus != "pending" && h.ReporterUpdateStatus != "pending" && h.ModeCommandStatus != "pending" && h.MatchControlStatus != "pending" && h.MatchPhase != "live" && h.MatchPhase != "paused" && h.MatchPhase != "setup" && (h.ActivePreset != "match" || h.MatchPhase == "idle")
 	if h.GameUpdateStatus == "pending" || h.ReporterUpdateStatus == "pending" {
 		h.Actions.Start = false
