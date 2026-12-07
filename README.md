@@ -103,10 +103,10 @@ to `http://127.0.0.1:8080`. For Vite development set it to
 use HTTPS. Steam callbacks and logout checks use this fixed configured origin,
 not forwarded request headers. Keep reverse proxies configured accordingly.
 
-The player page shows only permitted server names, addresses, maps, availability
-and player counts. It does not expose machine registrations, logs, complete
+The player page shows only permitted server names, addresses, maps, modes,
+availability and player counts. It does not expose machine registrations, logs, complete
 rosters, tokens or lifecycle controls. Players copy the connection command and
-use the join password shared by their host; passwords stay on the game machine.
+use the join password shared by their host; the player page never receives it.
 Simulated servers stay labelled and cannot offer a join action. When management
 opens a room on a running MatchZy Match server, rostered players can join a
 1v1–5v5 room, choose a CT/T side, switch before ready, leave, and mark ready
@@ -344,7 +344,8 @@ For dashboard control, connect a machine and use its displayed command:
 Create instances through the UI after its agent connects. Local names are
 `s-` followed by the lowercase server ID. Each has its own controller lease,
 configuration, systemd service, and generated join password. The API sends only
-server IDs, allowed maps, numeric ports, and desired states. Paths and commands
+server IDs, allowed maps, numeric ports, desired states, validated game
+settings, a cfg-safe hostname and pending dashboard passwords. Paths and commands
 are derived locally. The agent serializes SteamCMD downloads through the existing
 root lock while continuing to report individual instance state. Creation leaves
 a server stopped; its card becomes actionable after the first instance report.
