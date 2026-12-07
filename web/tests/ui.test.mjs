@@ -1488,7 +1488,7 @@ for (const player of [true, false]) test(`${player ? 'public' : 'admin'} schedul
     await act(async () => ui.sockets[0].snapshot(snapshot([cup], '2026-11-15T10:00:02Z')));
     await act(async () => ui.sockets[0].onclose());
     assert.match(document.querySelector('.fixture-list').textContent, /last received schedule/);
-    await act(async () => document.querySelector('.fixture-list-row').click());
+    await act(async () => document.querySelector('.fixture-list-row button').click());
     assert.equal(ui.window.location.hash, '#tournaments?tournament=cup');
   } finally { await ui.finish(); }
 });
