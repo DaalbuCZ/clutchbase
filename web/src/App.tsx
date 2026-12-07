@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, X } from "./ui";
+import { Button, ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, X } from "./ui";
+import { Download, Play, RotateCw, Square } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { APIError, connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
 import type { Host, Machine, MatchRoom, Workspace } from "./api";
@@ -123,8 +124,8 @@ function ManagementApp() {
   const [confirmUpdate, setConfirmUpdate] = useState<{ id: string; revision: number } | null>(null);
   const [confirmCloseMatch, setConfirmCloseMatch] = useState("");
   const [confirmEndMatch, setConfirmEndMatch] = useState("");
-  const [editingMatch, setEditingMatch] = useState<MatchRoom | null>(null);
-  const [editingResult, setEditingResult] = useState<MatchRoom | null>(null);
+  const [editingMatch, setEditingMatch] = useState<{ id: string; settingsRevision: number } | null>(null);
+  const [editingResult, setEditingResult] = useState<{ id: string; resultRevision?: number } | null>(null);
   const [view, setView, selectedEntityID] = useView(managementViews, "overview");
   const selectedRoomID = view === "matches" ? selectedEntityID : "";
   const selectedServerID = view === "servers" ? selectedEntityID : "";
@@ -470,7 +471,7 @@ function ManagementApp() {
     finally { setBusy(""); }
   }
 
-  async function saveResult(match: MatchRoom, scores: { ct: number; t: number } | null) {
+  async function saveResult(match: { id: string; resultRevision?: number }, scores: { ct: number; t: number } | null) {
     setBusy(match.id); setResultError("");
     try {
       await request(token, `/matches/${match.id}/result`, { method: "PATCH", body: JSON.stringify({ revision: match.resultRevision, ...(scores || { clear: true }) }) });
@@ -758,25 +759,31 @@ function ManagementApp() {
                 return (
                   <article className="server-card" id={`server-detail-${host.id}`} tabIndex={-1} key={host.id}>
                     <div className="server-body">
-                      <div className="server-card-head">
-                        <div className="server-title">
-                          <span className="small muted">{machines.find((machine) => machine.id === host.machineId)?.name || "Server status"}</span>
-                          {host.driver === "simulated" && <span className="simulation">Simulated</span>}
+                      <div className="detail-head">
+                        <div className="detail-facts">
+                          <span className={`status status-${state}`}><i aria-hidden="true" />{stateName[state] || state}</span>
+                          <span>{displayMap ? mapName(displayMap) : "Map unknown"}</span>
+                          {host.players != null && host.maxPlayers != null && state === "running" && <span>{host.players}/{host.maxPlayers} players</span>}
+                          <span className="muted">{machines.find((machine) => machine.id === host.machineId)?.name || "Server"}</span>
+                          {host.driver === "simulated" && <span className="tag">Simulated</span>}
+                          <span className="muted">{!host.lastSeen ? "Waiting for agent" : !host.online ? "Agent disconnected" : transitioning ? `Requested: ${host.desiredState}` : "Agent connected"}</span>
                         </div>
-                        <span className={`state-pill state-${state}`}><i className="tiny-dot" />{stateName[state] || state}</span>
+                        <div className="detail-actions">
+                          {host.actions.restart && <Button icon={RotateCw} disabled={busy === host.id || unavailable} onClick={() => setConfirmRestart({ id: host.id, revision: host.revision })}>Restart server</Button>}
+                          {host.actions.cancelRestart && <Button disabled={busy === host.id || unavailable} onClick={() => void update(host, { desiredState: "stopped" })}>Cancel restart</Button>}
+                          {host.actions.cancelGameUpdate && <Button disabled={busy === host.id || unavailable} onClick={() => void cancelGameUpdate(host)}>Cancel queued update</Button>}
+                          {host.actions.stopAndUpdate && <Button icon={Download} disabled={busy === host.id || unavailable} onClick={() => setConfirmUpdate({ id: host.id, revision: host.revision })}>Stop &amp; update CS2</Button>}
+                          {host.actions.updateGame && <Button icon={Download} disabled={busy === host.id || unavailable} onClick={() => void updateGame(host)}>{host.gameUpdateStatus === "failed" ? "Retry CS2 update" : "Update CS2"}</Button>}
+                          <Button variant={host.desiredState === "running" ? "secondary" : "primary"} icon={host.desiredState === "running" ? Square : Play}
+                            disabled={(!host.actions.start && !host.actions.stop) || busy === host.id || unavailable}
+                            onClick={() => void update(host, { desiredState: host.desiredState === "running" ? "stopped" : "running" })}>
+                            {host.removing ? "Removing…" : busy === host.id ? "Saving…" : host.actions.stop ? "Stop server" : state === "stopping" ? "Stopping…" : state === "uninstalled" ? "Install & start" : "Start server"}
+                          </Button>
+                        </div>
                       </div>
-                      <p className="server-meta">{displayMap ? mapName(displayMap) : "Current map unavailable"}{host.players != null && host.maxPlayers != null && state === "running" ? ` · ${host.players}/${host.maxPlayers} players` : ""}</p>
                       <div className="connection">
-                        <code>{connection(host)}</code>
-                        <button
-                          aria-label={`Copy connection for ${host.name}`}
-                          className="text-button"
-                          onClick={() =>
-                            void copy(`connect ${connection(host)}`)
-                          }
-                        >
-                          <Copy aria-hidden="true" className="icon" />Copy
-                        </button>
+                        <code>connect {connection(host)}</code>
+                        <Button variant="ghost" size="sm" icon={Copy} aria-label={`Copy connection for ${host.name}`} onClick={() => void copy(`connect ${connection(host)}`)}>Copy</Button>
                       </div>
                       {host.gameUpdateStatus === "pending" && <p className="small muted" role="status">{host.observedState === "stopped" ? "CS2 update requested. Waiting for the machine to finish." : "Stop requested. The CS2 update will start after the agent reports the server stopped."} Server changes are unavailable until the update finishes.</p>}
                       {host.gameUpdateStatus === "pending" && host.online && host.gameUpdateSupported === false && <p className="small error" role="status">Reconnect a machine agent that supports CS2 updates to finish this request.</p>}
@@ -789,23 +796,6 @@ function ManagementApp() {
                       {host.restartPhase && <p className="small muted" role="status">{{ stopping: "Restart requested · waiting for the server to stop", starting: "Restarting · waiting for the server to start", cancelling: "Cancelling restart · waiting for the server to stop", complete: "Restart completed", cancelled: "Restart cancelled", failed: "Restart failed · stop requested" }[host.restartPhase]}</p>}
                       {(host.restartPhase === "stopping" || host.restartPhase === "starting" || host.restartPhase === "cancelling") && !host.restartSupported && <p className="small muted" role="status">Restart is paused. Reconnect a restart-capable machine agent to finish or cancel it.</p>}
                       {openRoom && <button className="server-room-link" onClick={() => setView("matches", openRoom.id)}><span><strong>{openRoom.title}</strong><small>{matchRoomStatus(openRoom).label} · {openRoom.players} joined · {openRoom.ready} ready</small></span><ArrowRight aria-hidden="true" className="icon" /></button>}
-                      <div className="server-footer primary-server-actions">
-                        <span className="small muted">
-                          {!host.lastSeen ? "Waiting for agent" : !host.online ? "Agent disconnected" : transitioning ? `Requested: ${host.desiredState}` : "Agent connected"}
-                        </span>
-                        <div className="server-action-buttons">
-                          {host.actions.restart && <button className="secondary" disabled={busy === host.id || unavailable} onClick={() => setConfirmRestart({ id: host.id, revision: host.revision })}>Restart server</button>}
-                          {host.actions.cancelRestart && <button className="secondary" disabled={busy === host.id || unavailable} onClick={() => void update(host, { desiredState: "stopped" })}>Cancel restart</button>}
-                          {host.actions.cancelGameUpdate && <button className="secondary" disabled={busy === host.id || unavailable} onClick={() => void cancelGameUpdate(host)}>Cancel queued update</button>}
-                          {host.actions.stopAndUpdate && <button className="secondary" disabled={busy === host.id || unavailable} onClick={() => setConfirmUpdate({ id: host.id, revision: host.revision })}>Stop &amp; update CS2</button>}
-                          {host.actions.updateGame && <button className="secondary" disabled={busy === host.id || unavailable} onClick={() => void updateGame(host)}>{host.gameUpdateStatus === "failed" ? "Retry CS2 update" : "Update CS2"}</button>}
-                          <button className={host.desiredState === "running" ? "secondary" : "primary"}
-                            disabled={(!host.actions.start && !host.actions.stop) || busy === host.id || unavailable}
-                            onClick={() => void update(host, { desiredState: host.desiredState === "running" ? "stopped" : "running" })}>
-                            {host.removing ? "Removing…" : busy === host.id ? "Saving…" : host.actions.stop ? "Stop server" : state === "stopping" ? "Stopping…" : state === "uninstalled" ? "Install & start" : "Start server"}
-                          </button>
-                        </div>
-                      </div>
                       {confirmRestart?.id === host.id && <section className="team-confirmation" aria-label={`Restart ${host.name}`}>
                         <p>Restart {host.name}? Connected players will be disconnected.</p>
                         {(confirmRestart.revision !== host.revision || !host.actions.restart) && <p className="error" role="alert">The server changed. Close this confirmation and review its current state.</p>}
@@ -1054,9 +1044,9 @@ function ManagementApp() {
                 <RoomReopen id={match.id} title={match.title} revision={match.settingsRevision} allowed={!!match.canReopen} connected={live} token={token} />
                 {match.canEnd && <div className="server-footer">{confirmEndMatch !== match.id ? <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => setConfirmEndMatch(match.id)}>End MatchZy match</button> : <><span className="small">End this match without a winner?</span><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => void endMatch(match)}>Confirm end match</button><button className="secondary" onClick={() => setConfirmEndMatch("")}>Cancel</button></>}</div>}
                 {matchHost?.matchControlAction === "end" && matchHost?.matchControlStatus === "pending" && <p className="small muted" role="status">Waiting for MatchZy to confirm the match has ended…</p>}
-                {match.canEditResult && <div className="server-footer"><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => { setEditingResult(match); setResultError(""); }}>{match.resultCT == null ? "Record result" : "Edit result"}</button></div>}
+                {match.canEditResult && <div className="server-footer"><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => { setEditingResult({ id: match.id, resultRevision: match.resultRevision }); setResultError(""); }}>{match.resultCT == null ? "Record result" : "Edit result"}</button></div>}
                 {match.status === "open" && <div className="server-footer">
-                  {match.canEdit && <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => { setEditingMatch(match); setMatchEditError(""); }}>Edit room</button>}
+                  {match.canEdit && <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => { setEditingMatch({ id: match.id, settingsRevision: match.settingsRevision }); setMatchEditError(""); }}>Edit room</button>}
                   {match.canClose && confirmCloseMatch !== match.id && <button className="secondary" disabled={busy === match.id || unavailable} onClick={() => match.loadStatus === "complete" ? setConfirmCloseMatch(match.id) : void closeMatch(match)}>{busy === match.id ? "Saving…" : "Close match room"}</button>}
                   {match.canClose && confirmCloseMatch === match.id && <><span className="small">Closing the room does not end the MatchZy match or stop the server.</span><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => void closeMatch(match)}>Confirm close room</button><button className="secondary" disabled={busy === match.id} onClick={() => setConfirmCloseMatch("")}>Cancel</button></>}
                 </div>}
@@ -1144,11 +1134,11 @@ function ManagementApp() {
       {editingMatch && <Dialog onClose={() => { if (busy !== editingMatch.id) setEditingMatch(null); }}>
         <h2 id="modal-title">Edit match room</h2>
         <form onSubmit={(event) => void saveMatchSettings(event)}>
-          <label>Match name<input autoFocus name="title" required maxLength={80} defaultValue={editingMatch.title} /></label>
-          <label>Match map<select name="map" required defaultValue={editingMatch.map}>{maps.map((map) => <option key={map} value={map}>{mapName(map)}</option>)}</select></label>
-          <label>Room size<select name="playersPerSide" defaultValue={editingMatch.playersPerSide}>{[1, 2, 3, 4, 5].map((size) => <option key={size} value={size}>{size}v{size}</option>)}</select></label>
-          <label className="overtime-choice"><input type="checkbox" name="overtime" defaultChecked={editingMatch.overtime} /> Enable overtime</label>
-          <label className="overtime-choice"><input type="checkbox" name="manualReady" defaultChecked={!!editingMatch.manualReady} /> Require in-game ready</label>
+          <label>Match name<input autoFocus name="title" required maxLength={80} defaultValue={currentEditedMatch?.title} /></label>
+          <label>Match map<select name="map" required defaultValue={currentEditedMatch?.map}>{maps.map((map) => <option key={map} value={map}>{mapName(map)}</option>)}</select></label>
+          <label>Room size<select name="playersPerSide" defaultValue={currentEditedMatch?.playersPerSide}>{[1, 2, 3, 4, 5].map((size) => <option key={size} value={size}>{size}v{size}</option>)}</select></label>
+          <label className="overtime-choice"><input type="checkbox" name="overtime" defaultChecked={currentEditedMatch?.overtime} /> Enable overtime</label>
+          <label className="overtime-choice"><input type="checkbox" name="manualReady" defaultChecked={!!currentEditedMatch?.manualReady} /> Require in-game ready</label>
           <p className="small muted">Players use .ready in CS2 before starting. This requires an updated host agent and reporter; uneven teams always use in-game ready.</p>
           <p className="small muted">Changing the map, room size, overtime or in-game ready setting clears everyone's ready checks. The room must still have space for all joined players. The server changes map when you load the setup.</p>
           {!canSaveMatch && <p className="error" role="alert">The room changed. Close and reopen the editor to use its current settings.</p>}
@@ -1160,11 +1150,11 @@ function ManagementApp() {
         <h2 id="modal-title">Record match result</h2>
         <p className="small muted">Enter the final score for each team by its starting side. This is a manual record and does not end or change the game.</p>
         <form onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); void saveResult(editingResult, { ct: Number(data.get("ct")), t: Number(data.get("t")) }); }}>
-          <label>Team that started CT<input autoFocus name="ct" type="number" min="0" max="99" step="1" required defaultValue={editingResult.resultCT ?? ""} /></label>
-          <label>Team that started T<input name="t" type="number" min="0" max="99" step="1" required defaultValue={editingResult.resultT ?? ""} /></label>
+          <label>Team that started CT<input autoFocus name="ct" type="number" min="0" max="99" step="1" required defaultValue={currentResultMatch?.resultCT ?? ""} /></label>
+          <label>Team that started T<input name="t" type="number" min="0" max="99" step="1" required defaultValue={currentResultMatch?.resultT ?? ""} /></label>
           {!canSaveResult && <p className="error" role="alert">The result changed. Close and reopen the editor to use its current state.</p>}
           {resultError && <p className="error" role="alert">{resultError}</p>}
-          <div className="heading-actions"><button className="primary" type="submit" disabled={busy === editingResult.id || !live || !canSaveResult}>{busy === editingResult.id ? "Saving…" : "Save result"}</button>{editingResult.resultCT !== null && <button type="button" className="secondary" disabled={busy === editingResult.id || !live || !canSaveResult} onClick={() => void saveResult(editingResult, null)}>Clear result</button>}</div>
+          <div className="heading-actions"><button className="primary" type="submit" disabled={busy === editingResult.id || !live || !canSaveResult}>{busy === editingResult.id ? "Saving…" : "Save result"}</button>{currentResultMatch?.resultCT != null && <button type="button" className="secondary" disabled={busy === editingResult.id || !live || !canSaveResult} onClick={() => void saveResult(editingResult, null)}>Clear result</button>}</div>
         </form>
       </Dialog>}
       {rotationTarget && <Dialog onClose={() => { if (busy !== `rotate:${rotationTarget.id}`) setRotationTarget(null); }}>
