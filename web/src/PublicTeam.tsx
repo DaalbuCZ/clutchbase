@@ -31,13 +31,13 @@ export function PublicTeam({ team, steamId, live, busy, invite, onAction }: { te
       <div><strong>{member.gameName || `Player ${member.steamId.slice(-4)}`}</strong><span className="small muted">{member.steamId === team.captainSteamId ? "Captain" : "Member"}{member.steamId === steamId ? " · You" : ""}</span></div>
       {member.steamId !== team.captainSteamId && <div className="heading-actions">
         {actions?.transferCaptain && <Button variant="secondary" disabled={!live || busy || submitted} onClick={() => confirm("transfer", member)}>Make captain</Button>}
-        {actions?.removeMember && <button className="text-button" disabled={!live || busy || submitted} onClick={() => confirm("remove", member)}>Remove member</button>}
+        {actions?.removeMember && <Button variant="ghost" disabled={!live || busy || submitted} onClick={() => confirm("remove", member)}>Remove member</Button>}
       </div>}
     </li>)}</ul>
     <div className="server-footer">
       {actions?.invite && <Button variant="secondary" disabled={!live || busy || submitted} onClick={() => void onAction(`/player/teams/${team.id}/invite`, { method: "POST" })}>{busy ? "Generating…" : "Copy invite code"}</Button>}
       {actions?.leave && <Button variant="secondary" disabled={!live || busy || submitted} onClick={() => void onAction("/player/teams/leave", { method: "POST" })}>Leave team</Button>}
-      {actions?.disband && <button className="text-button" disabled={!live || busy || submitted} onClick={() => confirm("disband")}>Disband team</button>}
+      {actions?.disband && <Button variant="ghost" disabled={!live || busy || submitted} onClick={() => confirm("disband")}>Disband team</Button>}
     </div>
     {invite && actions?.invite && <div className="team-invite small muted"><p>Invite code: <code>{invite}</code></p><Button variant="secondary" onClick={() => void copyInviteLink()}>Copy invite link</Button>{copyError && <p role="alert">Clipboard unavailable. Copy this link: <code>{`${window.location.origin}/play#teams?invite=${encodeURIComponent(invite)}`}</code></p>}</div>}
     {team.registered && !team.rosterLocked && <p className="small muted">The team can be disbanded after its tournament registrations finish.</p>}

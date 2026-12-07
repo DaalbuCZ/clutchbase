@@ -28,7 +28,7 @@
 .machine-strip { display: grid; gap: 1px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--border); overflow: hidden; }
 .machine-strip > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 12px; background: var(--surface); font-size: 13px; }
 .machine-strip .machine-meta { color: var(--text-muted); font-size: 12px; }
-.machine-strip .text-button { margin-left: auto; }
+.machine-strip .btn-ghost { margin-left: auto; }
 .admin-match-details { margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .admin-match-details > summary { padding: 10px 12px; cursor: pointer; color: var(--accent); font-weight: 600; }
 @media (max-width: 760px) {
@@ -56,7 +56,7 @@
 .profiles-head h2 { margin: 0; font-size: 0.95rem; }
 .profile-edit input, .profile-edit select { width: 100%; min-width: 0; }
 .profile-edit td.num input { max-width: 80px; }
-.machine-strip .text-button + .text-button { margin-left: 0; }
+.machine-strip .btn-ghost + .btn-ghost { margin-left: 0; }
 .machine-strip .machine-removal { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .machine-strip .machine-removal p { margin: 0; }
 .status-open i { background: var(--warn); }

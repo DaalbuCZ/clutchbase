@@ -20,7 +20,7 @@ export function PlayerRoomRemove({ match, participant, connected }: { match: Pla
   }
   if (!participant.removalToken && !confirmation) return null;
   return <div className="team-confirmation">
-    {!confirmation ? <button className="text-button" disabled={!connected || busy || !match.settingsRevision || !match.rosterFingerprint} aria-label={`Remove ${participant.gameName} from the room`} onClick={() => setConfirmation({ settingsRevision: match.settingsRevision!, rosterFingerprint: match.rosterFingerprint!, removalToken: participant.removalToken!, name: participant.gameName })}>Remove</button> : <>
+    {!confirmation ? <Button variant="ghost" disabled={!connected || busy || !match.settingsRevision || !match.rosterFingerprint} aria-label={`Remove ${participant.gameName} from the room`} onClick={() => setConfirmation({ settingsRevision: match.settingsRevision!, rosterFingerprint: match.rosterFingerprint!, removalToken: participant.removalToken!, name: participant.gameName })}>Remove</Button> : <>
       <p>Remove {confirmation.name} from this room? Remaining players must ready up again. They can rejoin.</p>
       {stale && <p className="error" role="alert">The room or roster changed. Cancel and review the current players.</p>}
       {error && <p className="error" role="alert">{error}</p>}

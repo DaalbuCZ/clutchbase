@@ -106,7 +106,7 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
                 <span>Team 1: {hasScore ? seriesMap.team1 : "Score not recorded"}</span>
                 <span>Team 2: {hasScore ? seriesMap.team2 : "Score not recorded"}</span>
               </div>
-              {!player && match.canEditResult && !isEditing && <button className="text-button" disabled={!online || savingSeriesMap} onClick={() => { setEditingSeriesMap({ id: match.id, mapNumber: seriesMap.number, revision: match.resultRevision }); setError(""); }}>{hasScore ? "Edit map score" : "Record map score"}</button>}
+              {!player && match.canEditResult && !isEditing && <Button variant="ghost" disabled={!online || savingSeriesMap} onClick={() => { setEditingSeriesMap({ id: match.id, mapNumber: seriesMap.number, revision: match.resultRevision }); setError(""); }}>{hasScore ? "Edit map score" : "Record map score"}</Button>}
               {isEditing && <form className="history-series-map-form" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); void saveSeriesMapResult(match.id, seriesMap.number, editingSeriesMap.revision, { team1: Number(data.get("team1")), team2: Number(data.get("team2")) }); }}>
                 <p className="small muted">Manual record only; this does not change the tournament result.</p>
                 <label>Team 1 (started CT on map 1)<input type="number" name="team1" min="0" max="99" step="1" required defaultValue={seriesMap.team1 ?? ""} /></label>

@@ -143,8 +143,9 @@ icons. Accent is a calm blue for selection, focus and links; primary buttons
 are off-white. Use the shared `Button`/`Sequence` components in `web/src/ui.tsx`
 and the unified rules at the end of `style.css` rather than per-feature styles. Every primary and
 secondary action uses `Button`; the legacy `.primary`/`.secondary` classes are
-gone, and context rules target `.btn-primary`/`.btn-secondary`. Plain `<button>`
-remains only for navigation items, text links and map tiles.
+gone, and context rules target `.btn-primary`/`.btn-secondary`. Quiet inline
+actions use `Button variant="ghost"`; `.text-button` is gone too. Plain
+`<button>` remains only for navigation items and map tiles.
 
 Implemented (2026-12-07): token palette, compact typography, grouped sidebar
 that becomes a scrolling bar on phones, a server table with server-supplied

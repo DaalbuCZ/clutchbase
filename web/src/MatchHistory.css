@@ -31,7 +31,7 @@
 .history-series-map { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .history-series-map-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; overflow-wrap: anywhere; }
 .history-series-score { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 4px 0 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.history-series-map .text-button { margin-top: 4px; padding-left: 0; }
+.history-series-map .btn-ghost { margin-top: 4px; padding-left: 0; }
 .history-series-map-form { max-width: 420px; margin-top: 10px; }
 .history-series-map-form label, .history-result form label { display: grid; gap: 5px; margin: 8px 0; }
 .history-scoreboard { overflow-x: auto; }
@@ -45,7 +45,7 @@
 .history-scoreboard td { font-variant-numeric: tabular-nums; }
 .history-scoreboard .small { font-size: 13px; color: var(--text); }
 .history-scoreboard form { width: 220px; white-space: normal; margin: 12px 0; }
-.history-scoreboard .text-button { display: block; padding-left: 0; }
+.history-scoreboard .btn-ghost { display: block; padding-left: 0; }
 @media (max-width: 600px) {
   .history-card { padding: 10px 12px; }
   .history-result > button { margin-left: 0; }

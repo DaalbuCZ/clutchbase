@@ -337,7 +337,7 @@ export function PlayerApp() {
           </>}
         </nav>
         <a className="nav-item" href="/manage">Manage</a>
-        {identity?.steamId && <button className="text-button logout" onClick={() => void signOut()}><LogOut aria-hidden="true" className="icon" />Sign out</button>}
+        {identity?.steamId && <Button variant="ghost" className="logout" onClick={() => void signOut()}><LogOut aria-hidden="true" className="icon" />Sign out</Button>}
       </aside>
       <div className="workspace">
         <main className="content" id="play">

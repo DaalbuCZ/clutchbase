@@ -10,7 +10,7 @@ export function TournamentWithdrawal({ tournament, teamName, live, busy, onWithd
   useEffect(() => { if (submitted && stale) { setConfirmation(null); setSubmitted(false); } }, [submitted, stale]);
   if (!tournament.canWithdrawTeam && !confirmation) return null;
   return <div className="tournament-withdrawal">
-    {!confirmation ? <button className="text-button" disabled={!live || busy} onClick={() => { setConfirmation({ teamRevision: tournament.myTeamRevision!, teamId: tournament.myTeamId!, entryStatus: tournament.myEntryStatus!, phase: tournament.status }); setSubmitted(false); }}>Withdraw team</button> : <section className="team-confirmation" aria-label={`Withdraw from ${tournament.name}`}>
+    {!confirmation ? <Button variant="ghost" disabled={!live || busy} onClick={() => { setConfirmation({ teamRevision: tournament.myTeamRevision!, teamId: tournament.myTeamId!, entryStatus: tournament.myEntryStatus!, phase: tournament.status }); setSubmitted(false); }}>Withdraw team</Button> : <section className="team-confirmation" aria-label={`Withdraw from ${tournament.name}`}>
       <p>Withdraw {teamName || "your team"} from {tournament.name}? This removes its registration and check-in.{tournament.status === "checkin" ? " Registration is closed, so the team cannot rejoin." : " The team can register again while registration stays open."}</p>
       {stale && <p className="error" role="alert">The tournament or team changed. Cancel and choose the action again.</p>}
       {submitted && <p className="small muted" role="status">Withdrawal accepted. Waiting for the updated tournament.</p>}

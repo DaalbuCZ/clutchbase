@@ -41,8 +41,8 @@ export function MachineStrip({ machines, hosts, live, unavailable, busy, onRepla
             <span className="machine-meta">{m.online ? (m.driver === "simulated" ? "Simulated agent" : "Agent connected") : m.lastSeen ? "Agent disconnected" : "Waiting for agent"}</span>
             {m.online && m.driver === "managed" && <span className="machine-meta">{m.storage ? `${storageSize(m.storage.availableBytes)} free of ${storageSize(m.storage.totalBytes)}` : "Storage unavailable"}</span>}
             <MachineResources machine={m} live={live} />
-            <button className="text-button" disabled={unavailable || !!busy} onClick={() => onReplaceToken(m.id)}>Replace agent token</button>
-            {confirmStopAll?.machineId !== m.id ? targets.length > 1 && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmStopAll({ machineId: m.id, key })}>Stop all ({targets.length})</button> : (
+            <Button variant="ghost" disabled={unavailable || !!busy} onClick={() => onReplaceToken(m.id)}>Replace agent token</Button>
+            {confirmStopAll?.machineId !== m.id ? targets.length > 1 && <Button variant="ghost" disabled={unavailable || !!busy} onClick={() => setConfirmStopAll({ machineId: m.id, key })}>Stop all ({targets.length})</Button> : (
               <div role="group" aria-label={`Stop all servers on ${m.name}`} className="machine-removal">
                 {stopStale ? <p className="small error" role="alert">The servers on this machine changed. Cancel and review them.</p> : <p className="small muted">Stop {targets.map((host) => host.name).join(", ")}? Connected players are disconnected.</p>}
                 <div className="heading-actions">
@@ -51,7 +51,7 @@ export function MachineStrip({ machines, hosts, live, unavailable, busy, onRepla
                 </div>
               </div>
             )}
-            {m.remove && confirmRemoval !== m.id && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmRemoval(m.id)}>Remove machine</button>}
+            {m.remove && confirmRemoval !== m.id && <Button variant="ghost" disabled={unavailable || !!busy} onClick={() => setConfirmRemoval(m.id)}>Remove machine</Button>}
             {confirmRemoval === m.id && (
               <div role="group" aria-label={`Remove ${m.name}`} className="machine-removal">
                 {m.remove ? <p className="small muted">Remove {m.name}? Its agent token stops working. Files on the machine are kept.</p> : <p className="small error" role="alert">This machine has servers again. Cancel and review it.</p>}

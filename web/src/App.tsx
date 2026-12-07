@@ -693,7 +693,7 @@ function ManagementApp() {
           <button className={`nav-item nav-button ${view === "access-requests" ? "selected" : ""}`} aria-current={view === "access-requests" ? "page" : undefined} onClick={() => setView("access-requests")}>Access requests</button>
         </nav>
         <a className="nav-item" href="/play">Player view</a>
-        <button className="text-button logout" onClick={signOut}>Sign out</button>
+        <Button variant="ghost" className="logout" onClick={signOut}>Sign out</Button>
       </aside>
       <div className="workspace">
         <main className="content" id="servers">
@@ -711,7 +711,7 @@ function ManagementApp() {
             </div>
             <div className="overview-columns">
               <section className="overview-panel" aria-labelledby="match-activity-heading">
-                <div className="overview-panel-heading"><div><h2 id="match-activity-heading">Match activity</h2></div><button className="text-button" onClick={() => { setMatchFilter("open"); setView("matches"); }}>All matches <ArrowRight aria-hidden="true" className="icon" /></button></div>
+                <div className="overview-panel-heading"><div><h2 id="match-activity-heading">Match activity</h2></div><Button variant="ghost" onClick={() => { setMatchFilter("open"); setView("matches"); }}>All matches <ArrowRight aria-hidden="true" className="icon" /></Button></div>
                 {matches.filter((match) => match.status === "open").slice(0, 5).map((match) => <button className="overview-match" key={match.id} onClick={() => setView("matches", match.id)}>
                   <span className={`overview-match-state ${match.loadStatus === "complete" && !match.setupUnloaded ? "is-live" : match.loadStatus === "failed" ? "is-error" : ""}`} aria-hidden="true" />
                   <span className="overview-match-main"><strong>{match.title}</strong><small>{match.hostName} · {mapName(match.map)} · CT {match.ctPlayers}/{match.playersPerSide} · T {match.tPlayers}/{match.playersPerSide}</small></span>
@@ -721,7 +721,7 @@ function ManagementApp() {
                 {waitingMatches.length > 0 && <p className="overview-note">{waitingMatches.length} room{waitingMatches.length === 1 ? " is" : "s are"} waiting for players or server readiness.</p>}
               </section>
               <section className="overview-panel" aria-labelledby="operations-heading">
-                <div className="overview-panel-heading"><div><h2 id="operations-heading">Operations</h2></div><button className="text-button" onClick={() => setView("servers")}>Manage servers <ArrowRight aria-hidden="true" className="icon" /></button></div>
+                <div className="overview-panel-heading"><div><h2 id="operations-heading">Operations</h2></div><Button variant="ghost" onClick={() => setView("servers")}>Manage servers <ArrowRight aria-hidden="true" className="icon" /></Button></div>
                 {machines.slice(0, 4).map((machine) => <div className="overview-machine" key={machine.id}><span className={`overview-machine-dot ${machine.online ? "is-online" : ""}`} /><span><strong>{machine.name}</strong><small>{machine.online ? "Agent connected" : machine.lastSeen ? "Agent disconnected" : "Waiting for agent"}</small></span><span className="small muted">{hosts.filter((host) => host.machineId === machine.id).length} servers</span><MachineResources machine={machine} live={live} compact /></div>)}
                 {machines.length === 0 && <div className="overview-empty"><strong>Connect your first machine</strong><p>One agent manages the CS2 servers on a Linux host.</p><Button variant="primary" disabled={!live} onClick={() => setAdding("machine")}>Connect machine</Button></div>}
                 {requiresAttention > 0 && <button className="overview-attention" onClick={() => { setServerSearch(""); setServerStatusFilter("attention"); setView("servers"); }}><strong>{requiresAttention} item{requiresAttention === 1 ? "" : "s"} need attention</strong><span>See the reported issue and next action <ArrowRight aria-hidden="true" className="icon" /></span></button>}
@@ -742,8 +742,8 @@ function ManagementApp() {
           {selectedServerID && <div className="server-detail-nav"><Button variant="secondary" onClick={() => setView("servers")}><ArrowLeft aria-hidden="true" className="icon" />Back to servers</Button></div>}
           {!selectedServerID && <>
           {(attentionHosts.length > 0 || disconnectedMachines.length > 0) && <section className="attention-panel" aria-labelledby="attention-heading">
-            <div className="attention-panel-head"><h2 id="attention-heading">Needs attention</h2>{attentionHosts.length > 0 && <button className="text-button" onClick={() => { setServerSearch(""); setServerStatusFilter("attention"); }}>Show only these</button>}</div>
-            {attentionHosts.length > 0 && <ul>{attentionHosts.slice(0, 5).map((host) => <li key={host.id}><button className="text-button" onClick={() => setView("servers", host.id)}>{host.name}</button><span>{hostAttentionReasons(host).join(" · ")}</span></li>)}</ul>}
+            <div className="attention-panel-head"><h2 id="attention-heading">Needs attention</h2>{attentionHosts.length > 0 && <Button variant="ghost" onClick={() => { setServerSearch(""); setServerStatusFilter("attention"); }}>Show only these</Button>}</div>
+            {attentionHosts.length > 0 && <ul>{attentionHosts.slice(0, 5).map((host) => <li key={host.id}><Button variant="ghost" onClick={() => setView("servers", host.id)}>{host.name}</Button><span>{hostAttentionReasons(host).join(" · ")}</span></li>)}</ul>}
             {attentionHosts.length > 5 && <p className="small muted">And {attentionHosts.length - 5} more servers.</p>}
             {disconnectedMachines.length > 0 && <p className="small attention-agent-warning">{disconnectedMachines.map((machine) => machine.name).join(", ")} · {disconnectedMachines.length === 1 ? "machine agent is" : "machine agents are"} disconnected.</p>}
           </section>}
@@ -777,7 +777,7 @@ function ManagementApp() {
               </Button>
             </div>
           ) : !selectedServerID && filteredHosts.length === 0 ? (
-            <div className="empty"><p className="muted">No servers match these filters.</p><button className="text-button" onClick={() => { setServerSearch(""); setServerStatusFilter("all"); }}>Clear search and filters</button></div>
+            <div className="empty"><p className="muted">No servers match these filters.</p><Button variant="ghost" onClick={() => { setServerSearch(""); setServerStatusFilter("all"); }}>Clear search and filters</Button></div>
           ) : !selectedServerID ? <AdminServerFleet hosts={filteredHosts} machines={machines} disabled={unavailable} busy={busy} onSelect={(id) => setView("servers", id)} onToggle={(host) => void update(host, { desiredState: host.actions.stop ? "stopped" : "running" })} /> : (
             <div className="server-detail-grid">
               {(selectedServer ? [selectedServer] : []).map((host) => {
@@ -1013,9 +1013,9 @@ function ManagementApp() {
                       </>}
                       {serverSection === "updates" && <>
                       {host.actions.remove && confirmRemoval?.id !== host.id && (
-                        <button className="text-button" disabled={busy === host.id || unavailable} onClick={() => setConfirmRemoval({ id: host.id, revision: host.revision })}>
+                        <Button variant="ghost" disabled={busy === host.id || unavailable} onClick={() => setConfirmRemoval({ id: host.id, revision: host.revision })}>
                           Remove server
-                        </button>
+                        </Button>
                       )}
                       {host.actions.remove && confirmRemoval?.id === host.id && (
                         <div role="group" aria-label={`Remove ${host.name}`}>
@@ -1069,7 +1069,7 @@ function ManagementApp() {
                 <div className="admin-match-roster">
                 <MatchLineups participants={match.participants} playersPerSide={match.playersPerSide} ctPlayers={match.ctPlayers} tPlayers={match.tPlayers} renderPlayer={(participant) => <div className="match-player" key={participant.steamId}>
                   <PlayerScore participant={participant} matchId={match.id} revision={match.resultRevision} token={token} canEdit={match.canEditResult} online={live} showReady={match.status === "open"} compact />
-                  {match.canRemovePlayer && <button className="text-button" disabled={busy === match.id || unavailable} aria-label={`Remove ${participant.gameName} ending ${participant.steamId.slice(-4)} from the room`} onClick={() => void removeRoomPlayer(match, participant.steamId)}>Remove</button>}
+                  {match.canRemovePlayer && <Button variant="ghost" disabled={busy === match.id || unavailable} aria-label={`Remove ${participant.gameName} ending ${participant.steamId.slice(-4)} from the room`} onClick={() => void removeRoomPlayer(match, participant.steamId)}>Remove</Button>}
                 </div>} />
                 {match.canRemovePlayer && <p className="small muted">Removing a player only changes this room; they can join again.</p>}
                 <MatchShuffle match={match} token={token} connected={live} />
@@ -1146,7 +1146,7 @@ function ManagementApp() {
                 {match.mapSequence.length > 0 && <p className="small muted">Series maps: <Sequence items={match.mapSequence.map(mapName)} /></p>}
                 {match.vetoStep === 7 && <p className="small muted">Team B starts {match.teamBSide?.toUpperCase()}</p>}
                 {match.map && <p className="small muted">{mapName(match.map)}{match.roomId ? ` · Room ${match.roomStatus}` : " · Veto selected"}</p>}
-                {match.roomId && <button className="text-button" onClick={() => setView("matches", match.roomId)}>View match room <ArrowRight aria-hidden="true" className="icon" /></button>}
+                {match.roomId && <Button variant="ghost" onClick={() => setView("matches", match.roomId)}>View match room <ArrowRight aria-hidden="true" className="icon" /></Button>}
                 {match.canOpenRoom && <form className="tournament-room-form" onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); void tournamentAction(`/tournaments/${tournament.id}/matches/${match.id}/room`, { method: "POST", body: JSON.stringify({ hostId: form.get("hostId") }) }); }}>
                   <label>Server<select name="hostId" required defaultValue=""><option value="">Choose a server…</option>{matchHosts.filter((host) => tournament.bestOf === 1 || host.supportsMatchSeries).map((host) => <option key={host.id} value={host.id}>{host.name}</option>)}</select></label>
                   <p className="small muted">The veto selected {match.map}. The room will use this map and the team starting sides.</p>
@@ -1373,13 +1373,13 @@ function Dialog({
         onClose();
       }}
     >
-      <button
-        className="close text-button"
+      <Button
+        variant="ghost" className="close"
         aria-label="Close dialog"
         onClick={onClose}
       >
         <X aria-hidden="true" className="icon" />
-      </button>
+      </Button>
       {children}
     </dialog>
   );

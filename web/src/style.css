@@ -113,15 +113,6 @@ h2 {
 .small {
   font-size: 12px;
 }
-.text-button {
-  background: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 6px;
-}
-.text-button:hover {
-  color: var(--accent);
-}
 .match-player {
   display: flex;
   align-items: center;
@@ -902,7 +893,7 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
 .overview-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .overview-panel-heading h2 { margin: 0; font-size: 15px; letter-spacing: -.2px; }
 .overview-panel-heading p { margin: 4px 0 0; }
-.overview-panel-heading .text-button { flex: 0 0 auto; }
+.overview-panel-heading .btn-ghost { flex: 0 0 auto; }
 .overview-match { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 2px; border: 0; border-top: 1px solid var(--border); background: transparent; color: inherit; text-align: left; }
 .overview-match:hover .overview-match-main strong { color: var(--accent); }
 .overview-match-state { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--text-faint); }
@@ -1056,16 +1047,16 @@ dialog::backdrop { background: var(--scrim); }
 
 /* Unified components. Every action, panel, badge and tab shares these rules. */
 .icon { width: 15px; height: 15px; flex: 0 0 auto; stroke-width: 2; vertical-align: -3px; }
-.btn, .btn-primary, .btn-secondary, .text-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none; transition: background 0.12s, border-color 0.12s, color 0.12s; }
+.btn, .btn-primary, .btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none; transition: background 0.12s, border-color 0.12s, color 0.12s; }
 .btn-primary { background: var(--primary); color: var(--primary-ink); }
 .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
 .btn-secondary { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
 .btn-secondary:hover:not(:disabled) { background: var(--border); }
-.btn-ghost, .text-button { min-height: 28px; padding: 0 8px; background: transparent; color: var(--text-muted); font-weight: 500; }
-.btn-ghost:hover:not(:disabled), .text-button:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.btn-ghost { min-height: 28px; padding: 0 8px; background: transparent; color: var(--text-muted); font-weight: 500; }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
 .btn-danger { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
 .btn-sm { min-height: 28px; padding: 0 10px; font-size: 12px; }
-.btn:disabled, .btn-primary:disabled, .btn-secondary:disabled, .text-button:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:disabled, .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
 .server-card, .room-live-score, .stats-summary article, .match-side, .attention-panel, .machine-list, .maintenance-panel, .bracket-match, .veto-panel, .match-admin-controls, .match-ready-to-load, .overview-metric, .overview-panel, .tournament-progress, .tournament-standings, .public-tournament-entries, .admin-match-details, .empty, .team-confirmation { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; }
 .attention-panel { margin: 0 0 16px; padding: 10px 12px; border-color: var(--warn-line); }
 .attention-panel h2 { font-size: 13px; }

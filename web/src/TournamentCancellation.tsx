@@ -7,7 +7,7 @@ export function TournamentCancellation({ tournament, connected, busy, onCancel }
   const [submitted, setSubmitted] = useState(false);
   useEffect(() => { if (tournament.status === "cancelled") { setPhase(""); setSubmitted(false); } }, [tournament.status]);
   if (!phase && !tournament.canCancel) return null;
-  if (!phase) return <button className="text-button" disabled={!connected || busy} onClick={() => { setPhase(tournament.status); setSubmitted(false); }}>Cancel tournament</button>;
+  if (!phase) return <Button variant="ghost" disabled={!connected || busy} onClick={() => { setPhase(tournament.status); setSubmitted(false); }}>Cancel tournament</Button>;
   const stale = phase !== tournament.status || !tournament.canCancel;
   return <section className="team-confirmation" aria-label={`Cancel ${tournament.name}`}>
     <p>Cancel {tournament.name}? Its registrations remain in history, and this tournament releases its roster locks. This cannot be undone.</p>
