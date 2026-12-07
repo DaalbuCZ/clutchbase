@@ -39,6 +39,7 @@ type Host struct {
 	AppliedSettingsHash     string            `json:"-"`
 	SettingsApplied         bool              `json:"settingsApplied"`
 	CanSettings             bool              `json:"-"`
+	CanWorkshop             bool              `json:"canWorkshop"`
 	PasswordChangePending   bool              `json:"passwordChangePending"`
 	AvailableMaps           []string          `json:"availableMaps"`
 	WorkshopMaps            []string          `json:"-"`
@@ -472,6 +473,7 @@ type MachineReport struct {
 	Storage                  *MachineStorage   `json:"storage,omitempty"`
 	SupportsPresets          bool              `json:"supportsPresets,omitempty"`
 	SupportsSettings         bool              `json:"supportsSettings,omitempty"`
+	SupportsWorkshop         bool              `json:"supportsWorkshop,omitempty"`
 	SupportsLiveMode         bool              `json:"supportsLiveMode,omitempty"`
 	SupportsMatchSetup       bool              `json:"supportsMatchSetup,omitempty"`
 	SupportsMatchSetupExpiry bool              `json:"supportsMatchSetupExpiry,omitempty"`

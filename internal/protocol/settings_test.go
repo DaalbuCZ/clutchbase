@@ -1,6 +1,8 @@
 package protocol
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 	"time"
 )
@@ -42,5 +44,26 @@ func TestSettingsGateStart(t *testing.T) {
 	}
 	if (ServerSettings{GameMode: "surf", MaxPlayers: 10}).Valid() || (ServerSettings{GameMode: "casual", MaxPlayers: 65}).Valid() {
 		t.Fatal("accepted unsupported settings")
+	}
+}
+
+func TestWorkshopSettings(t *testing.T) {
+	for id, want := range map[string]bool{"3070284539": true, "1": true, "0": false, "0123": false, "12a": false, "": false, "123456789012345678901": false, "1 2": false, "-1": false} {
+		if got := ValidWorkshopID(id); got != want {
+			t.Errorf("ValidWorkshopID(%q) = %v, want %v", id, got, want)
+		}
+	}
+	plain := ServerSettings{GameMode: "casual", MaxPlayers: 20}
+	workshop := ServerSettings{GameMode: "casual", MaxPlayers: 20, WorkshopMap: "3070284539"}
+	if !workshop.Valid() || (ServerSettings{GameMode: "casual", MaxPlayers: 20, WorkshopMap: "workshop/1/x"}).Valid() {
+		t.Fatal("Workshop map validation is wrong")
+	}
+	// Agents built before Workshop support hash settings without the field.
+	legacy := sha256.Sum256([]byte("v1\x00casual\x0020"))
+	if plain.Hash() != hex.EncodeToString(legacy[:]) {
+		t.Fatal("settings without a Workshop map must keep the original hash")
+	}
+	if plain.Hash() == workshop.Hash() {
+		t.Fatal("a Workshop map must change the settings hash")
 	}
 }

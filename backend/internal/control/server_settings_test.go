@@ -114,3 +114,86 @@ func TestServerSettingsAndPasswordRoundTrip(t *testing.T) {
 }
 
 func jsonInt(v int64) string { data, _ := json.Marshal(v); return string(data) }
+
+func TestWorkshopMapRequiresAgentSupport(t *testing.T) {
+	a := integrationAPI(t)
+	ctx := context.Background()
+	token := "agent-secret"
+	const id = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	if _, err := a.DB.Exec(ctx, `INSERT INTO machines(id,name,address,token_hash,last_seen,driver,supports_settings) VALUES('machine','Machine','localhost',$1,now(),'managed',true)`, digest(token)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.DB.Exec(ctx, `INSERT INTO hosts(id,name,address,port,token_hash,machine_id,driver,desired_state,observed_state,last_seen,map) VALUES($1,'Host','localhost',27015,'','machine','managed','stopped','stopped',now(),'de_mirage')`, id); err != nil {
+		t.Fatal(err)
+	}
+	put := func(body string) int {
+		t.Helper()
+		req := httptest.NewRequest("PUT", "/api/hosts/"+id+"/settings", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+a.AdminToken)
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		return w.Code
+	}
+	supports := true
+	report := protocol.Report{Driver: "managed", State: "stopped", SettingsHash: protocol.DefaultSettings.Hash()}
+	heartbeat := func() protocol.ServerDesired {
+		t.Helper()
+		data, _ := json.Marshal(protocol.MachineReport{Driver: "managed", SupportsSettings: true, SupportsWorkshop: supports, Servers: []protocol.ServerReport{{ID: id, Report: report}}})
+		req := httptest.NewRequest("POST", "/api/machine-agent/machine/heartbeat", bytes.NewReader(data))
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		var desired protocol.MachineDesired
+		if err := json.Unmarshal(w.Body.Bytes(), &desired); w.Code != 200 || err != nil || len(desired.Servers) != 1 {
+			t.Fatalf("heartbeat %d %s", w.Code, w.Body.String())
+		}
+		return desired.Servers[0]
+	}
+	host := func() protocol.Host {
+		t.Helper()
+		state, err := a.workspace(ctx)
+		if err != nil || len(state.Hosts) != 1 {
+			t.Fatal(err)
+		}
+		return state.Hosts[0]
+	}
+	supports = false
+	heartbeat()
+	h := host()
+	if h.CanWorkshop {
+		t.Fatal("an agent without Workshop support must not advertise it")
+	}
+	if code := put(`{"revision":` + jsonInt(h.Revision) + `,"gameMode":"casual","maxPlayers":20,"workshopMap":"3070284539"}`); code != 409 {
+		t.Fatalf("Workshop map accepted for an old agent: %d", code)
+	}
+	supports = true
+	heartbeat()
+	if h = host(); !h.CanWorkshop {
+		t.Fatal("Workshop support not recorded")
+	}
+	if code := put(`{"revision":` + jsonInt(h.Revision) + `,"gameMode":"casual","maxPlayers":20,"workshopMap":"1;quit"}`); code != 400 {
+		t.Fatalf("unsafe Workshop ID accepted: %d", code)
+	}
+	if code := put(`{"revision":` + jsonInt(h.Revision) + `,"gameMode":"casual","maxPlayers":20,"workshopMap":"3070284539"}`); code != 202 {
+		t.Fatalf("Workshop map rejected: %d", code)
+	}
+	want := protocol.ServerSettings{GameMode: "casual", MaxPlayers: 20, WorkshopMap: "3070284539"}
+	if d := heartbeat(); d.Settings == nil || *d.Settings != want || d.State != "stopped" {
+		t.Fatalf("Workshop settings not delivered: %+v", d.Settings)
+	}
+	if h = host(); h.SettingsApplied || h.Actions.Start {
+		t.Fatal("start must wait for the agent to confirm the Workshop map")
+	}
+	report.SettingsHash = want.Hash()
+	heartbeat()
+	if h = host(); !h.SettingsApplied || !h.Actions.Start || h.Settings.WorkshopMap != "3070284539" {
+		t.Fatalf("confirmed Workshop settings must allow start: %+v", h)
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE hosts SET desired_state='running'`); err != nil {
+		t.Fatal(err)
+	}
+	supports = false
+	if d := heartbeat(); d.State != "stopped" || (d.Settings != nil && d.Settings.WorkshopMap != "") {
+		t.Fatalf("an older agent must not start a Workshop server: %+v", d)
+	}
+}

@@ -14,7 +14,7 @@ import { Leaderboard } from "./Leaderboard";
 import { Reports } from "./Reports";
 import { MachineResources } from "./MachineResources";
 import { ReporterInventory } from "./ReporterInventory";
-import { AdminServerFleet } from "./AdminServerFleet";
+import { AdminServerFleet, serverMapLabel } from "./AdminServerFleet";
 import "./ServerDetail.css";
 import { MatchTable } from "./MatchTable";
 import { ServerSettings } from "./ServerSettings";
@@ -765,7 +765,7 @@ function ManagementApp() {
                       <div className="detail-head">
                         <div className="detail-facts">
                           <span className={`status status-${state}`}><i aria-hidden="true" />{stateName[state] || state}</span>
-                          <span>{displayMap ? mapName(displayMap) : "Map unknown"}</span>
+                          <span>{host.settings?.workshopMap ? serverMapLabel(host) : displayMap ? mapName(displayMap) : "Map unknown"}</span>
                           {host.players != null && host.maxPlayers != null && state === "running" && <span>{host.players}/{host.maxPlayers} players</span>}
                           <span className="muted">{machines.find((machine) => machine.id === host.machineId)?.name || "Server"}</span>
                           {host.driver === "simulated" && <span className="tag">Simulated</span>}
@@ -945,7 +945,7 @@ function ManagementApp() {
                         </div>
                       )}
                       <label className="map-label">
-                        Startup map
+                        Startup map{host.settings?.workshopMap && <span className="small muted"> · used only without a Workshop map</span>}
                         <select
                           aria-label={`Startup map for ${host.name}`}
                           value={host.map}

@@ -42,6 +42,8 @@ type Instance struct {
 	// GameMode and MaxPlayers are empty for instances created before dashboard settings.
 	GameMode   string `json:"gameMode,omitempty"`
 	MaxPlayers int    `json:"maxPlayers,omitempty"`
+	// WorkshopMap is a published file ID that replaces the startup map when set.
+	WorkshopMap string `json:"workshopMap,omitempty"`
 }
 type Info struct {
 	Name  string `json:"name"`
@@ -576,7 +578,12 @@ func (m *Manager) writeConfig(in Instance, mapName string) error {
 	if in.GSLT != "" {
 		startup += "sv_setsteamaccount \"" + in.GSLT + "\"\n"
 	}
-	startup += "map " + mapName + "\n"
+	if in.WorkshopMap != "" && protocol.ValidWorkshopID(in.WorkshopMap) {
+		// CS2 downloads the published file through Steam and changes to it.
+		startup += "host_workshop_map " + in.WorkshopMap + "\n"
+	} else {
+		startup += "map " + mapName + "\n"
+	}
 	return atomicWrite(filepath.Join(cfgDir, "clutchbase.cfg"), []byte(startup))
 }
 func unitQuote(value string) string {

@@ -294,7 +294,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		memoryTotal = &in.Resources.MemoryTotalBytes
 		memoryAvailable = &in.Resources.MemoryAvailableBytes
 	}
-	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,supports_settings=$20,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart, in.SupportsSettings); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,supports_settings=$20,supports_workshop=$21,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart, in.SupportsSettings, in.SupportsWorkshop); err != nil {
 		internal(w, err)
 		return
 	}
@@ -495,7 +495,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	rows, err := tx.Query(r.Context(), "SELECT id,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
+	rows, err := tx.Query(r.Context(), "SELECT id,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
 	if err != nil {
 		internal(w, err)
 		return
@@ -506,7 +506,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		var whitelist []string
 		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID, passwordID, password string
 		var settings protocol.ServerSettings
-		if err = rows.Scan(&s.ID, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &passwordID, &password); err != nil {
+		if err = rows.Scan(&s.ID, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &settings.WorkshopMap, &passwordID, &password); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
@@ -520,6 +520,11 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Preset != nil && !in.SupportsPresets {
 			s.Preset = nil
+			s.State = "stopped"
+		}
+		if settings.WorkshopMap != "" && !in.SupportsWorkshop {
+			// An older agent would start the official map and never confirm these settings.
+			settings.WorkshopMap = ""
 			s.State = "stopped"
 		}
 		if in.SupportsSettings {

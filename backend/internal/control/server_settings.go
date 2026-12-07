@@ -41,7 +41,7 @@ func (a *API) changeServerSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !in.ServerSettings.Valid() {
-		fail(w, 400, "Choose a supported game mode and 2–64 player slots")
+		fail(w, 400, "Choose a supported game mode, 2–64 player slots and a numeric Workshop file ID")
 		return
 	}
 	ctx := r.Context()
@@ -59,7 +59,11 @@ func (a *API) changeServerSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "Stop the server and connect an updated agent to change game settings")
 		return
 	}
-	if _, err = tx.Exec(ctx, `UPDATE hosts SET game_mode=$2,max_players_setting=$3,revision=revision+1 WHERE id=$1`, h.ID, in.GameMode, in.MaxPlayers); err != nil {
+	if in.WorkshopMap != "" && !h.CanWorkshop {
+		fail(w, 409, "Update the machine agent to start servers on Workshop maps")
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE hosts SET game_mode=$2,max_players_setting=$3,workshop_map=$4,revision=revision+1 WHERE id=$1`, h.ID, in.GameMode, in.MaxPlayers, in.WorkshopMap); err != nil {
 		internal(w, err)
 		return
 	}

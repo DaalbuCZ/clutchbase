@@ -45,6 +45,7 @@ export type Host = {
   settings: ServerSettings;
   settingsApplied: boolean;
   passwordChangePending: boolean;
+  canWorkshop: boolean;
   whitelist: string[] | null;
   whitelistApplied: boolean;
   driver: string;
@@ -98,7 +99,7 @@ export function tournamentMatchProgress(match: Pick<TournamentMatch, "status" | 
   if (match.vetoStep > 0) return { key: "veto", label: "Map veto" };
   return { key: "pending", label: "Ready to start" };
 }
-export type ServerSettings = { gameMode: string; maxPlayers: number };
+export type ServerSettings = { gameMode: string; maxPlayers: number; workshopMap?: string };
 export type GameMode = { name: string; label: string; maxPlayers: number };
 export type Workspace = { version: string; capturedAt: string; gameModes?: GameMode[]; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
 
@@ -145,6 +146,7 @@ export function connection(host: Pick<Host, "address" | "port">): string {
 
 export type PlayerServer = {
   availableMaps?: string[];
+  workshopMap?: string;
   supportsManualReady?: boolean;
   gameBuildStatus?: "unknown" | "current" | "outdated";
   matchPhase: "unknown" | "idle" | "setup" | "live" | "paused";

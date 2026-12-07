@@ -99,7 +99,7 @@ func TestPostgresControlLoop(t *testing.T) {
 		t.Fatalf("migration damaged existing server: %s %s %d %v", oldMap, oldHash, oldRevision, err)
 	}
 	var versions int
-	if err := db.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 62 {
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 63 {
 		t.Fatal("migrations not tracked", err)
 	}
 	if _, err := db.Exec(ctx, "DELETE FROM hosts WHERE id='upgrade'"); err != nil {

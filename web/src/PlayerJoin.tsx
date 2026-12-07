@@ -40,7 +40,7 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
                   {notes.map((note) => <div className="fleet-attention" key={note}>{note}</div>)}
                 </td>
                 <td><span className={`status status-${state}`}><i aria-hidden="true" />{!live ? "Last reported: " : ""}{server.canJoin ? "Ready to join" : server.status}</span></td>
-                <td>{server.map ? mapLabel(server.map) : "—"}</td>
+                <td>{server.workshopMap ? `Workshop ${server.workshopMap}` : server.map ? mapLabel(server.map) : "—"}</td>
                 <td className="num has-value">{server.status === "running" && server.players != null && server.maxPlayers != null ? `${server.players}/${server.maxPlayers}` : "—"}</td>
                 <td>{room ? <button className="fleet-name" onClick={() => onRoom(room.id)}>{room.title}</button> : <span className="muted">—</span>}</td>
                 <td className="fleet-actions">

@@ -53,3 +53,30 @@ func TestSyncConfigAppliesOnlyWhileStopped(t *testing.T) {
 		t.Fatal("accepted a password that escapes the cfg value")
 	}
 }
+
+func TestWorkshopMapReplacesStartupMap(t *testing.T) {
+	m := fixture(t)
+	create(t, m, "aim", 27015)
+	ctx := context.Background()
+	if err := m.Install(ctx, "aim", false); err != nil {
+		t.Fatal(err)
+	}
+	settings := protocol.ServerSettings{GameMode: "deathmatch", MaxPlayers: 16, WorkshopMap: "3070284539"}
+	if _, err := m.SyncConfig(ctx, "aim", settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Status(ctx, "aim").SettingsHash; got != settings.Hash() {
+		t.Fatal("status does not confirm the Workshop settings")
+	}
+	if err := m.Start(ctx, "aim", "de_mirage"); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := m.Dir("aim")
+	startup, _ := os.ReadFile(filepath.Join(dir, "server", "game", "csgo", "cfg", "clutchbase.cfg"))
+	if !strings.Contains(string(startup), "host_workshop_map 3070284539\n") || strings.Contains(string(startup), "\nmap ") {
+		t.Fatalf("startup config does not load the Workshop map: %s", startup)
+	}
+	if _, err := m.SyncConfig(ctx, "aim", protocol.ServerSettings{GameMode: "casual", MaxPlayers: 20, WorkshopMap: "1;quit"}, nil); err == nil {
+		t.Fatal("accepted a Workshop ID that could inject a command")
+	}
+}

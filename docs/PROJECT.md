@@ -167,6 +167,21 @@ acknowledges it, and Start is blocked meanwhile. Agents without settings
 support can run only the default competitive configuration. Verified with a
 simulated agent; game mode and slot behaviour in real CS2 is unverified.
 
+Workshop startup maps (implemented 2026-12-07): server settings carry an
+optional Workshop published file ID (1–20 digits, no leading zero). The
+dashboard accepts a bare ID or a steamcommunity.com link and sends only the
+ID. The agent writes `host_workshop_map <id>` into `clutchbase.cfg` instead of
+`map <startup map>`, so CS2 downloads the map through Steam on start. The ID
+is part of the settings hash only when set, so existing agents keep matching
+hashes. Only agents reporting `supportsWorkshop` accept a Workshop map; for
+older agents the API rejects it and the desired state keeps the server
+stopped. Players see "Workshop <id>" on the server list. This is casual play
+only: MatchZy match loading stays official-map only, and the server query does
+not report a recognized map name for Workshop maps, so the observed map stays
+empty. Unverified in real CS2: that `host_workshop_map` in an exec'd startup
+cfg downloads and loads the map without a prior `map` command, the download
+time, and whether a GSLT is needed. Collections are not supported.
+
 Skins (option A): a per-server opt-in skin changer for private friend servers,
 off by default. The user accepted that Valve's server rules prohibit giving
 players items they do not own and that this risks a GSLT ban; the dashboard

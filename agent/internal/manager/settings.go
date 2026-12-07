@@ -12,9 +12,9 @@ import (
 // Settings returns the stored game settings, defaulting instances created before settings existed.
 func (in Instance) Settings() protocol.ServerSettings {
 	if in.GameMode == "" && in.MaxPlayers == 0 {
-		return protocol.DefaultSettings
+		return protocol.ServerSettings{GameMode: protocol.DefaultSettings.GameMode, MaxPlayers: protocol.DefaultSettings.MaxPlayers, WorkshopMap: in.WorkshopMap}
 	}
-	return protocol.ServerSettings{GameMode: in.GameMode, MaxPlayers: in.MaxPlayers}
+	return protocol.ServerSettings{GameMode: in.GameMode, MaxPlayers: in.MaxPlayers, WorkshopMap: in.WorkshopMap}
 }
 
 // SyncConfig stores dashboard game settings and an optional new join password.
@@ -49,7 +49,7 @@ func (m *Manager) SyncConfig(ctx context.Context, name string, settings protocol
 	if state != "stopped" && state != "error" {
 		return false, nil
 	}
-	in.GameMode, in.MaxPlayers = settings.GameMode, settings.MaxPlayers
+	in.GameMode, in.MaxPlayers, in.WorkshopMap = settings.GameMode, settings.MaxPlayers, settings.WorkshopMap
 	if password != nil {
 		in.Password = *password
 	}

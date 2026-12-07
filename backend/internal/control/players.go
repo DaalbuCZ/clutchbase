@@ -44,6 +44,7 @@ type playerServer struct {
 	Address             string   `json:"address"`
 	Port                int      `json:"port"`
 	Map                 string   `json:"map"`
+	WorkshopMap         string   `json:"workshopMap,omitempty"`
 	Status              string   `json:"status"`
 	Players             *int     `json:"players"`
 	MaxPlayers          *int     `json:"maxPlayers"`
@@ -232,7 +233,7 @@ func projectPlayer(state protocol.Workspace, steamID string) playerWorkspace {
 			}
 		}
 		joinBlocker := playerJoinBlocker(h)
-		out.Servers = append(out.Servers, playerServer{AvailableMaps: h.AvailableMaps, CanOpenMatch: h.AllowPlayerRooms && h.Actions.OpenMatch && joinBlocker == "", GameBuildStatus: h.GameBuildStatus, SupportsManualReady: h.SupportsManualReady, MatchPhase: h.MatchPhase, Preset: h.Preset, ActivePreset: h.ActivePreset, PresetStatus: h.PresetStatus, Simulated: h.Driver == "simulated", ID: h.ID, Name: h.Name, Address: h.Address, Port: h.Port, Map: displayMap, Status: h.Status, Players: h.Players, MaxPlayers: h.MaxPlayers, CanJoin: joinBlocker == "", JoinBlocker: joinBlocker})
+		out.Servers = append(out.Servers, playerServer{AvailableMaps: h.AvailableMaps, CanOpenMatch: h.AllowPlayerRooms && h.Actions.OpenMatch && joinBlocker == "", GameBuildStatus: h.GameBuildStatus, SupportsManualReady: h.SupportsManualReady, MatchPhase: h.MatchPhase, Preset: h.Preset, ActivePreset: h.ActivePreset, PresetStatus: h.PresetStatus, Simulated: h.Driver == "simulated", ID: h.ID, Name: h.Name, Address: h.Address, Port: h.Port, Map: displayMap, WorkshopMap: h.Settings.WorkshopMap, Status: h.Status, Players: h.Players, MaxPlayers: h.MaxPlayers, CanJoin: joinBlocker == "", JoinBlocker: joinBlocker})
 	}
 	return out
 }

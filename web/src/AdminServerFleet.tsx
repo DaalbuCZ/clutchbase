@@ -15,6 +15,13 @@ export function mapLabel(map: string): string {
 }
 
 // The map the server reports while it runs, otherwise its saved startup map.
+// A configured Workshop map replaces the startup map; CS2 does not report it as an official name.
+export function serverMapLabel(host: Host): string {
+  const map = shownMap(host);
+  const workshop = host.settings?.workshopMap;
+  return workshop && (!map || map === host.map) ? `Workshop ${workshop}` : mapLabel(map);
+}
+
 export function shownMap(host: Host): string {
   const observing = host.online && host.desiredState === "running" && (host.observedState === "running" || host.observedState === "starting");
   return observing ? (host.canObserveMap || host.driver === "simulated" ? host.activeMap : "") : host.map;
@@ -63,7 +70,7 @@ export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, on
                   {attention.length > 0 && <div className="fleet-attention">{attention.join(" · ")}</div>}
                 </td>
                 <td><span className={`status status-${host.status}`}><i aria-hidden="true" />{statusNames[host.status] || host.status}</span></td>
-                <td>{mapLabel(shownMap(host))}</td>
+                <td>{serverMapLabel(host)}</td>
                 {(() => { const count = host.status === "running" && host.players != null && host.maxPlayers != null ? `${host.players}/${host.maxPlayers}` : ""; return <td className={count ? "num has-value" : "num"}>{count || "—"}</td>; })()}
                 <td className="mono fleet-address">{connection(host)}</td>
                 <td className="fleet-machine">{machineNames.get(host.machineId) || "—"}</td>

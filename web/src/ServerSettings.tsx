@@ -13,6 +13,12 @@ type Props = {
   onPassword: (body: { password?: string; generate?: boolean }, revision: number) => Promise<boolean>;
 };
 
+// Accepts a bare published file ID or a Workshop page link and keeps only the ID.
+function workshopID(value: string): string {
+  const trimmed = value.trim();
+  return trimmed.match(/[?&]id=(\d+)/)?.[1] ?? trimmed;
+}
+
 // Drafts remember the revision they were started from. When the server moves
 // past it, the draft is discarded if untouched, or blocked from saving if edited.
 export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }: Props) {
@@ -21,7 +27,8 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
   const [saving, setSaving] = useState(false);
   const shown = draft ?? { ...host.settings, revision: host.revision };
   const stale = draft !== null && draft.revision !== host.revision;
-  const changed = draft !== null && (draft.gameMode !== host.settings.gameMode || draft.maxPlayers !== host.settings.maxPlayers);
+  const changed = draft !== null && (draft.gameMode !== host.settings.gameMode || draft.maxPlayers !== host.settings.maxPlayers || (draft.workshopMap || "") !== (host.settings.workshopMap || ""));
+  const workshopInvalid = !!shown.workshopMap && !/^[1-9][0-9]{0,19}$/.test(shown.workshopMap);
   const canEdit = !!host.actions.changeSettings && !disabled && !saving;
   const canPassword = !!host.actions.changePassword && !disabled && !saving;
   const passwordStale = password !== null && password.revision !== host.revision;
@@ -30,7 +37,7 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
   const save = async () => {
     if (!draft) return;
     setSaving(true);
-    if (await onSave({ gameMode: draft.gameMode, maxPlayers: draft.maxPlayers }, draft.revision)) setDraft(null);
+    if (await onSave({ gameMode: draft.gameMode, maxPlayers: draft.maxPlayers, ...(draft.workshopMap ? { workshopMap: draft.workshopMap } : {}) }, draft.revision)) setDraft(null);
     setSaving(false);
   };
   const submitPassword = async (body: { password?: string; generate?: boolean }) => {
@@ -53,10 +60,15 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
         <label>Player slots
           <input aria-label={`Player slots for ${host.name}`} type="number" min={2} max={64} value={shown.maxPlayers} disabled={!canEdit} onChange={(event) => edit({ maxPlayers: Number(event.target.value) })} />
         </label>
-        <div className="settings-actions">
-          {draft && <Button variant="secondary" disabled={saving} onClick={() => setDraft(null)}>Discard</Button>}
-          <Button variant="primary" disabled={!canEdit || !changed || stale} onClick={() => void save()}>Save</Button>
-        </div>
+      </div>
+      {(host.canWorkshop || !!host.settings?.workshopMap) && <label className="settings-workshop">Workshop map
+        <input aria-label={`Workshop map for ${host.name}`} type="text" inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="File ID or steamcommunity.com link · empty for the startup map" value={shown.workshopMap || ""} disabled={!canEdit || !host.canWorkshop}
+          onChange={(event) => edit({ workshopMap: workshopID(event.target.value) })} />
+      </label>}
+      {workshopInvalid && <p className="small error" role="alert">Use the numeric file ID from the Workshop page link (…?id=123456).</p>}
+      <div className="settings-actions settings-save">
+        {draft && <Button variant="secondary" disabled={saving} onClick={() => setDraft(null)}>Discard</Button>}
+        <Button variant="primary" disabled={!canEdit || !changed || stale || workshopInvalid} onClick={() => void save()}>Save game settings</Button>
       </div>
       <p className="small muted" role="status">
         {saving ? "Saving…" : stale ? "The server changed while you were editing. Discard to see its current settings." :

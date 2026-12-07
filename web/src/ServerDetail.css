@@ -25,3 +25,5 @@
 .server-detail-grid .connection { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 0; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .server-detail-grid .connection code { overflow-wrap: anywhere; color: var(--text-muted); font-size: 12px; }
 .server-detail-grid .server-card > .server-body > p { margin: 10px 0 0; }
+.settings-workshop { display: grid; gap: 6px; margin: 10px 0 0; }
+.settings-save { margin-top: 10px; }

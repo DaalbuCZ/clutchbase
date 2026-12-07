@@ -35,9 +35,12 @@ func LookupGameMode(name string) (GameMode, bool) {
 }
 
 // ServerSettings is the declarative game configuration applied while a server is stopped.
+// WorkshopMap is an optional Steam Workshop published file ID; when set, CS2
+// downloads and starts that map instead of the official startup map.
 type ServerSettings struct {
-	GameMode   string `json:"gameMode"`
-	MaxPlayers int    `json:"maxPlayers"`
+	GameMode    string `json:"gameMode"`
+	MaxPlayers  int    `json:"maxPlayers"`
+	WorkshopMap string `json:"workshopMap,omitempty"`
 }
 
 const MinMaxPlayers, MaxMaxPlayers = 2, 64
@@ -54,12 +57,30 @@ func (s ServerSettings) OrDefault() ServerSettings {
 
 func (s ServerSettings) Valid() bool {
 	_, ok := LookupGameMode(s.GameMode)
-	return ok && s.MaxPlayers >= MinMaxPlayers && s.MaxPlayers <= MaxMaxPlayers
+	return ok && s.MaxPlayers >= MinMaxPlayers && s.MaxPlayers <= MaxMaxPlayers && (s.WorkshopMap == "" || ValidWorkshopID(s.WorkshopMap))
+}
+
+// ValidWorkshopID accepts a published file ID: 1–20 ASCII digits without a leading zero.
+func ValidWorkshopID(id string) bool {
+	if len(id) == 0 || len(id) > 20 || id[0] == '0' {
+		return false
+	}
+	for _, c := range id {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // Hash identifies applied settings so the API can compare intent with the agent's report.
 func (s ServerSettings) Hash() string {
-	sum := sha256.Sum256([]byte("v1\x00" + s.GameMode + "\x00" + strconv.Itoa(s.MaxPlayers)))
+	value := "v1\x00" + s.GameMode + "\x00" + strconv.Itoa(s.MaxPlayers)
+	if s.WorkshopMap != "" {
+		// Appended only when set so agents without Workshop support keep matching hashes.
+		value += "\x00workshop\x00" + s.WorkshopMap
+	}
+	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
 }
 

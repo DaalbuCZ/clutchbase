@@ -179,7 +179,7 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 	}
 	// ManualReady is a per-instance runtime capability. It is reported only
 	// from fresh evidence emitted by the reporter that is actually running.
-	out := protocol.MachineReport{Driver: driver, SupportsRestart: !f.simulate, SupportsRemoval: true, SupportsWhitelist: true, SupportsPresets: true, SupportsSettings: true, SupportsLiveMode: !f.simulate, SupportsMatchSetup: !f.simulate, SupportsMatchSetupExpiry: !f.simulate, SupportsMatchCancel: !f.simulate, SupportsMatchControl: !f.simulate, SupportsMapObservation: !f.simulate, SupportsReporterUpdate: !f.simulate, SupportsGameUpdate: !f.simulate, Servers: []protocol.ServerReport{}}
+	out := protocol.MachineReport{Driver: driver, SupportsRestart: !f.simulate, SupportsRemoval: true, SupportsWhitelist: true, SupportsPresets: true, SupportsSettings: true, SupportsWorkshop: true, SupportsLiveMode: !f.simulate, SupportsMatchSetup: !f.simulate, SupportsMatchSetupExpiry: !f.simulate, SupportsMatchCancel: !f.simulate, SupportsMatchControl: !f.simulate, SupportsMapObservation: !f.simulate, SupportsReporterUpdate: !f.simulate, SupportsGameUpdate: !f.simulate, Servers: []protocol.ServerReport{}}
 	if !f.simulate {
 		out.Storage = storageAt(f.manager.Root)
 		out.Resources = f.resources.sample("/proc", time.Now())
