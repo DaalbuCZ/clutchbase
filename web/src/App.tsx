@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, X } from "./ui";
-import { Download, Play, RotateCw, Square } from "lucide-react";
+import { ChevronRight, Download, Play, RotateCw, Square } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { APIError, connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
 import type { Host, Machine, MatchRoom, Workspace } from "./api";
@@ -662,7 +662,7 @@ function ManagementApp() {
                 {matches.filter((match) => match.status === "open").slice(0, 5).map((match) => <button className="overview-match" key={match.id} onClick={() => setView("matches", match.id)}>
                   <span className={`overview-match-state ${match.loadStatus === "complete" && !match.setupUnloaded ? "is-live" : match.loadStatus === "failed" ? "is-error" : ""}`} aria-hidden="true" />
                   <span className="overview-match-main"><strong>{match.title}</strong><small>{match.hostName} · {mapName(match.map)} · CT {match.ctPlayers}/{match.playersPerSide} · T {match.tPlayers}/{match.playersPerSide}</small></span>
-                  <span className="overview-match-action">{match.setupUnloaded ? "Setup ended" : match.canLoad ? "Ready to load" : match.loadStatus === "complete" ? "Loaded" : match.loadStatus === "failed" ? "Load failed" : "Room open"}<b aria-hidden="true">›</b></span>
+                  <span className="overview-match-action">{match.setupUnloaded ? "Setup ended" : match.canLoad ? "Ready to load" : match.loadStatus === "complete" ? "Loaded" : match.loadStatus === "failed" ? "Load failed" : "Room open"}<ChevronRight aria-hidden="true" className="icon" /></span>
                 </button>)}
                 {matches.filter((match) => match.status === "open").length === 0 && <div className="overview-empty"><strong>No open match rooms</strong><p>Open a room when a Match server is ready for your group.</p><button className="secondary" disabled={!live || matchHosts.length === 0} onClick={() => setAdding("match")}><Plus aria-hidden="true" className="icon" />Open match room</button></div>}
                 {waitingMatches.length > 0 && <p className="overview-note">{waitingMatches.length} room{waitingMatches.length === 1 ? " is" : "s are"} waiting for players or server readiness.</p>}

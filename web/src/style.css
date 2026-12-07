@@ -846,7 +846,7 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
 .bracket-round > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 0 2px 8px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 12px; font-weight: 650; }
 .bracket-round-matches { display: grid; gap: 10px; }
 .bracket-match { position: relative; display: grid; gap: 7px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.bracket-round:not(:last-child) .bracket-match::after { position: absolute; top: calc(50% - 10px); right: -20px; color: var(--ok-line); content: "›"; font-size: 22px; }
+.bracket-round:not(:last-child) .bracket-match::after { position: absolute; top: 50%; right: -16px; width: 12px; height: 1px; background: var(--border-strong); content: ""; }
 .bracket-match-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .bracket-state { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); background: var(--surface-2); font-size: 10px; line-height: 1; white-space: nowrap; }
 .bracket-state-complete, .bracket-state-live { border-color: var(--ok-line); color: var(--ok); background: var(--surface-3); }
