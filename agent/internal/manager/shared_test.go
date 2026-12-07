@@ -22,6 +22,7 @@ printf '#!/bin/sh\nexit 0\n' > "$2/game/cs2.sh"; chmod +x "$2/game/cs2.sh"
 rm -f "$2/game/bin/linuxsteamrt64/cs2"
 printf '#!/bin/sh\n# build %s\n' "$build" > "$2/game/bin/linuxsteamrt64/cs2"; chmod +x "$2/game/bin/linuxsteamrt64/cs2"
 printf 'shipped %s\n' "$build" > "$2/game/csgo/cfg/gamemode_casual.cfg"
+rm -f "$2/game/csgo/pak01_old.vpk"; [ "$build" = 1 ] && printf 'old\n' > "$2/game/csgo/pak01_old.vpk"
 printf '"GameInfo"\n{\n\tSearchPaths\n\t{\n\t\tGame_LowViolence\tcsgo_lv // build %s\n\t\tGame\tcsgo\n\t}\n}\n' "$build" > "$2/game/csgo/gameinfo.gi"
 printf '"AppState" { "buildid" "%s" }\n' "$build" > "$2/steamapps/appmanifest_730.acf"
 `
@@ -121,6 +122,21 @@ func TestSharedInstallLinksOneDownload(t *testing.T) {
 	}
 	if !sameInode(t, filepath.Join(bravo, binary), filepath.Join(m.sharedDir(), "game", "bin", "linuxsteamrt64", "cs2")) {
 		t.Fatal("start must relink a changed shared install")
+	}
+	if _, err := os.Stat(filepath.Join(bravo, "server", "game", "csgo", "pak01_old.vpk")); !os.IsNotExist(err) {
+		t.Fatalf("a file the update deleted must not stay linked: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bravo, "server", "game", "csgo", "operator_note.txt"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Stop(ctx, "bravo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.linkShared("bravo"); err != nil {
+		t.Fatal(err)
+	}
+	if string(mustRead(t, filepath.Join(bravo, "server", "game", "csgo", "operator_note.txt"))) != "keep" {
+		t.Fatal("relinking removed a file that never came from the shared copy")
 	}
 	if got := string(mustRead(t, filepath.Join(bravo, casual))); got != "shipped 2\n" {
 		t.Fatalf("an unedited shipped config must follow the update, got %q", got)

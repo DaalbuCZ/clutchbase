@@ -226,7 +226,9 @@ executable path. Config, addons, logs, Workshop folders and gameinfo.gi stay
 private. Private files are copied, and `shared-private.json` records the hash of
 the shipped copy each came from: a relink replaces a private file only while it
 still matches that hash, so Valve's updated defaults reach unedited files and
-local edits are kept. Files that existed before this tracking are left alone; gameinfo.gi is regenerated from the shared copy and keeps an existing
+local edits are kept. Files that existed before this tracking are left alone.
+`shared-linked.json` lists the files linked from the shared copy; a relink
+removes listed files the update deleted and never touches anything else; gameinfo.gi is regenerated from the shared copy and keeps an existing
 Metamod line. A CS2 update rewrites the shared copy, so the agent refuses it
 unless every server on the machine is stopped, and stopped servers relink on
 their next start. The machine strip offers "Stop all" when two or more of its

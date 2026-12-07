@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -43,6 +44,42 @@ const gameinfoPath = "game/csgo/gameinfo.gi"
 // shippedManifest maps each private file's relative path to the hash of the
 // shared copy it was last taken from.
 const shippedManifest = "shared-private.json"
+
+// linkedManifest lists the files last linked from the shared copy, so a relink
+// can remove the ones a CS2 update deleted. Nothing else is ever removed.
+const linkedManifest = "shared-linked.json"
+
+func readLinked(dir string) []string {
+	var linked []string
+	if data, err := os.ReadFile(filepath.Join(dir, linkedManifest)); err == nil {
+		_ = json.Unmarshal(data, &linked)
+	}
+	return linked
+}
+
+// pruneLinked removes previously linked files that the shared copy no longer has.
+func pruneLinked(serverDir string, previous []string, current map[string]bool) error {
+	for _, rel := range previous {
+		if current[rel] || isPrivate(rel) || rel == gameinfoPath || !filepath.IsLocal(filepath.FromSlash(rel)) {
+			continue
+		}
+		path := filepath.Join(serverDir, filepath.FromSlash(rel))
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func fileHash(path string) (string, error) {
 	f, err := os.Open(path)
@@ -236,6 +273,7 @@ func (m *Manager) linkShared(name string) error {
 		return errors.New("the shared CS2 install is missing; reinstall the server")
 	}
 	before, after := readShipped(dir), map[string]string{}
+	linked := map[string]bool{}
 	err := filepath.WalkDir(shared, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -262,6 +300,7 @@ func (m *Manager) linkShared(name string) error {
 		case isPrivate(rel):
 			return syncPrivate(path, dest, filepath.ToSlash(rel), before, after)
 		}
+		linked[filepath.ToSlash(rel)] = true
 		return linkFile(path, dest)
 	})
 	if err != nil {
@@ -275,6 +314,20 @@ func (m *Manager) linkShared(name string) error {
 		return err
 	}
 	if err = atomicWrite(filepath.Join(dir, shippedManifest), manifest); err != nil {
+		return err
+	}
+	if err = pruneLinked(serverDir, readLinked(dir), linked); err != nil {
+		return err
+	}
+	paths := make([]string, 0, len(linked))
+	for rel := range linked {
+		paths = append(paths, rel)
+	}
+	sort.Strings(paths)
+	if manifest, err = json.Marshal(paths); err != nil {
+		return err
+	}
+	if err = atomicWrite(filepath.Join(dir, linkedManifest), manifest); err != nil {
 		return err
 	}
 	if !gameFilesPresent(serverDir) {
