@@ -43,6 +43,14 @@ type ServerSettings struct {
 	WorkshopMap string `json:"workshopMap,omitempty"`
 }
 
+// ServerProfile is a named, reusable set of server settings.
+type ServerProfile struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Revision int64          `json:"revision"`
+	Settings ServerSettings `json:"settings"`
+}
+
 const MinMaxPlayers, MaxMaxPlayers = 2, 64
 
 var DefaultSettings = ServerSettings{GameMode: "competitive", MaxPlayers: 10}

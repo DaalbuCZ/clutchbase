@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { GameMode, Host, ServerSettings as Settings } from "./api";
+import type { GameMode, Host, ServerProfile, ServerSettings as Settings } from "./api";
+import { sameSettings } from "./api";
 import { Button } from "./ui";
 import { KeyRound, Shuffle } from "lucide-react";
 
@@ -8,6 +9,7 @@ type Draft = Settings & { revision: number };
 type Props = {
   host: Host;
   gameModes: GameMode[];
+  profiles?: ServerProfile[];
   disabled: boolean;
   onSave: (settings: Settings, revision: number) => Promise<boolean>;
   onPassword: (body: { password?: string; generate?: boolean }, revision: number) => Promise<boolean>;
@@ -21,7 +23,7 @@ function workshopID(value: string): string {
 
 // Drafts remember the revision they were started from. When the server moves
 // past it, the draft is discarded if untouched, or blocked from saving if edited.
-export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }: Props) {
+export function ServerSettings({ host, gameModes, profiles = [], disabled, onSave, onPassword }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [password, setPassword] = useState<{ value: string; revision: number } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -29,6 +31,8 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
   const stale = draft !== null && draft.revision !== host.revision;
   const changed = draft !== null && (draft.gameMode !== host.settings.gameMode || draft.maxPlayers !== host.settings.maxPlayers || (draft.workshopMap || "") !== (host.settings.workshopMap || ""));
   const workshopInvalid = !!shown.workshopMap && !/^[1-9][0-9]{0,19}$/.test(shown.workshopMap);
+  const workshopUnsupported = !!shown.workshopMap && !host.canWorkshop && (draft?.workshopMap || "") !== (host.settings?.workshopMap || "");
+  const matchingProfile = profiles.find((profile) => sameSettings(profile.settings, shown));
   const canEdit = !!host.actions.changeSettings && !disabled && !saving;
   const canPassword = !!host.actions.changePassword && !disabled && !saving;
   const passwordStale = password !== null && password.revision !== host.revision;
@@ -48,6 +52,15 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
 
   return (
     <div className="settings-form">
+      {profiles.length > 0 && <label className="settings-profile">Profile
+        <select aria-label={`Profile for ${host.name}`} value={matchingProfile?.id ?? ""} disabled={!canEdit} onChange={(event) => {
+          const profile = profiles.find((item) => item.id === event.target.value);
+          if (profile) edit({ gameMode: profile.settings.gameMode, maxPlayers: profile.settings.maxPlayers, workshopMap: profile.settings.workshopMap || "" });
+        }}>
+          {!matchingProfile && <option value="">Custom settings</option>}
+          {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+        </select>
+      </label>}
       <div className="settings-row">
         <label>Game mode
           <select aria-label={`Game mode for ${host.name}`} value={shown.gameMode} disabled={!canEdit} onChange={(event) => {
@@ -65,10 +78,11 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
         <input aria-label={`Workshop map for ${host.name}`} type="text" inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="File ID or steamcommunity.com link · empty for the startup map" value={shown.workshopMap || ""} disabled={!canEdit || !host.canWorkshop}
           onChange={(event) => edit({ workshopMap: workshopID(event.target.value) })} />
       </label>}
+      {workshopUnsupported && <p className="small error" role="alert">This machine's agent cannot load Workshop maps. Update it or pick a profile without one.</p>}
       {workshopInvalid && <p className="small error" role="alert">Use the numeric file ID from the Workshop page link (…?id=123456).</p>}
       <div className="settings-actions settings-save">
         {draft && <Button variant="secondary" disabled={saving} onClick={() => setDraft(null)}>Discard</Button>}
-        <Button variant="primary" disabled={!canEdit || !changed || stale || workshopInvalid} onClick={() => void save()}>Save game settings</Button>
+        <Button variant="primary" disabled={!canEdit || !changed || stale || workshopInvalid || workshopUnsupported} onClick={() => void save()}>Save game settings</Button>
       </div>
       <p className="small muted" role="status">
         {saving ? "Saving…" : stale ? "The server changed while you were editing. Discard to see its current settings." :

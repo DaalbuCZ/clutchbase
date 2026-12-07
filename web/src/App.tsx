@@ -18,6 +18,7 @@ import { AdminServerFleet, serverMapLabel } from "./AdminServerFleet";
 import "./ServerDetail.css";
 import { MatchTable } from "./MatchTable";
 import { ServerSettings } from "./ServerSettings";
+import { ServerProfiles } from "./ServerProfiles";
 import { PlayerScore } from "./PlayerScore";
 import { PlayerDirectory } from "./PlayerDirectory";
 import { loadBlockerLabels } from "./LoadBlockers";
@@ -277,6 +278,22 @@ function ManagementApp() {
     setBusy(host.id); setError("");
     try {
       await request(token, `/hosts/${host.id}${path}`, { method, body: JSON.stringify(body) });
+      await refresh();
+      return true;
+    } catch (err) {
+      if (err instanceof APIError && err.status === 409) {
+        try { await refresh(); } catch { /* Preserve the original action error. */ }
+      }
+      setError(message(err));
+      return false;
+    } finally {
+      setBusy("");
+    }
+  }
+  async function profileCommand(path: string, method: string, body: object): Promise<boolean> {
+    setBusy("profiles"); setError("");
+    try {
+      await request(token, `/server-profiles${path}`, { method, body: JSON.stringify(body) });
       await refresh();
       return true;
     } catch (err) {
@@ -898,7 +915,7 @@ function ManagementApp() {
                       {!host.machineId && <p className="small muted">Player access is managed on this server's host.</p>}
                       </>}
                       {serverSection === "setup" && <>
-                      {host.machineId && <ServerSettings host={host} gameModes={snapshot?.gameModes || []} disabled={unavailable || busy === host.id}
+                      {host.machineId && <ServerSettings host={host} gameModes={snapshot?.gameModes || []} profiles={snapshot?.serverProfiles || []} disabled={unavailable || busy === host.id}
                         onSave={(settings, revision) => hostCommand(host, "/settings", "PUT", { ...settings, revision })}
                         onPassword={(body, revision) => hostCommand(host, "/join-password", "POST", { ...body, revision })} />}
                       {observing && host.driver === "managed" && !host.canObserveMap && <p className="small muted">Update the machine agent to report the current map and open match rooms.</p>}
@@ -993,6 +1010,10 @@ function ManagementApp() {
               })}
             </div>
           )}
+          {!selectedServerID && !loading && (hosts.length > 0 || (snapshot?.serverProfiles?.length ?? 0) > 0) && <ServerProfiles profiles={snapshot?.serverProfiles || []} gameModes={snapshot?.gameModes || []} disabled={unavailable || busy === "profiles"}
+            onCreate={(body) => profileCommand("", "POST", body)}
+            onUpdate={(id, body) => profileCommand(`/${id}`, "PUT", body)}
+            onDelete={(id, revision) => profileCommand(`/${id}`, "DELETE", { revision })} />}
           </>}
           {view === "matches" && <section className="match-rooms" id="matches" aria-labelledby="matches-heading">
             <div className="page-heading"><h1 id="matches-heading">Matches</h1><button className="primary" title="Requires a running Match server, verified roster and an updated agent" disabled={loading || unavailable || matchHosts.length === 0} onClick={() => setAdding("match")}><Plus aria-hidden="true" className="icon" />Open match</button></div>

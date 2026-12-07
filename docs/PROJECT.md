@@ -182,6 +182,18 @@ empty. Unverified in real CS2: that `host_workshop_map` in an exec'd startup
 cfg downloads and loads the map without a prior `map` command, the download
 time, and whether a GSLT is needed. Collections are not supported.
 
+Server profiles (implemented 2026-12-07): named templates of game mode, player
+slots and an optional Workshop map, up to 50, with case-insensitive unique
+names. They are listed under the server table and in each snapshot. A profile
+is never linked to a server: choosing one in a server's settings fills the
+draft, and saving goes through the ordinary revision-checked settings request,
+so the server keeps its settings if the profile later changes or is deleted.
+The select shows a profile's name whenever the server's settings match it
+exactly. Profile edits and deletes carry the profile revision, and the form
+blocks once the snapshot shows a newer one. A Workshop profile cannot be saved
+to a server whose agent lacks Workshop support. Profiles do not include the
+startup preset, join password or startup map.
+
 Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
 the agent download CS2 once per machine root and build each instance from
 hardlinks, not symlinks, because CS2 locates game/csgo from its resolved

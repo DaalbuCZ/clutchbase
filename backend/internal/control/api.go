@@ -86,6 +86,9 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hosts/{id}/join-password", a.admin(a.getJoinPassword))
 	mux.HandleFunc("POST /api/hosts/{id}/mode", a.admin(a.changeLiveMode))
 	mux.HandleFunc("PUT /api/hosts/{id}/settings", a.admin(a.changeServerSettings))
+	mux.HandleFunc("POST /api/server-profiles", a.admin(a.createServerProfile))
+	mux.HandleFunc("PUT /api/server-profiles/{id}", a.admin(a.updateServerProfile))
+	mux.HandleFunc("DELETE /api/server-profiles/{id}", a.admin(a.deleteServerProfile))
 	mux.HandleFunc("POST /api/hosts/{id}/join-password", a.admin(a.changeJoinPassword))
 	mux.HandleFunc("POST /api/hosts/{id}/reporter-update", a.admin(a.updateReporter))
 	mux.HandleFunc("POST /api/hosts/{id}/game-update", a.admin(a.updateGame))
@@ -275,7 +278,11 @@ func (a *API) readWorkspace(ctx context.Context) (protocol.Workspace, error) {
 	if err := rows.Err(); err != nil {
 		return protocol.Workspace{}, err
 	}
-	return protocol.Workspace{Version: snapshotVersion(ctx), CapturedAt: capturedAt.Format("2006-01-02T15:04:05.000000000Z"), Hosts: hosts, Matches: matches, Teams: teams, Tournaments: tournaments, Maps: protocol.Maps, Machines: machines, Presets: protocol.Presets, GameModes: protocol.GameModes, Players: players}, nil
+	profiles, err := a.serverProfiles(ctx)
+	if err != nil {
+		return protocol.Workspace{}, err
+	}
+	return protocol.Workspace{Version: snapshotVersion(ctx), CapturedAt: capturedAt.Format("2006-01-02T15:04:05.000000000Z"), Hosts: hosts, Matches: matches, Teams: teams, Tournaments: tournaments, Maps: protocol.Maps, Machines: machines, Presets: protocol.Presets, GameModes: protocol.GameModes, Profiles: profiles, Players: players}, nil
 }
 func (a *API) list(w http.ResponseWriter, r *http.Request) {
 	state, err := a.workspace(r.Context())

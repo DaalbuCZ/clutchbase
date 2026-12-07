@@ -50,3 +50,9 @@
 .admin-match-actions .server-footer { margin: 0; padding: 0; border: 0; }
 .access-requests-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .admin-match-roster { display: grid; gap: 10px; margin: 12px 0; }
+
+.server-profiles { margin-top: 28px; }
+.profiles-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.profiles-head h2 { margin: 0; font-size: 0.95rem; }
+.profile-edit input, .profile-edit select { width: 100%; min-width: 0; }
+.profile-edit td.num input { max-width: 80px; }

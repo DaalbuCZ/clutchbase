@@ -101,7 +101,9 @@ export function tournamentMatchProgress(match: Pick<TournamentMatch, "status" | 
 }
 export type ServerSettings = { gameMode: string; maxPlayers: number; workshopMap?: string };
 export type GameMode = { name: string; label: string; maxPlayers: number };
-export type Workspace = { version: string; capturedAt: string; gameModes?: GameMode[]; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
+export type ServerProfile = { id: string; name: string; revision: number; settings: ServerSettings };
+export const sameSettings = (a: ServerSettings, b: ServerSettings) => a.gameMode === b.gameMode && a.maxPlayers === b.maxPlayers && (a.workshopMap || "") === (b.workshopMap || "");
+export type Workspace = { version: string; capturedAt: string; gameModes?: GameMode[]; serverProfiles?: ServerProfile[]; hosts: Host[]; matches: MatchRoom[]; maps: string[]; presets: string[]; machines: Machine[]; players: { steamId: string; gameName: string }[]; teams: Team[]; tournaments: Tournament[] };
 
 export function tournamentSeriesDecided(bestOf: number, teamA?: number | null, teamB?: number | null): boolean {
   const target = Math.floor(bestOf / 2) + 1;

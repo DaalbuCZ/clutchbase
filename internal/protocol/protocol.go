@@ -149,17 +149,18 @@ type Actions struct {
 }
 
 type Workspace struct {
-	Players     []Player     `json:"players"`
-	Teams       []Team       `json:"teams"`
-	Tournaments []Tournament `json:"tournaments"`
-	Presets     []string     `json:"presets"`
-	GameModes   []GameMode   `json:"gameModes"`
-	Version     string       `json:"version"`
-	CapturedAt  string       `json:"capturedAt"`
-	Hosts       []Host       `json:"hosts"`
-	Matches     []Match      `json:"matches"`
-	Maps        []string     `json:"maps"`
-	Machines    []Machine    `json:"machines"`
+	Players     []Player        `json:"players"`
+	Teams       []Team          `json:"teams"`
+	Tournaments []Tournament    `json:"tournaments"`
+	Presets     []string        `json:"presets"`
+	GameModes   []GameMode      `json:"gameModes"`
+	Profiles    []ServerProfile `json:"serverProfiles"`
+	Version     string          `json:"version"`
+	CapturedAt  string          `json:"capturedAt"`
+	Hosts       []Host          `json:"hosts"`
+	Matches     []Match         `json:"matches"`
+	Maps        []string        `json:"maps"`
+	Machines    []Machine       `json:"machines"`
 }
 
 type TeamActions struct {

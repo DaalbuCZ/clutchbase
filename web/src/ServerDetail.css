@@ -27,3 +27,4 @@
 .server-detail-grid .server-card > .server-body > p { margin: 10px 0 0; }
 .settings-workshop { display: grid; gap: 6px; margin: 10px 0 0; }
 .settings-save { margin-top: 10px; }
+.settings-profile { display: grid; gap: 6px; margin: 0 0 10px; max-width: 320px; }
