@@ -463,7 +463,10 @@ Dashboard Steam sign-in/groups waits until the UI is shared with other people.
 Stopped fleet servers can now be removed (see below). The Docker image was
 built and run on 2026-12-07: it applied all 64 migrations to an empty
 PostgreSQL 18 database, served the dashboard, rejected unauthenticated API
-calls and created a server profile.
+calls and created a server profile. The README's `docker compose up --build`
+quick start was run the same day under a separate project name and port: a
+machine registration survived an app container restart, so startup migration
+is idempotent on an existing database.
 
 ## Dependency security update (2026-10-23)
 
