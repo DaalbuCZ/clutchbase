@@ -475,7 +475,7 @@ function ManagementApp() {
     try {
       await request<Host>(token, `/machines/${form.get("machine")}/servers`, {
         method: "POST",
-        body: JSON.stringify({ name: form.get("name"), map: form.get("map"), port: Number(form.get("port")), ...(profile ? { settings: profile.settings } : {}) }),
+        body: JSON.stringify({ name: form.get("name"), map: form.get("map"), port: Number(form.get("port")), ...(profile ? { settings: profile.settings } : {}), ...(form.get("whitelistFrom") ? { whitelistFrom: form.get("whitelistFrom") } : {}) }),
       });
       setAdding(null);
       await refresh();
@@ -1298,6 +1298,10 @@ function ManagementApp() {
                 {(snapshot?.serverProfiles?.length ?? 0) > 0 && <label>Profile<select name="profile" defaultValue="">
                   <option value="">None · competitive, 10 slots</option>
                   {snapshot?.serverProfiles?.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                </select></label>}
+                {hosts.some((host) => host.whitelist) && <label>Players<select name="whitelistFrom" defaultValue="">
+                  <option value="">No whitelist · join password only</option>
+                  {hosts.filter((host) => host.whitelist).map((host) => <option key={host.id} value={host.id}>Same whitelist as {host.name} ({host.whitelist?.length ?? 0})</option>)}
                 </select></label>}
                 <label>Game port<input name="port" type="number" min={1024} max={65533} placeholder="Automatic" /></label>
                 <p className="small muted">Leave the port blank to allocate it automatically. The next two ports are reserved for client and TV traffic.</p>

@@ -199,7 +199,10 @@ profile. The create-server dialog can
 also take a profile: the browser reads it from the current snapshot at submit
 time and sends its settings, and the API rejects non-default settings for an
 agent without settings support and Workshop maps for one without Workshop
-support.
+support. The dialog can also name an existing server whose player whitelist
+the new server copies; the API reads that list inside the creation
+transaction, requires whitelist support on the target agent and rejects a
+source that was removed or no longer has a whitelist.
 
 Server names (implemented 2026-12-07): the server Setup section renames a
 server with a revision-checked request, including while it runs. The desired

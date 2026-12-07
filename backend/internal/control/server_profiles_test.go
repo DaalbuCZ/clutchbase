@@ -147,3 +147,43 @@ func TestCreateServerWithSettingsRequiresAgentSupport(t *testing.T) {
 		t.Fatalf("created servers do not carry their settings: %+v", got)
 	}
 }
+
+func TestCreateServerCopiesAWhitelistOnTheServer(t *testing.T) {
+	a := integrationAPI(t)
+	ctx := context.Background()
+	if _, err := a.DB.Exec(ctx, `INSERT INTO machines(id,name,address,token_hash,last_seen,driver) VALUES('machine','Machine','box.example','x',now(),'managed')`); err != nil {
+		t.Fatal(err)
+	}
+	const source, open = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "BCDEFGHIJKLMNOPQRSTUVWXYZA"
+	roster := []string{"76561198000000001", "76561198000000002"}
+	if _, err := a.DB.Exec(ctx, `INSERT INTO hosts(id,name,address,port,token_hash,machine_id,map,whitelist) VALUES($1,'Friends','box.example',27015,'','machine','de_mirage',$3),($2,'Open','box.example',27025,'','machine','de_mirage',NULL)`, source, open, roster); err != nil {
+		t.Fatal(err)
+	}
+	create := func(body string) int {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/machines/machine/servers", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+a.AdminToken)
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := create(`{"name":"Copy","map":"de_nuke","port":0,"whitelistFrom":"` + source + `"}`); code != 409 {
+		t.Fatalf("agent without whitelist support accepted a copied whitelist: %d", code)
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE machines SET supports_whitelist=true`); err != nil {
+		t.Fatal(err)
+	}
+	if code := create(`{"name":"From open","map":"de_nuke","port":0,"whitelistFrom":"` + open + `"}`); code != 409 {
+		t.Fatalf("copying from a server without a whitelist returned %d", code)
+	}
+	if code := create(`{"name":"Missing","map":"de_nuke","port":0,"whitelistFrom":"CDEFGHIJKLMNOPQRSTUVWXYZAB"}`); code != 409 {
+		t.Fatalf("copying from a missing server returned %d", code)
+	}
+	if code := create(`{"name":"Copy","map":"de_nuke","port":0,"whitelistFrom":"` + source + `"}`); code != 201 {
+		t.Fatalf("copy returned %d", code)
+	}
+	var copied []string
+	if err := a.DB.QueryRow(ctx, `SELECT whitelist FROM hosts WHERE name='Copy'`).Scan(&copied); err != nil || strings.Join(copied, ",") != strings.Join(roster, ",") {
+		t.Fatalf("whitelist not copied: %v %v", copied, err)
+	}
+}

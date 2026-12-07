@@ -1954,3 +1954,28 @@ test('server creation sends the chosen profile settings read from the current sn
     assert.deepEqual(bodies, [{ name: 'Aim', map: 'de_mirage', port: 0, settings: { gameMode: 'deathmatch', maxPlayers: 20 } }]);
   } finally { await ui.finish(); }
 });
+
+test('server creation can name a server whose whitelist the API copies', async () => {
+  const bodies = [];
+  const ui = await page('/manage', async (url, options) => {
+    if (url === '/api/machines/a/servers') { bodies.push(JSON.parse(options.body)); return response({}); }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const machine = { id: 'a', name: 'First', driver: 'managed', online: true, createServer: true };
+    const friends = { id: 'h1', name: 'Friends', machineId: 'a', status: 'stopped', whitelist: ['76561198000000001', '76561198000000002'], actions: {}, settings: { gameMode: 'competitive', maxPlayers: 10 } };
+    const open = { ...friends, id: 'h2', name: 'Open', whitelist: null };
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', hosts: [friends, open], machines: [machine], matches: [], players: [], maps: ['de_mirage'], tournaments: [], teams: [] }); });
+    await act(async () => button('Create server').click());
+    const dialog = document.querySelector('dialog');
+    const select = dialog.querySelector('select[name="whitelistFrom"]');
+    assert.deepEqual([...select.options].map((o) => o.value), ['', 'h1']);
+    assert.match(select.textContent, /Same whitelist as Friends \(2\)/);
+    dialog.querySelector('input[name="name"]').value = 'Second';
+    select.value = 'h1';
+    await act(async () => dialog.querySelector('form').dispatchEvent(new ui.window.Event('submit', { bubbles: true, cancelable: true })));
+    assert.deepEqual(bodies, [{ name: 'Second', map: 'de_mirage', port: 0, whitelistFrom: 'h1' }]);
+  } finally { await ui.finish(); }
+});

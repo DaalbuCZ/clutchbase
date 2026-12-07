@@ -187,6 +187,8 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 		Map      string                   `json:"map"`
 		Port     int                      `json:"port"`
 		Settings *protocol.ServerSettings `json:"settings"`
+		// WhitelistFrom names an existing server whose current player whitelist is copied.
+		WhitelistFrom string `json:"whitelistFrom"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -212,8 +214,8 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var address string
 	var seen *time.Time
-	var supportsSettings, supportsWorkshop bool
-	err = tx.QueryRow(r.Context(), "SELECT address,last_seen,supports_settings,supports_workshop FROM machines WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&address, &seen, &supportsSettings, &supportsWorkshop)
+	var supportsSettings, supportsWorkshop, supportsWhitelist bool
+	err = tx.QueryRow(r.Context(), "SELECT address,last_seen,supports_settings,supports_workshop,supports_whitelist FROM machines WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&address, &seen, &supportsSettings, &supportsWorkshop, &supportsWhitelist)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "Machine not found")
 		return
@@ -233,6 +235,27 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	if settings.WorkshopMap != "" && !supportsWorkshop {
 		fail(w, 409, "Update the machine agent to start servers on Workshop maps")
 		return
+	}
+	var whitelist []string
+	if in.WhitelistFrom != "" {
+		if !supportsWhitelist {
+			fail(w, 409, "Update the machine agent to use player whitelists")
+			return
+		}
+		// Read the source inside this transaction so the copy is the list as committed now.
+		err = tx.QueryRow(r.Context(), "SELECT whitelist FROM hosts WHERE id=$1 AND removed_at IS NULL FOR SHARE", in.WhitelistFrom).Scan(&whitelist)
+		if errors.Is(err, pgx.ErrNoRows) {
+			fail(w, 409, "The server to copy players from no longer exists")
+			return
+		}
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		if whitelist == nil {
+			fail(w, 409, "That server no longer has a player whitelist")
+			return
+		}
 	}
 	var count int
 	if err = tx.QueryRow(r.Context(), "SELECT count(*) FROM hosts WHERE machine_id=$1 AND removed_at IS NULL", r.PathValue("id")).Scan(&count); err != nil {
@@ -285,7 +308,7 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Fleet instances have no usable single-instance agent credential.
-	h, err := scan(tx.QueryRow(r.Context(), `INSERT INTO hosts (id,name,address,port,token_hash,machine_id,map,game_mode,max_players_setting,workshop_map) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9) RETURNING `+columns, rand.Text(), in.Name, address, in.Port, r.PathValue("id"), in.Map, settings.GameMode, settings.MaxPlayers, settings.WorkshopMap))
+	h, err := scan(tx.QueryRow(r.Context(), `INSERT INTO hosts (id,name,address,port,token_hash,machine_id,map,game_mode,max_players_setting,workshop_map,whitelist) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9,$10) RETURNING `+columns, rand.Text(), in.Name, address, in.Port, r.PathValue("id"), in.Map, settings.GameMode, settings.MaxPlayers, settings.WorkshopMap, whitelist))
 	if err != nil {
 		internal(w, err)
 		return
