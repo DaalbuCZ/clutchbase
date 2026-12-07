@@ -1,8 +1,6 @@
 /* Public match rooms keep the immediate action and lineups ahead of secondary tools. */
 .public-room-card .server-body, .public-tournament-body { display: flex; flex-direction: column; gap: 14px; }
 .public-room-card .server-body > *, .public-tournament-body > * { margin-top: 0; margin-bottom: 0; }
-.public-room-card .player-match-next-step { display: grid; gap: 2px; padding: 10px 13px; border-left: 3px solid var(--ok); background: var(--surface-3); border-radius: var(--radius); }
-.public-room-card .player-match-next-step strong { color: var(--ok); }
 .public-room-card .match-lineups { margin: 0; }
 .public-room-card .match-side-actions { gap: 8px; }
 .public-room-card .match-side-actions button { flex: 1 1 120px; }
@@ -12,9 +10,6 @@
 .public-room-card .match-map-vote { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .public-room-tools, .public-tournament-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
 .public-room-tools > section, .public-room-tools > div { margin: 0; }
-.public-tournament-entries { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }
-.public-tournament-entries summary { cursor: pointer; font-weight: 600; }
-.public-tournament-entries .machine-list { margin-top: 10px; }
 @media (max-width: 540px) {
   .public-room-card .server-footer button { width: 100%; }
 }
