@@ -154,8 +154,9 @@ snapshot, with the current step's actions beside it. Match history is one
 dense list with a headline score per room; tournaments are a table plus a
 page with the bracket ahead of a collapsed team list; players are a table
 that shows which servers already whitelist each SteamID. Statistics,
-leaderboard, schedule and teams use the unified rules unchanged; reports use
-the dense match-history list with a status dot and the shared button.
+leaderboard, schedule and teams use the unified rules unchanged; reports and
+administrator access requests use the dense match-history list with a status
+dot (access requests no longer show their internal revision).
 
 Server settings (implemented 2026-12-07): stopped managed servers have a game
 mode (competitive, casual, wingman, deathmatch, arms race) and player slots
