@@ -11,6 +11,7 @@ import { Reports } from "./Reports";
 import { MachineResources } from "./MachineResources";
 import { ReporterInventory } from "./ReporterInventory";
 import { AdminServerFleet } from "./AdminServerFleet";
+import "./ServerDetail.css";
 import { PlayerScore } from "./PlayerScore";
 import { PlayerDirectory } from "./PlayerDirectory";
 import { loadBlockerLabels } from "./LoadBlockers";
@@ -608,24 +609,23 @@ function ManagementApp() {
             clutchbase<span className="brand-dot">.</span>
           </span>
         </a>
-        <a className="nav-item" href="/play">Play</a>
         <nav aria-label="Management pages">
           <button className={`nav-item nav-button ${view === "overview" ? "selected" : ""}`} aria-current={view === "overview" ? "page" : undefined} onClick={() => setView("overview")}>Overview</button>
           <button className={`nav-item nav-button ${view === "servers" ? "selected" : ""}`} aria-current={view === "servers" ? "page" : undefined} onClick={() => setView("servers")}>Servers <span className="count">{hosts.length}</span></button>
           <button className={`nav-item nav-button ${view === "matches" ? "selected" : ""}`} aria-current={view === "matches" ? "page" : undefined} onClick={() => setView("matches")}>Matches <span className="count">{matches.length}</span></button>
           <button className={`nav-item nav-button ${view === "tournaments" ? "selected" : ""}`} aria-current={view === "tournaments" ? "page" : undefined} onClick={() => setView("tournaments")}>Tournaments <span className="count">{snapshot?.tournaments?.length || 0}</span></button>
-          <button className={`nav-item nav-button ${view === "schedule" ? "selected" : ""}`} aria-current={view === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
-          <button className={`nav-item nav-button ${view === "history" ? "selected" : ""}`} aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>Match history</button>
           <button className={`nav-item nav-button ${view === "players" ? "selected" : ""}`} aria-current={view === "players" ? "page" : undefined} onClick={() => setView("players")}>Players <span className="count">{players.length}</span></button>
           <button className={`nav-item nav-button ${view === "teams" ? "selected" : ""}`} aria-current={view === "teams" ? "page" : undefined} onClick={() => setView("teams")}>Teams <span className="count">{snapshot?.teams?.length || 0}</span></button>
+          <div className="nav-divider" role="separator" />
+          <button className={`nav-item nav-button ${view === "history" ? "selected" : ""}`} aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>Match history</button>
           <button className={`nav-item nav-button ${view === "stats" ? "selected" : ""}`} aria-current={view === "stats" ? "page" : undefined} onClick={() => setView("stats")}>Statistics</button>
           <button className={`nav-item nav-button ${view === "leaderboard" ? "selected" : ""}`} aria-current={view === "leaderboard" ? "page" : undefined} onClick={() => setView("leaderboard")}>Leaderboard</button>
+          <button className={`nav-item nav-button ${view === "schedule" ? "selected" : ""}`} aria-current={view === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
           <button className={`nav-item nav-button ${view === "reports" ? "selected" : ""}`} aria-current={view === "reports" ? "page" : undefined} onClick={() => setView("reports")}>Reports</button>
           <button className={`nav-item nav-button ${view === "access-requests" ? "selected" : ""}`} aria-current={view === "access-requests" ? "page" : undefined} onClick={() => setView("access-requests")}>Access requests</button>
         </nav>
-        <button className="text-button logout" onClick={signOut}>
-          ↪ Sign out
-        </button>
+        <a className="nav-item" href="/play">Player view</a>
+        <button className="text-button logout" onClick={signOut}>Sign out</button>
       </aside>
       <div className="workspace">
         <main className="content" id="servers">
@@ -664,7 +664,7 @@ function ManagementApp() {
           <div className="page-heading">
             <div>
               <h1>{selectedServerID ? selectedServer?.name || "Server" : "Servers"}</h1>
-              <p className="small muted" role="status">{live ? "Live server state" : loading ? "Connecting to server state…" : "Connection lost · showing last received server state"}</p>
+              <p className="small muted" role="status">{!live ? (loading ? "Connecting…" : "Reconnecting · showing the last received state") : selectedServerID ? "" : `${running} of ${hosts.length} online`}</p>
             </div>
             <div className="heading-actions">
               <button className="secondary" disabled={loading || unavailable} onClick={() => setAdding("machine")}>Connect machine</button>
@@ -673,57 +673,32 @@ function ManagementApp() {
           </div>
           {selectedServerID && <div className="server-detail-nav"><button className="secondary" onClick={() => setView("servers")}>← Back to servers</button></div>}
           {!selectedServerID && <>
-          <div className="stats">
-            <div>
-              <span className="stat-label">Servers</span>
-              <strong>{hosts.length.toString().padStart(2, "0")}</strong>
-            </div>
-            <div>
-              <span className="stat-label">Running</span>
-              <strong>
-                {running.toString().padStart(2, "0")}
-                <i className="tiny-dot" />
-              </strong>
-            </div>
-            <div>
-              <span className="stat-label">Agents online</span>
-              <strong>
-                {(machines.filter((m) => m.online).length + hosts.filter((h) => !h.machineId && h.online).length).toString()
-                  .padStart(2, "0")}
-              </strong>
-            </div>
-            <div>
-              <span className="stat-label">Servers needing attention</span>
-              <button className="stat-action" type="button" disabled={attentionHosts.length === 0} onClick={() => setServerStatusFilter("attention")}>
-                <strong>{attentionHosts.length.toString().padStart(2, "0")}</strong><span>{attentionHosts.length ? "View servers →" : "All clear"}</span>
-              </button>
-            </div>
-          </div>
           {(attentionHosts.length > 0 || disconnectedMachines.length > 0) && <section className="attention-panel" aria-labelledby="attention-heading">
-            <div className="attention-panel-head"><div><h2 id="attention-heading">Needs attention</h2><p className="small muted">Reported issues from the latest machine heartbeat.</p></div>{attentionHosts.length > 0 && <button className="secondary" onClick={() => { setServerSearch(""); setServerStatusFilter("attention"); }}>Show servers</button>}</div>
+            <div className="attention-panel-head"><h2 id="attention-heading">Needs attention</h2>{attentionHosts.length > 0 && <button className="text-button" onClick={() => { setServerSearch(""); setServerStatusFilter("attention"); }}>Show only these</button>}</div>
             {attentionHosts.length > 0 && <ul>{attentionHosts.slice(0, 5).map((host) => <li key={host.id}><button className="text-button" onClick={() => setView("servers", host.id)}>{host.name}</button><span>{hostAttentionReasons(host).join(" · ")}</span></li>)}</ul>}
             {attentionHosts.length > 5 && <p className="small muted">And {attentionHosts.length - 5} more servers.</p>}
             {disconnectedMachines.length > 0 && <p className="small attention-agent-warning">{disconnectedMachines.map((machine) => machine.name).join(", ")} · {disconnectedMachines.length === 1 ? "machine agent is" : "machine agents are"} disconnected.</p>}
           </section>}
           {machines.length > 0 && (
-            <div className="machine-list">
+            <div className="machine-strip" aria-label="Machines">
               {machines.map((m) => (
-                <div className="machine-row" key={m.id}>
-                  <div><strong>{m.name}</strong> <span className="muted">{m.address}</span></div>
-                  <span className="small muted">{m.online ? (m.driver === "simulated" ? "Simulated agent connected" : "Agent connected") : m.lastSeen ? "Agent disconnected" : "Waiting for agent"}</span>
-                  {m.online && m.driver === "managed" && <span className="small muted">{m.storage ? `${storageSize(m.storage.availableBytes)} available of ${storageSize(m.storage.totalBytes)} · server storage` : "Server storage unavailable"}</span>}
+                <div key={m.id}>
+                  <span className={`status ${m.online ? "status-running" : m.lastSeen ? "status-offline" : ""}`}><i aria-hidden="true" /><strong>{m.name}</strong></span>
+                  <span className="machine-meta mono">{m.address}</span>
+                  <span className="machine-meta">{m.online ? (m.driver === "simulated" ? "Simulated agent" : "Agent connected") : m.lastSeen ? "Agent disconnected" : "Waiting for agent"}</span>
+                  {m.online && m.driver === "managed" && <span className="machine-meta">{m.storage ? `${storageSize(m.storage.availableBytes)} free of ${storageSize(m.storage.totalBytes)}` : "Storage unavailable"}</span>}
                   <MachineResources machine={m} live={live} />
                   <button className="text-button" disabled={unavailable || !!busy} onClick={() => { setRotationError(""); setRotationTarget(m); }}>Replace agent token</button>
                 </div>
               ))}
             </div>
           )}
-          {hosts.length > 0 && <div className="fleet-filters" role="search" aria-label="Filter servers">
-            <label>Find server<input id="find-server" type="search" value={serverSearch} onChange={(event) => setServerSearch(event.target.value)} placeholder="Name, address, map or machine" /></label>
-            <label>Status<select value={serverStatusFilter} onChange={(event) => setServerStatusFilter(event.target.value)}>
-              <option value="all">All statuses</option><option value="online">Online</option><option value="stopped">Stopped or needs install</option><option value="progress">In progress</option><option value="attention">Needs attention</option>
-            </select></label>
-            <span className="small muted" role="status">{filteredHosts.length} of {hosts.length} servers</span>
+          {hosts.length > 0 && <div className="fleet-toolbar" role="search" aria-label="Filter servers">
+            <input id="find-server" type="search" aria-label="Find server" value={serverSearch} onChange={(event) => setServerSearch(event.target.value)} placeholder="Find by name, address, map or machine" />
+            <select aria-label="Status" value={serverStatusFilter} onChange={(event) => setServerStatusFilter(event.target.value)}>
+              <option value="all">All statuses</option><option value="online">Online</option><option value="stopped">Stopped or not installed</option><option value="progress">In progress</option><option value="attention">Needs attention</option>
+            </select>
+            <span className="fleet-count" role="status">{filteredHosts.length} of {hosts.length}</span>
           </div>}
           </>}
           {loading ? (
@@ -744,7 +719,7 @@ function ManagementApp() {
             </div>
           ) : !selectedServerID && filteredHosts.length === 0 ? (
             <div className="empty"><p className="muted">No servers match these filters.</p><button className="text-button" onClick={() => { setServerSearch(""); setServerStatusFilter("all"); }}>Clear search and filters</button></div>
-          ) : !selectedServerID ? <AdminServerFleet hosts={filteredHosts} machines={machines} live={live} onSelect={(id) => setView("servers", id)} /> : (
+          ) : !selectedServerID ? <AdminServerFleet hosts={filteredHosts} machines={machines} disabled={unavailable} busy={busy} onSelect={(id) => setView("servers", id)} onToggle={(host) => void update(host, { desiredState: host.actions.stop ? "stopped" : "running" })} /> : (
             <div className="server-detail-grid">
               {(selectedServer ? [selectedServer] : []).map((host) => {
                 const state = host.status;

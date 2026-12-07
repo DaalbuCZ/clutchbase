@@ -1,0 +1,12 @@
+.server-detail-nav { margin-bottom: 12px; }
+.server-detail-grid { max-width: 1000px; }
+.server-detail-grid .server-card { min-width: 0; }
+.server-section-picker { display: flex; flex-wrap: wrap; gap: 2px; margin: 16px -16px 0; padding: 0 16px; border-bottom: 1px solid var(--border); }
+.server-section-picker button { margin-bottom: -1px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-muted); font-size: 13px; }
+.server-section-picker button[aria-pressed="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.server-section-picker button:hover { color: var(--text); }
+.server-section .join-access h2 { margin: 0 0 12px; font-size: 15px; }
+.server-section .join-access button { margin-top: 12px; }
+.server-section .join-access p, .server-section .join-access pre { overflow-wrap: anywhere; }
+.server-detail-grid .server-logs pre { max-height: 520px; }
+.server-detail-grid .server-card { padding: 16px; }

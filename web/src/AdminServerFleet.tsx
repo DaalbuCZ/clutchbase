@@ -1,43 +1,78 @@
 import type { Host, Machine } from "./api";
 import { connection } from "./api";
-import "./ServerFleet.css";
 import "./AdminOperations.css";
 
-const statusNames: Record<string, string> = {
-  uninstalled: "Needs install", installing: "Installing", starting: "Starting",
+export const statusNames: Record<string, string> = {
+  uninstalled: "Not installed", installing: "Installing", starting: "Starting",
   running: "Online", stopping: "Stopping", stopped: "Stopped", offline: "Agent offline",
   error: "Error", removing: "Removing",
 };
 
-export function AdminServerFleet({ hosts, machines, live, onSelect }: { hosts: Host[]; machines: Machine[]; live: boolean; onSelect: (id: string) => void }) {
-  return <div className="admin-fleet">{hosts.map((host) => {
-    const machine = machines.find((item) => item.id === host.machineId);
-    const observing = host.online && host.desiredState === "running" && (host.observedState === "running" || host.observedState === "starting");
-    const map = observing ? (host.canObserveMap || host.driver === "simulated" ? host.activeMap : "") : host.map;
-    const attention = [
-      !host.online ? "Agent disconnected" : "",
-      host.error || host.status === "error" ? "Server error" : "",
-      host.gameUpdateStatus === "failed" ? "CS2 update failed" : host.gameBuildStatus === "outdated" ? "CS2 update available" : "",
-      host.reporterUpdateStatus === "failed" ? "Plugin update failed" : host.reporterUpdateAvailable ? "Plugin update available" : "",
-      host.restartPhase === "failed" ? "Restart failed" : "",
-      host.accessStatus === "blocked" ? "Access verification blocked" : "",
-      host.preset != null && !host.presetApplied ? "Preset awaiting agent" : "",
-      host.whitelist != null && !host.whitelistApplied ? "Roster awaiting agent" : "",
-    ].filter(Boolean);
-    const resources = machine?.online ? machine.resources : null;
-    const maintenance = [
-      host.gameUpdateStatus === "pending" ? "CS2 update pending" : "",
-      host.reporterUpdateStatus === "pending" ? "Plugin update pending" : "",
-      host.restartPhase === "stopping" || host.restartPhase === "starting" || host.restartPhase === "cancelling" ? `Restart ${host.restartPhase}` : "",
-    ].filter(Boolean);
-    return <button className="admin-fleet-card server-fleet-row" id={`view-server-${host.id}`} aria-label={`Manage ${host.name}`} key={host.id} onClick={() => onSelect(host.id)}>
-      <span className="admin-fleet-head"><strong>{host.name}</strong><span className={`state-pill state-${host.status}`}><i className="tiny-dot" />{statusNames[host.status] || host.status}</span></span>
-      <span className="admin-fleet-meta">{machine?.name || "Server"}{host.driver === "simulated" ? " · Simulation" : ""} · {connection(host)}</span>
-      <span className="admin-fleet-facts"><span>{map ? map.replace(/^de_/, "").replace(/^./, (letter) => letter.toUpperCase()) : "Current map unavailable"}</span><span>{host.status === "running" && host.players != null && host.maxPlayers != null ? `${host.players}/${host.maxPlayers} players` : `Requested: ${host.desiredState}`}</span></span>
-      {attention.length > 0 && <span className="admin-fleet-attention">{attention.join(" · ")}</span>}
-      {maintenance.length > 0 && <span className="admin-fleet-maintenance">{maintenance.join(" · ")}</span>}
-      {machine && <span className="admin-fleet-resources">{resources ? `${live ? "" : "Last received · "}Machine CPU ${resources.cpuPercent == null ? "awaiting sample" : `${resources.cpuPercent.toFixed(1)}%`} · Memory ${((resources.memoryTotalBytes - resources.memoryAvailableBytes) / 1024 ** 3).toFixed(1)} / ${(resources.memoryTotalBytes / 1024 ** 3).toFixed(1)} GiB` : "Machine resources unavailable"}{machine.online && machine.storage ? ` · ${(machine.storage.availableBytes / 1024 ** 3).toFixed(1)} GiB free` : ""}</span>}
-      <span className="admin-fleet-open">Manage server →</span>
-    </button>;
-  })}</div>;
+export function mapLabel(map: string): string {
+  return map ? map.replace(/^(de|cs|ar)_/, "").replace(/^./, (letter) => letter.toUpperCase()) : "—";
+}
+
+// The map the server reports while it runs, otherwise its saved startup map.
+export function shownMap(host: Host): string {
+  const observing = host.online && host.desiredState === "running" && (host.observedState === "running" || host.observedState === "starting");
+  return observing ? (host.canObserveMap || host.driver === "simulated" ? host.activeMap : "") : host.map;
+}
+
+export function attentionReasons(host: Host): string[] {
+  return [
+    !host.online ? "Agent disconnected" : "",
+    host.error || host.status === "error" ? "Server error" : "",
+    host.gameUpdateStatus === "failed" ? "CS2 update failed" : host.gameBuildStatus === "outdated" ? "CS2 update available" : "",
+    host.reporterUpdateStatus === "failed" ? "Plugin update failed" : host.reporterUpdateAvailable ? "Plugin update available" : "",
+    host.restartPhase === "failed" ? "Restart failed" : "",
+    host.accessStatus === "blocked" ? "Access verification blocked" : "",
+    host.preset != null && !host.presetApplied ? "Preset awaiting agent" : "",
+    host.whitelist != null && !host.whitelistApplied ? "Roster awaiting agent" : "",
+  ].filter(Boolean);
+}
+
+type Props = {
+  hosts: Host[];
+  machines: Machine[];
+  disabled: boolean;
+  busy: string;
+  onSelect: (id: string) => void;
+  onToggle: (host: Host) => void;
+};
+
+// Rows render the canonical snapshot only; Start/Stop appear when the server offers them.
+export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, onToggle }: Props) {
+  const machineNames = new Map(machines.map((machine) => [machine.id, machine.name]));
+  return (
+    <div className="fleet-table-wrap">
+      <table className="fleet-table">
+        <thead>
+          <tr><th>Server</th><th>Status</th><th>Map</th><th className="num">Players</th><th>Address</th><th>Machine</th><th aria-label="Actions" /></tr>
+        </thead>
+        <tbody>
+          {hosts.map((host) => {
+            const attention = attentionReasons(host);
+            const toggle = host.actions.stop ? "Stop" : host.actions.start ? (host.status === "uninstalled" ? "Install & start" : "Start") : "";
+            return (
+              <tr key={host.id} className={attention.length ? "has-attention" : undefined}>
+                <td>
+                  <button className="fleet-name" id={`view-server-${host.id}`} aria-label={`Manage ${host.name}`} onClick={() => onSelect(host.id)}>{host.name}</button>
+                  {host.driver === "simulated" && <span className="tag">Simulated</span>}
+                  {attention.length > 0 && <div className="fleet-attention">{attention.join(" · ")}</div>}
+                </td>
+                <td><span className={`status status-${host.status}`}><i aria-hidden="true" />{statusNames[host.status] || host.status}</span></td>
+                <td>{mapLabel(shownMap(host))}</td>
+                {(() => { const count = host.status === "running" && host.players != null && host.maxPlayers != null ? `${host.players}/${host.maxPlayers}` : ""; return <td className={count ? "num has-value" : "num"}>{count || "—"}</td>; })()}
+                <td className="mono fleet-address">{connection(host)}</td>
+                <td className="fleet-machine">{machineNames.get(host.machineId) || "—"}</td>
+                <td className="fleet-actions">
+                  {toggle && <button className={host.actions.stop ? "secondary" : "primary"} disabled={disabled || busy === host.id} onClick={() => onToggle(host)}>{busy === host.id ? "Saving…" : toggle}</button>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }

@@ -8,16 +8,21 @@ const vite = await createServer({ configFile: false, root: new URL('..', import.
 const { AdminServerFleet } = await vite.ssrLoadModule('/src/AdminServerFleet.tsx');
 test.after(() => vite.close());
 
-test('fleet attention and resources follow the latest snapshot', () => {
-  const host = { id: 'one', name: 'Friends', machineId: 'm', address: 'localhost', port: 27015, map: 'de_nuke', status: 'stopped', desiredState: 'stopped', observedState: 'stopped', online: true, preset: null, whitelist: null, gameBuildStatus: 'outdated', accessStatus: 'blocked' };
-  const machine = { id: 'm', name: 'Host', online: true, resources: { cpuPercent: 25, memoryTotalBytes: 8 * 1024 ** 3, memoryAvailableBytes: 3 * 1024 ** 3 }, storage: { availableBytes: 20 * 1024 ** 3 } };
-  const render = (server, node, live) => renderToStaticMarkup(React.createElement(AdminServerFleet, { hosts: [server], machines: [node], live, onSelect() {} }));
-  const initial = render(host, machine, true);
+test('fleet rows follow the snapshot and offer only server-supplied actions', () => {
+  const actions = { start: false, stop: false };
+  const host = { id: 'one', name: 'Friends', machineId: 'm', address: 'localhost', port: 27015, map: 'de_nuke', status: 'stopped', desiredState: 'stopped', observedState: 'stopped', online: true, preset: null, whitelist: null, gameBuildStatus: 'outdated', accessStatus: 'blocked', actions };
+  const machine = { id: 'm', name: 'Host', online: true };
+  const render = (server) => renderToStaticMarkup(React.createElement(AdminServerFleet, { hosts: [server], machines: [machine], disabled: false, busy: '', onSelect() {}, onToggle() {} }));
+  const initial = render(host);
   assert.match(initial, /CS2 update available · Access verification blocked/);
-  assert.match(initial, /Machine CPU 25.0% · Memory 5.0 \/ 8.0 GiB · 20.0 GiB free/);
-  assert.match(render(host, machine, false), /Last received · Machine CPU/);
-  const offline = render({ ...host, online: false, status: 'offline', gameBuildStatus: 'current', accessStatus: 'verified' }, { ...machine, online: false }, true);
+  assert.match(initial, /Nuke/);
+  assert.doesNotMatch(initial, />Start<|>Stop</);
+  assert.match(render({ ...host, actions: { start: true, stop: false } }), />Start</);
+  const running = render({ ...host, status: 'running', desiredState: 'running', observedState: 'running', players: 3, maxPlayers: 10, activeMap: 'de_mirage', canObserveMap: true, actions: { start: false, stop: true } });
+  assert.match(running, />Stop</);
+  assert.match(running, /3\/10/);
+  assert.match(running, /Mirage/);
+  const offline = render({ ...host, online: false, status: 'offline', gameBuildStatus: 'current', accessStatus: 'verified' });
   assert.match(offline, /Agent disconnected/);
-  assert.match(offline, /Machine resources unavailable/);
-  assert.doesNotMatch(offline, /25.0%|CS2 update available/);
+  assert.doesNotMatch(offline, /CS2 update available/);
 });

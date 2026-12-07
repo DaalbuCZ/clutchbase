@@ -3,7 +3,7 @@
   overflow: hidden;
   margin: -2px 0 10px;
   border-radius: 999px;
-  background: #252d28;
+  background: var(--surface-3);
 }
 
 .match-lineups .match-capacity > span {
@@ -13,8 +13,8 @@
   transition: width 180ms ease;
 }
 
-.match-lineups .match-capacity-ct > span { background: #77b9e7; }
-.match-lineups .match-capacity-t > span { background: #e5aa67; }
+.match-lineups .match-capacity-ct > span { background: var(--info); }
+.match-lineups .match-capacity-t > span { background: var(--warn); }
 
 @media (prefers-reduced-motion: reduce) {
   .match-lineups .match-capacity > span { transition: none; }
