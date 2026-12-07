@@ -25,9 +25,11 @@ import (
 
 type Manager struct {
 	Root, UnitDir, SteamCMD string
-	PresetPlugin            string
-	Guard                   string
-	agentName               string
+	// Shared installs CS2 once per root and hardlinks it into each instance.
+	Shared       bool
+	PresetPlugin string
+	Guard        string
+	agentName    string
 }
 
 // Instance is private on-disk configuration; never return it through the API.
@@ -482,6 +484,11 @@ func (m *Manager) Install(ctx context.Context, name string, update bool) error {
 	if _, err := exec.LookPath(m.SteamCMD); err != nil {
 		return errors.New("SteamCMD not found; install it on the host or set --steamcmd")
 	}
+	if m.Shared {
+		if err := m.requireNoPrivateInstall(name); err != nil {
+			return err
+		}
+	}
 	if err = atomicWrite(filepath.Join(dir, "installing"), nil); err != nil {
 		return err
 	}
@@ -498,38 +505,15 @@ func (m *Manager) Install(ctx context.Context, name string, update bool) error {
 		return err
 	}
 	defer logFile.Close()
-	args := []string{"+force_install_dir", serverDir, "+login", "anonymous", "+app_update", "730"}
-	if !update {
-		args = append(args, "validate")
-	}
-	args = append(args, "+quit")
-	job, cancel := context.WithTimeout(ctx, 4*time.Hour)
-	defer cancel()
-	// SteamCMD also updates its own runtime; serialize its processes within a root.
-	unlockSteam, err := waitLock(job, filepath.Join(m.Root, "steamcmd.lock"))
-	if err != nil {
+	if m.Shared {
+		if err = m.installShared(ctx, update, logFile); err != nil {
+			return err
+		}
+		if err = m.linkShared(name); err != nil {
+			return err
+		}
+	} else if err = m.runSteamCMD(ctx, serverDir, !update, logFile); err != nil {
 		return err
-	}
-	defer unlockSteam()
-	cmd := exec.CommandContext(job, m.SteamCMD, args...)
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
-	cmd.WaitDelay = 5 * time.Second
-	if err = cmd.Run(); err != nil {
-		if job.Err() != nil {
-			return job.Err()
-		}
-		return errors.New("SteamCMD failed; inspect the instance install.log")
-	}
-	if !gameFilesPresent(serverDir) {
-		return errors.New("SteamCMD did not produce the CS2 launcher and server binary; inspect install.log")
 	}
 	if err = m.writeConfig(in, in.Map); err != nil {
 		return err
@@ -660,6 +644,12 @@ func (m *Manager) Start(ctx context.Context, name, mapName string) error {
 	}
 	if state == "stopping" {
 		return errors.New("wait for the instance to stop")
+	}
+	if m.Shared && m.linkedShared(name) {
+		// Pick up a shared CS2 update made while this server was stopped.
+		if err = m.relinkIfChanged(name); err != nil {
+			return err
+		}
 	}
 	if err = m.writeConfig(in, mapName); err != nil {
 		return err

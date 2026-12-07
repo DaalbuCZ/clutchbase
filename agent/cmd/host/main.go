@@ -28,17 +28,19 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	flags.SetOutput(out)
 	root := flags.String("root", "", "Instance storage directory (default ~/.local/share/clutchbase)")
 	steamcmd := flags.String("steamcmd", "steamcmd", "SteamCMD executable")
+	shared := flags.Bool("shared-install", false, "Download CS2 once per root and hardlink it into each new instance")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	args = flags.Args()
 	if len(args) == 0 {
-		return errors.New("usage: clutchbase-host [--root PATH] [--steamcmd PATH] create|install|start|stop|update|list|logs|credentials|whitelist|preset|reporter [options] NAME")
+		return errors.New("usage: clutchbase-host [--root PATH] [--steamcmd PATH] [--shared-install] create|install|start|stop|update|list|logs|credentials|whitelist|preset|reporter [options] NAME")
 	}
 	m, err := manager.New(*root, *steamcmd)
 	if err != nil {
 		return err
 	}
+	m.Shared = *shared
 	if args[0] == "list" {
 		if len(args) != 1 {
 			return errors.New("list takes no instance name")

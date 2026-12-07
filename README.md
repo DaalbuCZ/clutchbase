@@ -259,8 +259,22 @@ systemd session. Install SteamCMD through your distribution or Valve's official
 instructions first. The manager runs as the game-owning user and never invokes
 sudo, changes the firewall, or installs OS packages. If SteamCMD is not on PATH,
 pass `--steamcmd /absolute/path/to/steamcmd.sh` before the CLI command or on the
-agent. Ensure your host has sufficient disk space for a **full CS2 installation
-per instance**; shared game files are not implemented yet.
+agent. By default each instance gets a **full CS2 installation**.
+
+With `--shared-install` (on `clutchbase-agent` or before a `clutchbase-host`
+command), SteamCMD downloads CS2 once into `<root>/shared/cs2` and each new
+instance is built from hardlinks to it, so extra servers cost almost no disk.
+`<root>` must sit on one filesystem; across filesystems the files are copied.
+Per-server paths stay private copies that updates never overwrite:
+`game/csgo/cfg`, `game/csgo/addons` (Metamod, CounterStrikeSharp, MatchZy and
+the reporter), `game/csgo/logs`, Workshop download folders and
+`game/csgo/gameinfo.gi`, which is rebuilt from the shared copy on each link
+while keeping a Metamod search path the server already had. Updating CS2
+updates the shared copy and requires **every server on the machine to be
+stopped**; other servers relink to the new build on their next start. Existing
+servers with their own download are refused; remove and recreate them to
+switch. Verified only with a fake SteamCMD in tests: that CS2 never writes to
+linked game files at runtime is unverified.
 
 ```bash
 make build

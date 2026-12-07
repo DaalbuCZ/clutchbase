@@ -182,6 +182,18 @@ empty. Unverified in real CS2: that `host_workshop_map` in an exec'd startup
 cfg downloads and loads the map without a prior `map` command, the download
 time, and whether a GSLT is needed. Collections are not supported.
 
+Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
+the agent download CS2 once per machine root and build each instance from
+hardlinks, not symlinks, because CS2 locates game/csgo from its resolved
+executable path. Config, addons, logs, Workshop folders and gameinfo.gi stay
+private; gameinfo.gi is regenerated from the shared copy and keeps an existing
+Metamod line. A CS2 update rewrites the shared copy, so the agent refuses it
+unless every server on the machine is stopped, and stopped servers relink on
+their next start. The dashboard still offers updates per server; with a shared
+install the request fails with that message while another server runs.
+Existing per-instance downloads are not converted. Tested with a fake SteamCMD
+only.
+
 Skins (option A): a per-server opt-in skin changer for private friend servers,
 off by default. The user accepted that Valve's server rules prohibit giving
 players items they do not own and that this risks a GSLT ban; the dashboard

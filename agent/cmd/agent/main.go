@@ -35,6 +35,7 @@ func run() error {
 	machine := flag.Bool("machine", false, "Manage all dashboard-created instances on this machine")
 	root := flag.String("root", "", "Managed instance storage directory")
 	steamcmd := flag.String("steamcmd", "steamcmd", "SteamCMD executable for managed instances")
+	shared := flag.Bool("shared-install", false, "Download CS2 once per machine and hardlink it into each new instance")
 	flag.Parse()
 	base := strings.TrimRight(os.Getenv("CLUTCHBASE_API_URL"), "/")
 	u, err := url.Parse(base)
@@ -68,6 +69,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		m.Shared = *shared
 		fleet, err := runner.NewFleet(m, *simulate)
 		if err != nil {
 			return err
@@ -107,6 +109,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		m.Shared = *shared
 		if _, err = m.Dir(*instance); err != nil {
 			return err
 		}
