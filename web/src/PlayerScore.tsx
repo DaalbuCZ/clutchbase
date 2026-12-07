@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "./ui";
 import { request } from "./api";
 import type { MatchParticipant } from "./api";
 
@@ -29,7 +30,7 @@ export function PlayerScore({ participant, matchId, revision, token, canEdit, on
       <label>Assists<input name="assists" type="number" min="0" max="999" step="1" required defaultValue={stats?.assists ?? ""} /></label>
       {stale && <p className="error" role="alert">The result changed. Cancel and reopen to edit.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="heading-actions"><button className="primary" type="submit" disabled={!online || busy || stale}>Save</button>{stats && <button className="secondary" type="button" disabled={!online || busy || stale} onClick={() => void save(null)}>Clear</button>}<button className="secondary" type="button" disabled={busy} onClick={() => setEditingRevision(null)}>Cancel</button></div>
+      <div className="heading-actions"><Button variant="primary" type="submit" disabled={!online || busy || stale}>Save</Button>{stats && <Button variant="secondary" type="button" disabled={!online || busy || stale} onClick={() => void save(null)}>Clear</Button>}<Button variant="secondary" type="button" disabled={busy} onClick={() => setEditingRevision(null)}>Cancel</Button></div>
     </form>}
   </div>;
 }

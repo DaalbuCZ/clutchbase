@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "./ui";
 import { request } from "./api";
 import type { PlayerMatch } from "./api";
 
@@ -18,11 +19,11 @@ export function PlayerRoomShuffle({ match, connected }: { match: PlayerMatch; co
   }
   if (!match.actions.shuffle && !confirmation) return null;
   return <div className="team-confirmation" aria-label={`Shuffle sides in ${match.title}`}>
-    {!confirmation ? <button className="secondary" disabled={!connected || busy || !match.settingsRevision || !match.rosterFingerprint} onClick={() => { setConfirmation({ settingsRevision: match.settingsRevision!, rosterFingerprint: match.rosterFingerprint! }); setError(""); }}>Shuffle sides</button> : <>
+    {!confirmation ? <Button variant="secondary" disabled={!connected || busy || !match.settingsRevision || !match.rosterFingerprint} onClick={() => { setConfirmation({ settingsRevision: match.settingsRevision!, rosterFingerprint: match.rosterFingerprint! }); setError(""); }}>Shuffle sides</Button> : <>
       <p>Randomly redistribute these players into sides of similar size? Everyone will need to ready up again.</p>
       {stale && <p className="error" role="alert">The room or roster changed. Cancel and review the current players.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="heading-actions"><button className="secondary" disabled={!connected || busy || stale} onClick={() => void submit()}>{busy ? "Shuffling…" : "Confirm shuffle"}</button><button className="secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Cancel</button></div>
+      <div className="heading-actions"><Button variant="secondary" disabled={!connected || busy || stale} onClick={() => void submit()}>{busy ? "Shuffling…" : "Confirm shuffle"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Cancel</Button></div>
     </>}
   </div>;
 }

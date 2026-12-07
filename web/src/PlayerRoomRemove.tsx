@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "./ui";
 import { request } from "./api";
 import type { MatchParticipant, PlayerMatch } from "./api";
 
@@ -23,7 +24,7 @@ export function PlayerRoomRemove({ match, participant, connected }: { match: Pla
       <p>Remove {confirmation.name} from this room? Remaining players must ready up again. They can rejoin.</p>
       {stale && <p className="error" role="alert">The room or roster changed. Cancel and review the current players.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="secondary" disabled={!connected || busy || stale} onClick={() => void submit()}>{busy ? "Removing…" : "Confirm removal"}</button><button className="secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Cancel</button>
+      <Button variant="secondary" disabled={!connected || busy || stale} onClick={() => void submit()}>{busy ? "Removing…" : "Confirm removal"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Cancel</Button>
     </>}
   </div>;
 }

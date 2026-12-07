@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "./ui";
 import type { Host, Machine } from "./api";
 import { MachineResources } from "./MachineResources";
 import "./AdminOperations.css";
@@ -45,8 +46,8 @@ export function MachineStrip({ machines, hosts, live, unavailable, busy, onRepla
               <div role="group" aria-label={`Stop all servers on ${m.name}`} className="machine-removal">
                 {stopStale ? <p className="small error" role="alert">The servers on this machine changed. Cancel and review them.</p> : <p className="small muted">Stop {targets.map((host) => host.name).join(", ")}? Connected players are disconnected.</p>}
                 <div className="heading-actions">
-                  <button className="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmStopAll(null)}>Cancel</button>
-                  <button className="secondary" disabled={unavailable || !!busy || stopStale || targets.length === 0} onClick={() => void onStopAll(m.id, targets).then(() => setConfirmStopAll(null))}>Confirm stop all</button>
+                  <Button variant="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmStopAll(null)}>Cancel</Button>
+                  <Button variant="secondary" disabled={unavailable || !!busy || stopStale || targets.length === 0} onClick={() => void onStopAll(m.id, targets).then(() => setConfirmStopAll(null))}>Confirm stop all</Button>
                 </div>
               </div>
             )}
@@ -55,8 +56,8 @@ export function MachineStrip({ machines, hosts, live, unavailable, busy, onRepla
               <div role="group" aria-label={`Remove ${m.name}`} className="machine-removal">
                 {m.remove ? <p className="small muted">Remove {m.name}? Its agent token stops working. Files on the machine are kept.</p> : <p className="small error" role="alert">This machine has servers again. Cancel and review it.</p>}
                 <div className="heading-actions">
-                  <button className="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmRemoval("")}>Cancel</button>
-                  <button className="secondary" disabled={unavailable || !!busy || !m.remove} onClick={() => void onRemove(m.id).then((done) => { if (done) setConfirmRemoval(""); })}>Confirm removal</button>
+                  <Button variant="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmRemoval("")}>Cancel</Button>
+                  <Button variant="secondary" disabled={unavailable || !!busy || !m.remove} onClick={() => void onRemove(m.id).then((done) => { if (done) setConfirmRemoval(""); })}>Confirm removal</Button>
                 </div>
               </div>
             )}

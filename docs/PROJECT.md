@@ -141,7 +141,10 @@ components and avoids generic AI-styled decoration and explanatory filler.
 Icons come from `lucide-react` (MIT); never use unicode arrows or symbols as
 icons. Accent is a calm blue for selection, focus and links; primary buttons
 are off-white. Use the shared `Button`/`Sequence` components in `web/src/ui.tsx`
-and the unified rules at the end of `style.css` rather than per-feature styles.
+and the unified rules at the end of `style.css` rather than per-feature styles. Every primary and
+secondary action uses `Button`; the legacy `.primary`/`.secondary` classes are
+gone, and context rules target `.btn-primary`/`.btn-secondary`. Plain `<button>`
+remains only for navigation items, text links and map tiles.
 
 Implemented (2026-12-07): token palette, compact typography, grouped sidebar
 that becomes a scrolling bar on phones, a server table with server-supplied

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "./ui";
 import type { Tournament } from "./api";
 
 type Selection = { teamRevision: number; teamId: string; entryStatus: string; phase: string };
@@ -13,7 +14,7 @@ export function TournamentWithdrawal({ tournament, teamName, live, busy, onWithd
       <p>Withdraw {teamName || "your team"} from {tournament.name}? This removes its registration and check-in.{tournament.status === "checkin" ? " Registration is closed, so the team cannot rejoin." : " The team can register again while registration stays open."}</p>
       {stale && <p className="error" role="alert">The tournament or team changed. Cancel and choose the action again.</p>}
       {submitted && <p className="small muted" role="status">Withdrawal accepted. Waiting for the updated tournament.</p>}
-      <div className="heading-actions"><button className="secondary" disabled={!live || busy || stale || submitted || !tournament.canWithdrawTeam} onClick={async () => { if (confirmation && await onWithdraw(tournament.id, confirmation)) setSubmitted(true); }}>Confirm withdrawal</button><button className="secondary" disabled={busy} onClick={() => { setConfirmation(null); setSubmitted(false); }}>Cancel</button></div>
+      <div className="heading-actions"><Button variant="secondary" disabled={!live || busy || stale || submitted || !tournament.canWithdrawTeam} onClick={async () => { if (confirmation && await onWithdraw(tournament.id, confirmation)) setSubmitted(true); }}>Confirm withdrawal</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setSubmitted(false); }}>Cancel</Button></div>
     </section>}
   </div>;
 }

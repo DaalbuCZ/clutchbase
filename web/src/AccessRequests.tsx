@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "./ui";
 import { APIError, request } from "./api";
 import type { AdminAccessRequest } from "./api";
 import { connectLive } from "./live";
@@ -51,7 +52,7 @@ export function AccessRequests({ token }: { token: string }) {
   }
 
   return <section className="match-rooms access-requests" aria-labelledby="admin-access-requests-heading">
-    <div className="page-heading"><h1 id="admin-access-requests-heading">Access requests</h1><button className="secondary" type="button" disabled={loading} onClick={() => void refresh()}>Refresh</button></div>
+    <div className="page-heading"><h1 id="admin-access-requests-heading">Access requests</h1><Button variant="secondary" type="button" disabled={loading} onClick={() => void refresh()}>Refresh</Button></div>
     {error && <p className="error" role="alert">{error}</p>}
     {loading && items.length === 0 ? <p role="status">Loading access requests…</p> : items.length === 0 ? <div className="empty"><p>No access requests.</p></div> : <div className="history-cards">{items.map((item) => <article className="history-card report-row access-request-row" key={item.id}>
       <header className="history-card-heading"><h3>{item.gameName || "Unnamed player"}</h3><p className="small muted">{item.hostName} · <span className="mono">{item.steamId}</span></p></header>
@@ -69,10 +70,10 @@ export function AccessRequests({ token }: { token: string }) {
           </div>}
           {!changed && confirm.action === "approve" && !item.canApprove && <span className="small error" role="alert">This request cannot be approved in the current server state.</span>}
           <span className="small">Confirm {confirm.action}?</span>
-          <button className="primary" disabled={!live || !valid || busy === item.id} onClick={() => void mutate(item, confirm.action, needsWhitelistConfirmation)}>{busy === item.id ? "Saving…" : `Confirm ${confirm.action}`}</button>
-          <button className="secondary" disabled={busy === item.id} onClick={() => setConfirm(null)}>Cancel</button>
+          <Button variant="primary" disabled={!live || !valid || busy === item.id} onClick={() => void mutate(item, confirm.action, needsWhitelistConfirmation)}>{busy === item.id ? "Saving…" : `Confirm ${confirm.action}`}</Button>
+          <Button variant="secondary" disabled={busy === item.id} onClick={() => setConfirm(null)}>Cancel</Button>
         </>;
-      })() : <><button className="primary" disabled={!live || !item.canApprove || !!busy} onClick={() => setConfirm({ id: item.id, action: "approve", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Approve</button><button className="secondary" disabled={!live || !!busy} onClick={() => setConfirm({ id: item.id, action: "reject", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Reject</button></>}</div>}
+      })() : <><Button variant="primary" disabled={!live || !item.canApprove || !!busy} onClick={() => setConfirm({ id: item.id, action: "approve", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Approve</Button><Button variant="secondary" disabled={!live || !!busy} onClick={() => setConfirm({ id: item.id, action: "reject", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Reject</Button></>}</div>}
     </article>)}</div>}
     <p className="small muted">{live ? "Live updates connected" : "Live updates unavailable; use Refresh"}{lastLoaded && ` · Last loaded ${new Date(lastLoaded).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p>
   </section>;

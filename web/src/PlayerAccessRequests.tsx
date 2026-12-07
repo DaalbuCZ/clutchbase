@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink } from "./ui";
+import { ExternalLink, Button } from "./ui";
 import { connectLive } from "./live";
 import { request } from "./api";
 import type { PlayerAccessRequest } from "./api";
@@ -66,11 +66,11 @@ export function PlayerAccessRequests({ identity, hostId }: { identity: Identity 
   if (!identity) return <section className="match-rooms"><div className="empty" role="status">Loading your session…</div></section>;
   if (!identity.steamId) return <section className="match-rooms"><div className="empty">
     <p>Sign in with Steam to request access to this server.</p>
-    {identity.steamEnabled ? <a className="primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(viewHash("access", hostId))}`}>Sign in with Steam <ExternalLink aria-hidden="true" className="icon" /></a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
+    {identity.steamEnabled ? <a className="btn btn-primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(viewHash("access", hostId))}`}>Sign in with Steam <ExternalLink aria-hidden="true" className="icon" /></a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
   </div></section>;
 
   return <section className="match-rooms access-requests" aria-label="Access requests">
-    <div className="access-requests-bar"><p className="small muted">Your Steam identity is shared with the server administrator only after you submit a request.</p><button className="secondary" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>
+    <div className="access-requests-bar"><p className="small muted">Your Steam identity is shared with the server administrator only after you submit a request.</p><Button variant="secondary" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</Button></div>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="small" role="status">{notice}</p>}
     {!hostId && <p className="small muted">Open a server access link to request access to another server.</p>}
@@ -78,8 +78,8 @@ export function PlayerAccessRequests({ identity, hostId }: { identity: Identity 
       {current.status === "pending" && <p role="status">Waiting for the host to review your request.</p>}
       {current.status === "approved" && <p role="status">Approved. The server will appear in Servers when its live access snapshot includes you.</p>}
       {current.status === "rejected" && <p role="status">The host rejected this request. Contact the host if your access needs have changed.</p>}
-      {current.status === "revoked" && <><p role="status">Your previous approval was revoked. You can submit a new request.</p><button className="primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? "Submitting…" : "Request access again"}</button></>}
-    </div></article> : hostId ? <div className="empty"><p>Request access to this server from its host.</p><button className="primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? "Submitting…" : "Submit access request"}</button></div> : null}
+      {current.status === "revoked" && <><p role="status">Your previous approval was revoked. You can submit a new request.</p><Button variant="primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? "Submitting…" : "Request access again"}</Button></>}
+    </div></article> : hostId ? <div className="empty"><p>Request access to this server from its host.</p><Button variant="primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? "Submitting…" : "Submit access request"}</Button></div> : null}
     {requests.length > 0 && <section className="access-request-history" aria-label="Your access requests"><h3>Your access requests</h3>{requests.map((item) => <div className="machine-row" key={item.id}><strong>{item.hostName}</strong><span className={`state-pill state-${item.status}`}>{statusLabel[item.status] || item.status}</span></div>)}</section>}
     <p className="small muted">{live ? "Live updates connected" : "Live updates unavailable; use Refresh"}{lastLoaded && ` · Last loaded ${new Date(lastLoaded).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p>
   </section>;
