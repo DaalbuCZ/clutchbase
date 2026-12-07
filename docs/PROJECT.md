@@ -192,7 +192,11 @@ The select shows a profile's name whenever the server's settings match it
 exactly. Profile edits and deletes carry the profile revision, and the form
 blocks once the snapshot shows a newer one. A Workshop profile cannot be saved
 to a server whose agent lacks Workshop support. Profiles do not include the
-startup preset, join password or startup map.
+startup preset, join password or startup map. The create-server dialog can
+also take a profile: the browser reads it from the current snapshot at submit
+time and sends its settings, and the API rejects non-default settings for an
+agent without settings support and Workshop maps for one without Workshop
+support.
 
 Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
 the agent download CS2 once per machine root and build each instance from

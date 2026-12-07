@@ -183,12 +183,21 @@ func (a *API) rotateMachineToken(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string `json:"name"`
-		Map  string `json:"map"`
-		Port int    `json:"port"`
+		Name     string                   `json:"name"`
+		Map      string                   `json:"map"`
+		Port     int                      `json:"port"`
+		Settings *protocol.ServerSettings `json:"settings"`
 	}
 	if !decode(w, r, &in) {
 		return
+	}
+	settings := protocol.DefaultSettings
+	if in.Settings != nil {
+		if !in.Settings.Valid() {
+			fail(w, 400, "Choose a supported game mode, 2–64 player slots and a numeric Workshop file ID")
+			return
+		}
+		settings = *in.Settings
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || len(in.Name) > 80 || !protocol.ValidMap(in.Map) || (in.Port != 0 && (in.Port < 1024 || in.Port > 65533)) {
@@ -203,7 +212,8 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var address string
 	var seen *time.Time
-	err = tx.QueryRow(r.Context(), "SELECT address,last_seen FROM machines WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&address, &seen)
+	var supportsSettings, supportsWorkshop bool
+	err = tx.QueryRow(r.Context(), "SELECT address,last_seen,supports_settings,supports_workshop FROM machines WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&address, &seen, &supportsSettings, &supportsWorkshop)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "Machine not found")
 		return
@@ -214,6 +224,14 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	}
 	if seen == nil || time.Since(*seen) >= 20*time.Second {
 		fail(w, 409, "Connect the machine agent before creating servers")
+		return
+	}
+	if settings != protocol.DefaultSettings && !supportsSettings {
+		fail(w, 409, "Update the machine agent to create servers with other game settings")
+		return
+	}
+	if settings.WorkshopMap != "" && !supportsWorkshop {
+		fail(w, 409, "Update the machine agent to start servers on Workshop maps")
 		return
 	}
 	var count int
@@ -267,7 +285,7 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Fleet instances have no usable single-instance agent credential.
-	h, err := scan(tx.QueryRow(r.Context(), `INSERT INTO hosts (id,name,address,port,token_hash,machine_id,map) VALUES ($1,$2,$3,$4,'',$5,$6) RETURNING `+columns, rand.Text(), in.Name, address, in.Port, r.PathValue("id"), in.Map))
+	h, err := scan(tx.QueryRow(r.Context(), `INSERT INTO hosts (id,name,address,port,token_hash,machine_id,map,game_mode,max_players_setting,workshop_map) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9) RETURNING `+columns, rand.Text(), in.Name, address, in.Port, r.PathValue("id"), in.Map, settings.GameMode, settings.MaxPlayers, settings.WorkshopMap))
 	if err != nil {
 		internal(w, err)
 		return

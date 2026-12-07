@@ -1930,3 +1930,27 @@ test('machine removal is offered only without servers and blocks once servers re
     assert.doesNotMatch(document.body.textContent, /Spare/);
   } finally { await ui.finish(); }
 });
+
+test('server creation sends the chosen profile settings read from the current snapshot', async () => {
+  const bodies = [];
+  const ui = await page('/manage', async (url, options) => {
+    if (url === '/api/machines/a/servers') { bodies.push(JSON.parse(options.body)); return response({}); }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const machine = { id: 'a', name: 'First', driver: 'managed', online: true, createServer: true };
+    const profile = { id: 'p', name: 'Aim night', revision: 1, settings: { gameMode: 'deathmatch', maxPlayers: 16, workshopMap: '3070284539' } };
+    const state = { capturedAt: '2026-11-15T10:00:00Z', hosts: [], machines: [machine], matches: [], players: [], maps: ['de_mirage'], tournaments: [], teams: [], serverProfiles: [profile] };
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(state); });
+    await act(async () => button('Create server').click());
+    const dialog = document.querySelector('dialog');
+    dialog.querySelector('input[name="name"]').value = 'Aim';
+    const select = dialog.querySelector('select[name="profile"]');
+    select.value = 'p';
+    await act(async () => ui.sockets[0].snapshot({ ...state, capturedAt: '2026-11-15T10:00:01Z', serverProfiles: [{ ...profile, revision: 2, settings: { gameMode: 'deathmatch', maxPlayers: 20 } }] }));
+    await act(async () => dialog.querySelector('form').dispatchEvent(new ui.window.Event('submit', { bubbles: true, cancelable: true })));
+    assert.deepEqual(bodies, [{ name: 'Aim', map: 'de_mirage', port: 0, settings: { gameMode: 'deathmatch', maxPlayers: 20 } }]);
+  } finally { await ui.finish(); }
+});

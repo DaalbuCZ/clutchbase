@@ -94,3 +94,56 @@ func TestServerProfilesAreRevisionChecked(t *testing.T) {
 		t.Fatalf("unauthenticated create returned %d", w.Code)
 	}
 }
+
+func TestCreateServerWithSettingsRequiresAgentSupport(t *testing.T) {
+	a := integrationAPI(t)
+	ctx := context.Background()
+	if _, err := a.DB.Exec(ctx, `INSERT INTO machines(id,name,address,token_hash,last_seen,driver) VALUES('machine','Machine','box.example','x',now(),'managed')`); err != nil {
+		t.Fatal(err)
+	}
+	create := func(body string) (int, string) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/machines/machine/servers", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+a.AdminToken)
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+	wingman := `{"name":"Two","map":"de_nuke","port":0,"settings":{"gameMode":"wingman","maxPlayers":4}}`
+	workshop := `{"name":"Aim","map":"de_mirage","port":0,"settings":{"gameMode":"deathmatch","maxPlayers":16,"workshopMap":"3070284539"}}`
+	if code, _ := create(wingman); code != 409 {
+		t.Fatalf("old agent accepted non-default settings: %d", code)
+	}
+	if code, body := create(`{"name":"Plain","map":"de_nuke","port":0,"settings":{"gameMode":"competitive","maxPlayers":10}}`); code != 201 {
+		t.Fatalf("default settings rejected for an old agent: %d %s", code, body)
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE machines SET supports_settings=true`); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := create(workshop); code != 409 {
+		t.Fatalf("agent without Workshop support accepted a Workshop map: %d", code)
+	}
+	if code, _ := create(`{"name":"Bad","map":"de_nuke","port":0,"settings":{"gameMode":"zombies","maxPlayers":4}}`); code != 400 {
+		t.Fatalf("invalid settings accepted: %d", code)
+	}
+	if code, body := create(wingman); code != 201 {
+		t.Fatalf("create with settings %d %s", code, body)
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE machines SET supports_workshop=true`); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := create(workshop); code != 201 {
+		t.Fatalf("create with Workshop %d %s", code, body)
+	}
+	state, err := a.workspace(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]protocol.ServerSettings{}
+	for _, h := range state.Hosts {
+		got[h.Name] = h.Settings
+	}
+	if got["Plain"] != protocol.DefaultSettings || got["Two"] != (protocol.ServerSettings{GameMode: "wingman", MaxPlayers: 4}) || got["Aim"].WorkshopMap != "3070284539" {
+		t.Fatalf("created servers do not carry their settings: %+v", got)
+	}
+}

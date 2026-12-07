@@ -465,12 +465,16 @@ function ManagementApp() {
   async function addServer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const profileID = String(form.get("profile") || "");
+    // Read the profile from the current snapshot at submit time, never from a copy.
+    const profile = profileID ? snapshot?.serverProfiles?.find((item) => item.id === profileID) : undefined;
+    if (profileID && !profile) { setError("That profile was removed. Choose another."); return; }
     setBusy("create");
     setError("");
     try {
       await request<Host>(token, `/machines/${form.get("machine")}/servers`, {
         method: "POST",
-        body: JSON.stringify({ name: form.get("name"), map: form.get("map"), port: Number(form.get("port")) }),
+        body: JSON.stringify({ name: form.get("name"), map: form.get("map"), port: Number(form.get("port")), ...(profile ? { settings: profile.settings } : {}) }),
       });
       setAdding(null);
       await refresh();
@@ -1288,6 +1292,10 @@ function ManagementApp() {
                 <label>Machine<select name="machine" required value={provisioningMachine?.id || ""} disabled={unavailable || busy === "create"} onChange={(event) => setCreateMachineID(event.target.value)}>{machines.filter((m) => m.createServer).map((m) => <option key={m.id} value={m.id}>{m.name}{m.driver === "simulated" ? " (simulated)" : ""}</option>)}</select></label>
                 {provisioningMachine && <MachineResources machine={provisioningMachine} live={live} />}
                 <label>Startup map<select name="map" required>{maps.map((m) => <option key={m} value={m}>{mapName(m)}</option>)}</select></label>
+                {(snapshot?.serverProfiles?.length ?? 0) > 0 && <label>Profile<select name="profile" defaultValue="">
+                  <option value="">None · competitive, 10 slots</option>
+                  {snapshot?.serverProfiles?.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                </select></label>}
                 <label>Game port<input name="port" type="number" min={1024} max={65533} placeholder="Automatic" /></label>
                 <p className="small muted">Leave the port blank to allocate it automatically. The next two ports are reserved for client and TV traffic.</p>
                 {error && <p className="error" role="alert">{error}</p>}
