@@ -11,7 +11,7 @@ type HistoryPage = {
   matches: { id: string; title: string; hostName: string; map: string; createdAt: string; resultCT: number | null; resultT: number | null; reportedCT: number | null; reportedT: number | null; seriesMatch: boolean; seriesTeam1: number | null; seriesTeam2: number | null; seriesMaps?: { number: number; map: string; team1: number | null; team2: number | null }[]; resultRevision: number; canEditResult: boolean; removedHost: boolean; participants: MatchParticipant[] }[];
 };
 
-export function MatchHistory({ token, player, onClose }: { token?: string; player?: boolean; onClose: () => void }) {
+export function MatchHistory({ token, player }: { token?: string; player?: boolean }) {
   const [cursors, setCursors] = useState([""]);
   const [page, setPage] = useState<(HistoryPage & { cursor: string; query: string; pageNumber: number }) | null>(null);
   const [online, setOnline] = useState(false);
@@ -60,14 +60,14 @@ export function MatchHistory({ token, player, onClose }: { token?: string; playe
     finally { setSavingSeriesMap(false); }
   }
   return <section className="match-rooms" aria-labelledby="history-heading">
-    <div className="page-heading"><h2 id="history-heading" className={player ? "visually-hidden" : undefined}>Match history</h2><button className="secondary" onClick={onClose}>Close history</button></div>
+    {player ? <h2 id="history-heading" className="visually-hidden">Match history</h2> : <div className="page-heading"><h1 id="history-heading">Match history</h1></div>}
     <p className="small muted">Closed rooms with a confirmed loaded setup. Reported player stats include only players available to the server at capture; manual values are separate.</p>
     <form className="history-search" onSubmit={(event) => { event.preventDefault(); const next = search.trim(); if (next !== query || cursor) { navigate([""]); setQuery(next); } }}><label>Search match history<input type="search" maxLength={40} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Match, server, map or player" /></label><button className="secondary" type="submit">Search</button></form>
     {expired ? <p className="error" role="alert">Session expired. Sign in again.</p> : !online ? <p role="status">{page ? "Reconnecting to match history…" : "Connecting to match history…"}</p> : null}
     {page && <p className="small muted history-snapshot" role="status">{!online ? "Last received snapshot" : "Updated"} · <time dateTime={page.capturedAt}>{new Date(page.capturedAt).toLocaleString()}</time> · Page {page.pageNumber}{page.query ? ` · Search: ${page.query}` : ""}{!online ? " · Editing and paging unavailable until connected." : ""}</p>}
     {page && (page.matches.length === 0 ? <p className="small muted" role="status">{page.query ? "No matches found." : "No matches on this page."}</p> : <div className="history-cards">{page.matches.map((match) => <article className="history-card" key={match.id}>
-      <header className="history-card-heading"><div><h3>{match.title}</h3><p className="small muted">{match.hostName}{match.removedHost ? " · removed server" : ""} · {match.seriesMatch ? "First map: " : ""}{match.map.replace(/^de_/, "")} · <time dateTime={match.createdAt}>{new Date(match.createdAt).toLocaleDateString()}</time></p></div><span className="state-pill state-stopped">Closed room</span></header>
-      {match.seriesMatch && match.seriesTeam1 != null && match.seriesTeam2 != null && <div className="history-series-result"><strong>Reported series result</strong><span>Team 1 {match.seriesTeam1} – {match.seriesTeam2} Team 2</span></div>}
+      <header className="history-card-heading"><div><h3>{match.title}</h3><p className="small muted">{match.hostName}{match.removedHost ? " · removed server" : ""} · {match.seriesMatch ? "First map: " : ""}{match.map.replace(/^de_/, "")} · <time dateTime={match.createdAt}>{new Date(match.createdAt).toLocaleDateString()}</time></p></div></header>
+      {match.seriesMatch && match.seriesTeam1 != null && match.seriesTeam2 != null && <div className="history-series-result"><strong>Series</strong><span>Team 1 {match.seriesTeam1} – {match.seriesTeam2} Team 2</span></div>}
       <div className="history-result"><span>{match.resultCT != null && match.resultT != null ? `Manual result · started CT ${match.resultCT} – ${match.resultT} started T` : (match.reportedCT == null || match.reportedT == null) && (match.seriesTeam1 == null || match.seriesTeam2 == null) ? "No score recorded" : ""}</span>
         {match.reportedCT != null && match.reportedT != null && <p>{match.seriesMatch ? `Reported final map · CT ${match.reportedCT} – ${match.reportedT} T` : `Reported final score · started CT ${match.reportedCT} – ${match.reportedT} started T`}</p>}
         {!player && match.canEditResult && editing?.id !== match.id && <button className="secondary" disabled={!online} onClick={() => { setEditing({ id: match.id, revision: match.resultRevision }); setError(""); }}>{match.resultCT == null ? "Record result" : "Edit result"}</button>}

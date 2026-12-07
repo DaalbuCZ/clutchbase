@@ -794,7 +794,7 @@ test('history presents reported and manual stats separately and keeps player vie
   const { MatchHistory } = await vite.ssrLoadModule('/src/MatchHistory.tsx');
   const ui = await page('/play#history', async () => { throw new Error('History rendering must use its live snapshot'); });
   try {
-    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true, onClose() {} })));
+    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true })));
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', nextCursor: '', matches: [{ id: 'match', title: 'Friday match', hostName: 'Friends', map: 'de_mirage', createdAt: '2026-11-15T09:00:00Z', resultCT: 13, resultT: 11, reportedCT: 13, reportedT: 9, resultRevision: 1, canEditResult: false, seriesMatch: false, participants: [{ steamId: '76561198154367261', gameName: 'Friend', side: 'ct', reportedStats: { kills: 20, deaths: 10, assists: 3 }, stats: { kills: 21, deaths: 10, assists: 3 } }] }] }); });
     assert.equal(document.querySelectorAll('.history-card').length, 1);
     const row = document.querySelector('.history-scoreboard tbody tr');
@@ -809,7 +809,7 @@ test('history search and pagination use the server query', async () => {
   const { MatchHistory } = await vite.ssrLoadModule('/src/MatchHistory.tsx');
   const ui = await page('/play#history', async () => { throw new Error('History uses live snapshots'); });
   try {
-    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true, onClose() {} })));
+    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true })));
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', nextCursor: '', matches: [] }); });
     const input = document.querySelector('input[type="search"]');
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, 'nuke');
@@ -855,7 +855,7 @@ test('series history orders configured maps, separates reported totals and edits
     const maps = [...document.querySelectorAll('.history-series-map-heading strong')].map((node) => node.textContent);
     assert.deepEqual(maps, ['Map 1 · mirage', 'Map 2 · nuke', 'Map 3 · inferno']);
     assert.match(document.body.textContent, /Score not recorded/);
-    assert.match(document.body.textContent, /Reported series result/);
+    assert.match(document.body.textContent, /Series/);
     assert.match(document.body.textContent, /Team 1 2 – 1 Team 2/);
     assert.match(document.body.textContent, /Reported final map · CT 11 – 8 T/);
     assert.ok(button('Record map score'));

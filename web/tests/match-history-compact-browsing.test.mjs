@@ -36,7 +36,7 @@ async function mount(props = {}) {
   };
   globalThis.fetch = async (url, options) => { requests.push({ url, body: JSON.parse(options.body) }); return new Response(null, { status: 204 }); };
   const root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(React.createElement(MatchHistory, { token: 'test-admin', onClose() {}, ...props })));
+  await act(async () => root.render(React.createElement(MatchHistory, { token: 'test-admin', ...props })));
   return {
     window, sockets, requests,
     async snapshot(matches = [match], nextCursor = '', capturedAt = '2026-11-15T10:00:00Z') {

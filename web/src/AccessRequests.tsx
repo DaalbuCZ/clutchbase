@@ -47,7 +47,7 @@ export function AccessRequests({ token }: { token: string }) {
   }
 
   return <section className="match-rooms access-requests" aria-labelledby="admin-access-requests-heading">
-    <div className="page-heading"><div><h1 id="admin-access-requests-heading">Access requests</h1><p className="small muted">Review player requests before granting server access.</p></div><button className="secondary" type="button" disabled={loading} onClick={() => void refresh()}>Refresh</button></div>
+    <div className="page-heading"><h1 id="admin-access-requests-heading">Access requests</h1><button className="secondary" type="button" disabled={loading} onClick={() => void refresh()}>Refresh</button></div>
     {error && <p className="error" role="alert">{error}</p>}
     {loading && items.length === 0 ? <p role="status">Loading access requests…</p> : items.length === 0 ? <div className="empty"><p>No access requests.</p></div> : <div className="server-grid">{items.map((item) => <article className="server-card access-request-card" key={item.id}><div className="server-body"><div className="server-card-head"><div><h2>{item.hostName}</h2><p className="server-meta">{item.gameName || "Unnamed player"} · {item.steamId}</p></div><span className={`state-pill state-${item.status}`}>{statusLabel[item.status] || item.status}</span></div><p className="small muted">Revision {item.revision}</p>{item.blocker && <p className="small muted" role="status">{item.blocker}</p>}
       {item.status === "pending" && <div className="heading-actions">{confirm?.id === item.id ? (() => {

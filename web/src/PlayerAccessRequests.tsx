@@ -69,12 +69,12 @@ export function PlayerAccessRequests({ identity, hostId }: { identity: Identity 
     {identity.steamEnabled ? <a className="primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(viewHash("access", hostId))}`}>Sign in with Steam <ExternalLink aria-hidden="true" className="icon" /></a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
   </div></section>;
 
-  return <section className="match-rooms access-requests" aria-labelledby="access-requests-heading">
-    <div className="page-heading"><div><h2 id="access-requests-heading">Request server access</h2><p className="small muted">Your Steam identity is shared with the server administrator only after you submit this request.</p></div><button className="secondary" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>
+  return <section className="match-rooms access-requests" aria-label="Access requests">
+    <div className="access-requests-bar"><p className="small muted">Your Steam identity is shared with the server administrator only after you submit a request.</p><button className="secondary" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="small" role="status">{notice}</p>}
     {!hostId && <p className="small muted">Open a server access link to request access to another server.</p>}
-    {current ? <article className="server-card access-request-card"><div className="server-body"><div className="server-card-head"><div><h3>{current.hostName}</h3><p className="server-meta">Access request</p></div><span className={`state-pill state-${current.status}`}>{statusLabel[current.status] || current.status}</span></div>
+    {current ? <article className="server-card access-request-card"><div className="server-body"><div className="server-card-head"><h3>{current.hostName}</h3><span className={`state-pill state-${current.status}`}>{statusLabel[current.status] || current.status}</span></div>
       {current.status === "pending" && <p role="status">Waiting for the host to review your request.</p>}
       {current.status === "approved" && <p role="status">Approved. The server will appear in Servers when its live access snapshot includes you.</p>}
       {current.status === "rejected" && <p role="status">The host rejected this request. Contact the host if your access needs have changed.</p>}

@@ -346,7 +346,7 @@ export function PlayerApp() {
             <p className="small muted">This name appears in match room rosters. It is not fetched from Steam.</p>
           </form>}
           {identity?.steamId && shownView === "teams" && <section className="match-rooms" aria-label="Team management">
-            {!snapshot ? <p role="status">Loading your team…</p> : !snapshot.team ? <div className="empty"><p>You are not on a team yet.</p><div className="server-grid"><article className="server-card"><div className="server-body"><h2>Create a team</h2><form onSubmit={(event) => void submitTeam(event, false)}><label>Team name<input name="name" required maxLength={48} placeholder="Raven Five" /></label><button className="primary" disabled={!live || busyTeam}>{busyTeam ? "Saving…" : "Create team"}</button></form></div></article><article className="server-card"><div className="server-body"><h2>Join a team</h2><form onSubmit={(event) => void submitTeam(event, true)}><label>Invite code<input name="code" defaultValue={initialInvite} required minLength={20} autoComplete="off" placeholder="Paste an invite code" /></label><button className="secondary" disabled={!live || busyTeam}>{busyTeam ? "Joining…" : "Join team"}</button></form></div></article></div></div> : <PublicTeam key={snapshot.team.id} team={snapshot.team} steamId={identity.steamId} live={live} busy={busyTeam} invite={teamInvite} onAction={teamAction} />}
+            {!snapshot ? <p role="status">Loading your team…</p> : !snapshot.team ? <div className="empty"><p>You are not on a team yet.</p><div className="server-grid"><article className="server-card"><div className="server-body"><form onSubmit={(event) => void submitTeam(event, false)}><label>Team name<input name="name" required maxLength={48} placeholder="Raven Five" /></label><button className="primary" disabled={!live || busyTeam}>{busyTeam ? "Saving…" : "Create team"}</button></form></div></article><article className="server-card"><div className="server-body"><form onSubmit={(event) => void submitTeam(event, true)}><label>Invite code<input name="code" defaultValue={initialInvite} required minLength={20} autoComplete="off" placeholder="Paste an invite code" /></label><button className="secondary" disabled={!live || busyTeam}>{busyTeam ? "Joining…" : "Join team"}</button></form></div></article></div></div> : <PublicTeam key={snapshot.team.id} team={snapshot.team} steamId={identity.steamId} live={live} busy={busyTeam} invite={teamInvite} onAction={teamAction} />}
           </section>}
           {identity?.steamId && shownView === "tournaments" && <section className="match-rooms" aria-label="Tournaments">
             <TournamentPicker tournaments={snapshot?.tournaments || []} loading={!snapshot} selectedID={selectedTournamentID} onSelect={(id) => setView("tournaments", id)} onBack={() => setView("tournaments")} />
@@ -446,7 +446,7 @@ export function PlayerApp() {
               </article>;
             })}</div>
           </section>}
-          {identity?.steamId && shownView === "history" && <MatchHistory player onClose={() => setView("servers")} />}
+          {identity?.steamId && shownView === "history" && <MatchHistory player />}
           {identity?.steamId && shownView === "stats" && <Statistics player />}
           {identity?.steamId && shownView === "leaderboard" && <Leaderboard player />}
           {identity?.steamId && shownView === "reports" && <Reports player />}

@@ -838,8 +838,8 @@ function ManagementApp() {
                       </>}
                       {serverSection === "logs" && <div className="server-logs">{host.logTail && host.driver !== "simulated" ? <><p className="small muted">{live ? "Recent logs from the latest heartbeat." : "Last received logs · connection lost."}</p><pre>{host.logTail}</pre></> : <p className="small muted">{host.driver === "simulated" ? "Simulation does not produce CS2 logs." : "No recent logs received from this server."}</p>}</div>}
                       {serverSection === "access" && <>
-                      <section className="join-access"><h2>Share access request link</h2><p className="small muted">Send this link to a player. It reveals the server name only after they sign in and submit a request.</p><ShareAccess id={host.id} title={host.name} /></section>
-                      {host.machineId && host.driver === "managed" && <section className="join-access"><h2>Player match rooms</h2><p className="small muted">{host.allowPlayerRooms ? "Rostered players may open standalone rooms on this server." : "Only management can open rooms on this server."} The room creator can edit the room, load a ready match or close an unstarted room.</p><button className="secondary" disabled={!host.actions.changePlayerRooms || busy === host.id || unavailable} onClick={() => void update(host, { allowPlayerRooms: !host.allowPlayerRooms })}>{host.allowPlayerRooms ? "Disable player room creation" : "Allow players to open rooms"}</button></section>}
+                      <section className="join-access"><p className="small muted">Send this link to a player. It reveals the server name only after they sign in and submit a request.</p><ShareAccess id={host.id} title={host.name} /></section>
+                      {host.machineId && host.driver === "managed" && <section className="join-access"><p className="small muted">{host.allowPlayerRooms ? "Rostered players may open standalone rooms on this server." : "Only management can open rooms on this server."} The room creator can edit the room, load a ready match or close an unstarted room.</p><button className="secondary" disabled={!host.actions.changePlayerRooms || busy === host.id || unavailable} onClick={() => void update(host, { allowPlayerRooms: !host.allowPlayerRooms })}>{host.allowPlayerRooms ? "Disable player room creation" : "Allow players to open rooms"}</button></section>}
                       {host.accessStatus && (
                         <p className="small muted">
                           {{ password: "Join password required", pending: "Whitelist awaiting verification · password required", verified: "Whitelist runtime verified · password required", blocked: "Whitelist verification failed", unknown: "Access status unavailable" }[host.accessStatus]}
@@ -847,7 +847,6 @@ function ManagementApp() {
                       )}
                       {host.machineId && host.driver !== "simulated" && (
                         <section className="join-access">
-                          <h2>Join password</h2>
                           {joinPasswords[host.id] ? (
                             <div className="password-reveal">
                               <code>{joinPasswords[host.id]}</code>
@@ -1016,14 +1015,14 @@ function ManagementApp() {
                 {match.status === "open" && match.loadStatus === "" && !match.canLoad && !match.loadBlockedByFailure && <div className="match-preflight" aria-label="Requirements to load this match">
                   <strong>Can’t load yet</strong><ul>{loadBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
                 </div>}
-                <details className="admin-match-details" open><summary>Players · {match.players} joined, {match.ready} ready</summary><div>
+                <div className="admin-match-roster">
                 <MatchLineups participants={match.participants} playersPerSide={match.playersPerSide} ctPlayers={match.ctPlayers} tPlayers={match.tPlayers} renderPlayer={(participant) => <div className="match-player" key={participant.steamId}>
                   <PlayerScore participant={participant} matchId={match.id} revision={match.resultRevision} token={token} canEdit={match.canEditResult} online={live} showReady={match.status === "open"} compact />
                   {match.canRemovePlayer && <button className="text-button" disabled={busy === match.id || unavailable} aria-label={`Remove ${participant.gameName} ending ${participant.steamId.slice(-4)} from the room`} onClick={() => void removeRoomPlayer(match, participant.steamId)}>Remove</button>}
                 </div>} />
                 {match.canRemovePlayer && <p className="small muted">Removing a player only changes this room; they can join again.</p>}
                 <MatchShuffle match={match} token={token} connected={live} />
-                </div></details>
+                </div>
                 {match.loadStatus === "pending" && <p className="small muted" role="status">Loading MatchZy setup…</p>}
                 {match.endedAt && <p className="small muted" role="status">MatchZy ended the match without recording a winner</p>}
                 {match.resultCT != null && match.resultT != null && <p role="status">Manual result · started CT {match.resultCT} – {match.resultT} started T</p>}
@@ -1040,7 +1039,7 @@ function ManagementApp() {
                 {match.cancelStatus === "complete" && <p className="small muted" role="status">Failed request cancelled. Players must mark ready again.</p>}
                 {match.canCancelLoad && <div className="server-footer"><button className="secondary" disabled={busy === match.id || unavailable} onClick={() => void cancelMatchLoad(match)}>Cancel failed load</button></div>}
                 {matchHost && (matchHost.matchPhase === "live" || matchHost.matchPhase === "paused" || matchHost.matchControlStatus === "pending" || matchHost.matchControlStatus === "failed") && <div className="match-admin-controls">
-                  <div><strong>Match controls</strong><p className="small muted" role="status">{matchHost.matchControlStatus === "pending" ? `${matchHost.matchControlAction === "pause" ? "Pausing" : "Resuming"}…` : matchHost.matchControlStatus === "failed" ? matchHost.matchControlError || "Match control failed" : matchHost.matchPhase === "paused" ? "Match paused" : "Match live"}</p></div>
+                  <p className="small" role="status">{matchHost.matchControlStatus === "pending" ? `${matchHost.matchControlAction === "pause" ? "Pausing" : "Resuming"}…` : matchHost.matchControlStatus === "failed" ? matchHost.matchControlError || "Match control failed" : matchHost.matchPhase === "paused" ? "Match paused" : "Match live"}</p>
                   <div className="heading-actions"><button className="secondary" disabled={!matchHost.actions.pauseMatch || busy === matchHost.id || unavailable} onClick={() => void controlMatch(matchHost, "pause")}>Pause</button><button className="secondary" disabled={!matchHost.actions.resumeMatch || busy === matchHost.id || unavailable} onClick={() => void controlMatch(matchHost, "resume")}>Resume</button></div>
                 </div>}
                 <div className="admin-match-actions">
@@ -1058,7 +1057,7 @@ function ManagementApp() {
               </article>;
             })}</div>
           </section>}
-          {view === "history" && <MatchHistory token={token} onClose={() => setView("matches")} />}
+          {view === "history" && <MatchHistory token={token} />}
           {view === "stats" && <Statistics token={token} />}
           {view === "leaderboard" && <Leaderboard token={token} />}
           {view === "reports" && <Reports token={token} />}
