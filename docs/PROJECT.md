@@ -251,7 +251,8 @@ No license for the user's own code has been selected yet.
 3. Match/practice startup presets and standalone rooms with player participation
    and temporary CT/T sides; MatchZy single-map loading from ready rooms is
    implemented, with selectable official match maps and guarded live pause/resume
-   controls. Next: Workshop maps and validated game settings. Standalone rooms
+   controls. Validated game settings, join passwords, server profiles and
+   Workshop startup maps are implemented for casual servers. Standalone rooms
    support an explicit overtime toggle.
 4. Demo recording/upload, completed matches, scoreboard and basic statistics.
 5. Manual demo imports, then share-code retrieval and authorized automatic
