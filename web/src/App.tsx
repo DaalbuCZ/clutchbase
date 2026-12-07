@@ -14,6 +14,7 @@ import { MachineResources } from "./MachineResources";
 import { ReporterInventory } from "./ReporterInventory";
 import { AdminServerFleet } from "./AdminServerFleet";
 import "./ServerDetail.css";
+import { MatchTable } from "./MatchTable";
 import { ServerSettings } from "./ServerSettings";
 import { PlayerScore } from "./PlayerScore";
 import { PlayerDirectory } from "./PlayerDirectory";
@@ -993,10 +994,12 @@ function ManagementApp() {
             <div className="page-heading"><h1 id="matches-heading">Matches</h1><button className="primary" title="Requires a running Match server, verified roster and an updated agent" disabled={loading || unavailable || matchHosts.length === 0} onClick={() => setAdding("match")}><Plus aria-hidden="true" className="icon" />Open match</button></div>
             {!loading && matches.length === 0 && !selectedRoomID && <p className="muted">No matches available.</p>}
             {snapshot && selectedRoomID && !selectedRoom && <div className="empty" role="status"><p>This match room is not in the current snapshot. It may be outside the recent rooms.</p><button className="secondary" onClick={() => setView("history")}>View match history</button></div>}
-            {matches.length > 0 && <><MatchFilter value={matchFilter} onChange={(filter) => { setMatchFilter(filter); if (selectedRoomID) setView("matches"); }} openCount={openMatches.length} closedCount={closedMatches.length} label="Filter match rooms" /><label>Search match rooms<input aria-label="Search match rooms" type="search" value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} /></label>{matchSearch && <button type="button" className="secondary" onClick={() => setMatchSearch("")}>Clear search</button>}</>}
+            {matches.length > 0 && !selectedRoomID && <><MatchFilter value={matchFilter} onChange={(filter) => { setMatchFilter(filter); if (selectedRoomID) setView("matches"); }} openCount={openMatches.length} closedCount={closedMatches.length} label="Filter match rooms" /><label>Search match rooms<input aria-label="Search match rooms" type="search" value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} /></label>{matchSearch && <button type="button" className="secondary" onClick={() => setMatchSearch("")}>Clear search</button>}</>}
             {matches.length >= 50 && <p className="small muted">Showing active and unresolved rooms and up to 50 recent closed rooms.</p>}
             {matches.length > 0 && visibleMatches.length === 0 && <p className="muted" role="status">{matchSearch ? "No match rooms match your search." : `No ${matchFilter} match rooms.`} Full match history is available from the Match history page.</p>}
-            <div className="server-grid match-grid">{visibleMatches.map((match) => {
+            {!selectedRoomID && visibleMatches.length > 0 && <MatchTable matches={visibleMatches} onSelect={(id) => setView("matches", id)} />}
+            {selectedRoomID && <div className="server-detail-nav"><button className="secondary" onClick={() => setView("matches")}><ArrowLeft aria-hidden="true" className="icon" />Back to matches</button></div>}
+            <div className="server-grid match-grid">{(selectedRoomID ? visibleMatches.filter((match) => match.id === selectedRoomID) : []).map((match) => {
               const matchHost = hosts.find((host) => host.id === match.hostId);
               const loadBlockers = matchLoadBlockers(match, matchHost);
               const roomStatus = matchRoomStatus(match);

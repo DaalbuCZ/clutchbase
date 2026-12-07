@@ -134,7 +134,7 @@ test('public and management rooms share a public link with a manual-copy fallbac
       assert.match(document.body.textContent, /Friends must have access/);
     } finally { await publicUI.finish(); }
     Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied'); } } });
-    const adminUI = await page('/manage#matches', async () => response({}));
+    const adminUI = await page('/manage#matches?room=room-with-id', async () => response({}));
     try {
       sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await adminUI.render();
       await act(async () => { adminUI.sockets[0].open(); adminUI.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', hosts: [], machines: [], players: [], matches: [room], tournaments: [], teams: [], maps: [] }); });
@@ -901,7 +901,7 @@ test('management configures pause voting with the room control revision', async 
   let submitted;
   const match = { id: 'room', hostId: 'host', title: 'Friday match', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 2, ready: 2, playersPerSide: 1, ctPlayers: 1, tPlayers: 1, participants: [], pauseVoteThreshold: 1, pauseVotes: 0, controlRevision: 9, canConfigurePauseVoting: true, canLoad: false, loadStatus: '', endedAt: null, setupUnloaded: false, resultCT: null, resultT: null, reportedCT: null, reportedT: null, actions: {} };
   const state = { capturedAt: '2026-11-15T10:00:00Z', hosts: [], machines: [], players: [], matches: [match], tournaments: [], teams: [], maps: [] };
-  const ui = await page('/manage#matches', async (url, options = {}) => {
+  const ui = await page('/manage#matches?room=room', async (url, options = {}) => {
     if (url === '/api/matches/room/pause-voting') { submitted = JSON.parse(options.body); return response({ status: 'updated' }); }
     if (url === '/api/state') return response(state);
     throw new Error(`Unexpected fetch ${url}`);
@@ -909,7 +909,6 @@ test('management configures pause voting with the room control revision', async 
   try {
     sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await ui.render();
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(state); });
-    await act(async () => button('Matches').click());
     const input = document.querySelector('[aria-label="Pause voting"] input');
     Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(input, '2');
     await act(async () => input.dispatchEvent(new ui.window.Event('input', { bubbles: true })));
@@ -1430,8 +1429,15 @@ for (const player of [true, false]) test(`${player ? 'public' : 'admin'} match s
     assert.equal(input.value, 'nuke');
     await act(async () => { ui.window.location.hash = '#matches?room=one'; ui.window.dispatchEvent(new ui.window.HashChangeEvent('hashchange')); });
     assert.ok(document.querySelector('#match-room-one'));
-    await act(async () => button('Clear search').click());
-    assert.equal(input.value, '');
+    if (player) {
+      await act(async () => button('Clear search').click());
+      assert.equal(input.value, '');
+    } else {
+      await act(async () => button('Back to matches').click());
+      const search = document.querySelector('input[aria-label="Search match rooms"]');
+      assert.equal(search.value, 'nuke');
+      assert.equal(document.querySelector('#match-room-one'), null);
+    }
   } finally { await ui.finish(); }
 });
 
@@ -1637,7 +1643,7 @@ test('standalone map votes follow player snapshots and disable on disconnect', a
 
 test('management applies a voted map through revision-checked room settings', async () => {
   const calls = [];
-  const ui = await page('/manage#matches', async (url, options) => {
+  const ui = await page('/manage#matches?room=room', async (url, options) => {
     if (url === '/api/matches/room/settings') { calls.push(JSON.parse(options.body)); return response({ readinessReset: true }); }
     throw new Error(`Unexpected fetch ${url}`);
   });
@@ -1732,7 +1738,7 @@ test('shuffle confirms the current roster and waits for committed lineups', asyn
   const second = { steamId: '76561198154367262', gameName: 'Bravo', side: 't', ready: true, stats: null, reportedStats: null };
   const room = { id: 'room', hostId: 'host', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 2, playersPerSide: 1, ctPlayers: 1, tPlayers: 1, ready: 2, participants: [first, second], canShuffle: true, canEdit: true, canRemovePlayer: true, settingsRevision: 4, canLoad: false };
   const state = { capturedAt: '2026-11-17T10:00:00Z', hosts: [], machines: [], players: [], teams: [], maps: [], tournaments: [], matches: [room] };
-  const ui = await page('/manage#matches', async (url, options) => {
+  const ui = await page('/manage#matches?room=room', async (url, options) => {
     if (url === '/api/matches/room/shuffle') { calls.push(JSON.parse(options.body)); return new Response(null, { status: 204 }); }
     throw new Error(`Unexpected fetch ${url}`);
   });
