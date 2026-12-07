@@ -126,6 +126,9 @@ func TestCreateServerWithSettingsRequiresAgentSupport(t *testing.T) {
 	if code, _ := create(`{"name":"Bad","map":"de_nuke","port":0,"settings":{"gameMode":"zombies","maxPlayers":4}}`); code != 400 {
 		t.Fatalf("invalid settings accepted: %d", code)
 	}
+	if code, _ := create(`{"name":"\";;","map":"de_nuke","port":0}`); code != 400 {
+		t.Fatalf("a name with no usable in-game hostname was accepted: %d", code)
+	}
 	if code, body := create(wingman); code != 201 {
 		t.Fatalf("create with settings %d %s", code, body)
 	}

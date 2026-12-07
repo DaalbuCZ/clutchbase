@@ -202,7 +202,7 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 		settings = *in.Settings
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 || !protocol.ValidMap(in.Map) || (in.Port != 0 && (in.Port < 1024 || in.Port > 65533)) {
+	if in.Name == "" || len(in.Name) > 80 || protocol.Hostname(in.Name) == "" || !protocol.ValidMap(in.Map) || (in.Port != 0 && (in.Port < 1024 || in.Port > 65533)) {
 		fail(w, 400, "Provide a server name, supported map and game port between 1024 and 65533, or 0 for automatic allocation")
 		return
 	}
