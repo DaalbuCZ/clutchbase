@@ -739,13 +739,6 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
 .server-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .server-title { min-width: 0; }
 .server-title h2 { overflow-wrap: anywhere; }
-.state-pill { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; min-height: 26px; padding: 4px 9px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--text); background: var(--surface-3); font-size: 11px; line-height: 1; }
-.state-running { border-color: var(--ok-line); color: var(--ok); }
-.state-pill.state-starting, .state-pill.state-installing, .state-pill.state-stopping { border-color: var(--warn-line); color: var(--warn); }
-.state-pill.state-offline, .state-pill.state-error { border-color: var(--danger-line); color: var(--danger); }
-.state-pill.state-pending { border-color: var(--warn-line); color: var(--warn); }
-.state-pill.state-approved { border-color: var(--ok-line); color: var(--ok); }
-.state-pill.state-rejected, .state-pill.state-revoked { border-color: var(--danger-line); color: var(--danger); }
 .server-meta { margin: 7px 0 16px; color: var(--text-muted); font-size: 12px; }
 .connection { justify-content: flex-start; margin: 0 0 13px; padding: 11px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .connection code { color: var(--text); font-size: 13px; }
@@ -921,7 +914,6 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
   .server-card { min-height: 0; }
   .server-body { padding: 17px; }
   .server-card-head { align-items: flex-start; }
-  .server-card-head .state-pill { font-size: 10px; }
   .connection { align-items: center; }
   .connection code { font-size: 12px; }
   .sidebar, .public-shell .sidebar { flex-direction: column; align-items: stretch; }
@@ -979,7 +971,6 @@ input:hover, select:hover, textarea:hover { border-color: var(--text-faint); }
 .stats > div { padding: 12px 16px; gap: 2px; }
 .stats strong { font-size: 20px; font-weight: 600; letter-spacing: 0; }
 .server-card { border-radius: var(--radius-lg); background: var(--surface); }
-.state-pill { min-height: 22px; padding: 2px 8px; border-radius: var(--radius); background: transparent; font-size: 12px; gap: 6px; }
 dialog { border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text); }
 dialog::backdrop { background: var(--scrim); }
 .fleet-toolbar input, .fleet-toolbar select { margin-top: 0; }
@@ -1015,7 +1006,7 @@ dialog::backdrop { background: var(--scrim); }
 .server-card, .room-live-score, .stats-summary article, .match-side, .attention-panel, .maintenance-panel, .bracket-match, .veto-panel, .match-admin-controls, .match-ready-to-load, .overview-metric, .overview-panel, .tournament-progress, .tournament-standings, .admin-match-details, .empty, .team-confirmation { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; }
 .attention-panel { margin: 0 0 16px; padding: 10px 12px; border-color: var(--warn-line); }
 .attention-panel h2 { font-size: 13px; }
-.state-pill, .status-badge, .simulation, .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.status-badge, .simulation, .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .simulation { color: var(--text-muted); }
 .server-section-picker, .match-filter { display: flex; flex-wrap: wrap; gap: 2px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
 .server-section-picker button, .match-filter button { margin-bottom: -1px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 500; }

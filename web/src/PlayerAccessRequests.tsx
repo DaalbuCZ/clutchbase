@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Button } from "./ui";
+import "./AdminOperations.css";
 import { connectLive } from "./live";
+import { accessStatusLabel, accessStatusState } from "./accessRequestLabels";
 import { request } from "./api";
 import type { PlayerAccessRequest } from "./api";
 import { viewHash } from "./view";
 
 type Identity = { steamId: string | null; steamEnabled: boolean; gameName: string };
 
-const statusLabel: Record<string, string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", revoked: "Revoked" };
 
 export function PlayerAccessRequests({ identity, hostId }: { identity: Identity | null; hostId: string }) {
   const [requests, setRequests] = useState<PlayerAccessRequest[]>([]);
@@ -74,13 +75,13 @@ export function PlayerAccessRequests({ identity, hostId }: { identity: Identity 
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="small" role="status">{notice}</p>}
     {!hostId && <p className="small muted">Open a server access link to request access to another server.</p>}
-    {current ? <article className="server-card access-request-card"><div className="server-body"><div className="server-card-head"><h3>{current.hostName}</h3><span className={`state-pill state-${current.status}`}>{statusLabel[current.status] || current.status}</span></div>
+    {current ? <article className="server-card access-request-card"><div className="server-body"><div className="server-card-head"><h3>{current.hostName}</h3><span className={`status status-${accessStatusState[current.status] || ""}`}><i aria-hidden="true" />{accessStatusLabel[current.status] || current.status}</span></div>
       {current.status === "pending" && <p role="status">Waiting for the host to review your request.</p>}
       {current.status === "approved" && <p role="status">Approved. The server will appear in Servers when its live access snapshot includes you.</p>}
       {current.status === "rejected" && <p role="status">The host rejected this request. Contact the host if your access needs have changed.</p>}
       {current.status === "revoked" && <><p role="status">Your previous approval was revoked. You can submit a new request.</p><Button variant="primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? "Submitting…" : "Request access again"}</Button></>}
     </div></article> : hostId ? <div className="empty"><p>Request access to this server from its host.</p><Button variant="primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? "Submitting…" : "Submit access request"}</Button></div> : null}
-    {requests.length > 0 && <section className="access-request-history" aria-label="Your access requests"><h3>Your access requests</h3>{requests.map((item) => <div className="machine-row" key={item.id}><strong>{item.hostName}</strong><span className={`state-pill state-${item.status}`}>{statusLabel[item.status] || item.status}</span></div>)}</section>}
+    {requests.length > 0 && <section className="access-request-history" aria-label="Your access requests"><h3>Your access requests</h3>{requests.map((item) => <div className="machine-row" key={item.id}><strong>{item.hostName}</strong><span className={`status status-${accessStatusState[item.status] || ""}`}><i aria-hidden="true" />{accessStatusLabel[item.status] || item.status}</span></div>)}</section>}
     <p className="small muted">{live ? "Live updates connected" : "Live updates unavailable; use Refresh"}{lastLoaded && ` · Last loaded ${new Date(lastLoaded).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p>
   </section>;
 }

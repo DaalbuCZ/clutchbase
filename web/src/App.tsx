@@ -1054,7 +1054,7 @@ function ManagementApp() {
               const loadBlockers = matchLoadBlockers(match, matchHost);
               const roomStatus = matchRoomStatus(match);
               return <article className="server-card match-card" id={`match-room-${match.id}`} tabIndex={-1} key={match.id}>
-              <div className="server-body"><div className="server-card-head"><div><div className="server-title"><h2>{match.title}</h2></div><p className="server-meta">{match.hostName} · {mapName(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"}</p></div><span className={`state-pill state-${roomStatus.state}`}>{roomStatus.label}</span></div>
+              <div className="server-body"><div className="server-card-head"><div><div className="server-title"><h2>{match.title}</h2></div><p className="server-meta">{match.hostName} · {mapName(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"}</p></div><span className={`status status-${roomStatus.state}`}><i aria-hidden="true" />{roomStatus.label}</span></div>
                 <p className="match-summary">{match.players} joined <span aria-hidden="true">·</span> {match.ready} ready</p>
                 <ShareRoom id={match.id} title={match.title} />
                 <RoomLiveScore score={match.liveScore} connected={live} active={match.status === "open" && match.loadStatus === "complete" && !match.setupUnloaded && (matchHost?.matchPhase === "live" || matchHost?.matchPhase === "paused")} />

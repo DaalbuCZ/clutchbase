@@ -3,12 +3,10 @@ import { Button } from "./ui";
 import { APIError, request } from "./api";
 import type { AdminAccessRequest } from "./api";
 import { connectLive } from "./live";
+import { accessStatusLabel, accessStatusState } from "./accessRequestLabels";
 import "./AdminOperations.css";
 import "./MatchHistory.css";
 
-const statusLabel: Record<string, string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", revoked: "Revoked" };
-// Maps request states onto the shared status dot colours.
-const requestState: Record<string, string> = { pending: "open", approved: "running", rejected: "stopped", revoked: "stopped" };
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Something went wrong";
 
 export function AccessRequests({ token }: { token: string }) {
@@ -56,7 +54,7 @@ export function AccessRequests({ token }: { token: string }) {
     {error && <p className="error" role="alert">{error}</p>}
     {loading && items.length === 0 ? <p role="status">Loading access requests…</p> : items.length === 0 ? <div className="empty"><p>No access requests.</p></div> : <div className="history-cards">{items.map((item) => <article className="history-card report-row access-request-row" key={item.id}>
       <header className="history-card-heading"><h3>{item.gameName || "Unnamed player"}</h3><p className="small muted">{item.hostName} · <span className="mono">{item.steamId}</span></p></header>
-      <div className="report-state"><span className={`status status-${requestState[item.status] || ""}`}><i aria-hidden="true" />{statusLabel[item.status] || item.status}</span></div>
+      <div className="report-state"><span className={`status status-${accessStatusState[item.status] || ""}`}><i aria-hidden="true" />{accessStatusLabel[item.status] || item.status}</span></div>
       {item.blocker && <p className="small muted" role="status">{item.blocker}</p>}
       {item.status === "pending" && <div className="heading-actions">{confirm?.id === item.id ? (() => {
         const changed = confirm.revision !== item.revision || confirm.requiresWhitelistEnable !== item.requiresWhitelistEnable;
