@@ -158,7 +158,8 @@ snapshot, with the current step's actions beside it. Match history is one
 dense list with a headline score per room; tournaments are a table plus a
 page with the bracket ahead of a collapsed team list; players are a table
 that shows which servers already whitelist each SteamID. Statistics and the
-leaderboard keep their own stats tables. The fixture schedule is a table, and
+leaderboard keep their own tables, styled like the fleet tables but scrolling
+sideways on phones because they have many number columns. The fixture schedule is a table, and
 teams are a table of captain, size and members with the existing search.
 Reports and administrator access requests use the dense match-history list with
 a status dot; access requests no longer show their internal revision.
