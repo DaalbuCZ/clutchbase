@@ -192,7 +192,10 @@ The select shows a profile's name whenever the server's settings match it
 exactly. Profile edits and deletes carry the profile revision, and the form
 blocks once the snapshot shows a newer one. A Workshop profile cannot be saved
 to a server whose agent lacks Workshop support. Profiles do not include the
-startup preset, join password or startup map. The create-server dialog can
+startup preset, join password or startup map. A server's settings form can
+save what it currently shows, including an unsaved draft, as a new profile
+without applying it; it is not offered when the settings already match a
+profile. The create-server dialog can
 also take a profile: the browser reads it from the current snapshot at submit
 time and sends its settings, and the API rejects non-default settings for an
 agent without settings support and Workshop maps for one without Workshop

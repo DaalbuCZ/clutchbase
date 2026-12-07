@@ -28,3 +28,5 @@
 .settings-workshop { display: grid; gap: 6px; margin: 10px 0 0; }
 .settings-save { margin-top: 10px; }
 .settings-profile { display: grid; gap: 6px; margin: 0 0 10px; max-width: 320px; }
+.settings-save { flex-wrap: wrap; align-items: center; }
+.settings-save input { flex: 0 1 200px; min-width: 0; }

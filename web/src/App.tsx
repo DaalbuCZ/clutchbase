@@ -947,7 +947,8 @@ function ManagementApp() {
                       <ServerName host={host} disabled={unavailable || busy === host.id} onRename={(name, revision) => hostCommand(host, "/name", "PUT", { name, revision })} />
                       {host.machineId && <ServerSettings host={host} gameModes={snapshot?.gameModes || []} profiles={snapshot?.serverProfiles || []} disabled={unavailable || busy === host.id}
                         onSave={(settings, revision) => hostCommand(host, "/settings", "PUT", { ...settings, revision })}
-                        onPassword={(body, revision) => hostCommand(host, "/join-password", "POST", { ...body, revision })} />}
+                        onPassword={(body, revision) => hostCommand(host, "/join-password", "POST", { ...body, revision })}
+                        onCreateProfile={(body) => profileCommand("", "POST", body)} />}
                       {observing && host.driver === "managed" && !host.canObserveMap && <p className="small muted">Update the machine agent to report the current map and open match rooms.</p>}
                       {host.machineId && (
                         <label className="map-label">

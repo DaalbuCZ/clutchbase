@@ -13,6 +13,7 @@ type Props = {
   disabled: boolean;
   onSave: (settings: Settings, revision: number) => Promise<boolean>;
   onPassword: (body: { password?: string; generate?: boolean }, revision: number) => Promise<boolean>;
+  onCreateProfile?: (body: { name: string; settings: Settings }) => Promise<boolean>;
 };
 
 // Accepts a bare published file ID or a Workshop page link and keeps only the ID.
@@ -23,10 +24,11 @@ function workshopID(value: string): string {
 
 // Drafts remember the revision they were started from. When the server moves
 // past it, the draft is discarded if untouched, or blocked from saving if edited.
-export function ServerSettings({ host, gameModes, profiles = [], disabled, onSave, onPassword }: Props) {
+export function ServerSettings({ host, gameModes, profiles = [], disabled, onSave, onPassword, onCreateProfile }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [password, setPassword] = useState<{ value: string; revision: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [profileName, setProfileName] = useState<string | null>(null);
   const shown = draft ?? { ...host.settings, revision: host.revision };
   const stale = draft !== null && draft.revision !== host.revision;
   const changed = draft !== null && (draft.gameMode !== host.settings.gameMode || draft.maxPlayers !== host.settings.maxPlayers || (draft.workshopMap || "") !== (host.settings.workshopMap || ""));
@@ -42,6 +44,14 @@ export function ServerSettings({ host, gameModes, profiles = [], disabled, onSav
     if (!draft) return;
     setSaving(true);
     if (await onSave({ gameMode: draft.gameMode, maxPlayers: draft.maxPlayers, ...(draft.workshopMap ? { workshopMap: draft.workshopMap } : {}) }, draft.revision)) setDraft(null);
+    setSaving(false);
+  };
+  // Saves what the form shows, so an unsaved draft can become a profile without being applied.
+  const saveProfile = async () => {
+    if (!onCreateProfile || !profileName?.trim()) return;
+    setSaving(true);
+    const settings = { gameMode: shown.gameMode, maxPlayers: shown.maxPlayers, ...(shown.workshopMap ? { workshopMap: shown.workshopMap } : {}) };
+    if (await onCreateProfile({ name: profileName.trim(), settings })) setProfileName(null);
     setSaving(false);
   };
   const submitPassword = async (body: { password?: string; generate?: boolean }) => {
@@ -81,6 +91,12 @@ export function ServerSettings({ host, gameModes, profiles = [], disabled, onSav
       {workshopUnsupported && <p className="small error" role="alert">This machine's agent cannot load Workshop maps. Update it or pick a profile without one.</p>}
       {workshopInvalid && <p className="small error" role="alert">Use the numeric file ID from the Workshop page link (…?id=123456).</p>}
       <div className="settings-actions settings-save">
+        {onCreateProfile && profileName === null && !matchingProfile && <Button variant="ghost" disabled={disabled || saving || stale || workshopInvalid} onClick={() => setProfileName("")}>Save as profile</Button>}
+        {onCreateProfile && profileName !== null && <>
+          <input aria-label="New profile name" maxLength={64} placeholder="Profile name" value={profileName} autoFocus onChange={(event) => setProfileName(event.target.value)} />
+          <Button variant="secondary" disabled={saving} onClick={() => setProfileName(null)}>Cancel</Button>
+          <Button variant="secondary" disabled={disabled || saving || stale || workshopInvalid || !profileName.trim()} onClick={() => void saveProfile()}>Save profile</Button>
+        </>}
         {draft && <Button variant="secondary" disabled={saving} onClick={() => setDraft(null)}>Discard</Button>}
         <Button variant="primary" disabled={!canEdit || !changed || stale || workshopInvalid || workshopUnsupported} onClick={() => void save()}>Save game settings</Button>
       </div>

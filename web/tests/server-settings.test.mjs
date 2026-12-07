@@ -167,3 +167,29 @@ test('renaming trims the name, sends the opened revision and blocks a stale draf
     assert.deepEqual(calls, [{ name: 'Aim night', revision: 4 }]);
   } finally { await act(async () => root.unmount()); }
 });
+
+test('the current form settings can be saved as a new profile without applying them', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost:5173/manage' });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const created = []; const saved = [];
+  const root = createRoot(document.getElementById('root'));
+  const render = (h, profiles = [pub]) => act(async () => root.render(React.createElement(ServerSettings, { host: h, gameModes: modes, profiles, disabled: false, onSave: async (...args) => { saved.push(args); return true; }, onPassword: async () => true, onCreateProfile: async (body) => { created.push(body); return true; } })));
+  const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);
+  const type = async (label, value) => {
+    const input = document.querySelector(`input[aria-label="${label}"]`);
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    await act(async () => input.dispatchEvent(new dom.window.Event('input', { bubbles: true })));
+  };
+  try {
+    await render(host());
+    assert.equal(button('Save as profile'), undefined, 'settings that already match a profile do not offer a duplicate');
+    await type('Player slots for Aim', '24');
+    await act(async () => button('Save as profile').click());
+    assert.equal(button('Save profile').disabled, true);
+    await type('New profile name', ' Big casual ');
+    await act(async () => button('Save profile').click());
+    assert.deepEqual(created, [{ name: 'Big casual', settings: { gameMode: 'casual', maxPlayers: 24 } }]);
+    assert.deepEqual(saved, []);
+    assert.equal(document.querySelector('input[aria-label="New profile name"]'), null);
+  } finally { await act(async () => root.unmount()); }
+});
