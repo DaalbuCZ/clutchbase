@@ -13,6 +13,7 @@ import { Statistics } from "./Statistics";
 import { Leaderboard } from "./Leaderboard";
 import { Reports } from "./Reports";
 import { MachineResources } from "./MachineResources";
+import { MachineStrip } from "./MachineStrip";
 import { ReporterInventory } from "./ReporterInventory";
 import { AdminServerFleet, serverMapLabel } from "./AdminServerFleet";
 import "./ServerDetail.css";
@@ -71,10 +72,6 @@ function matchLoadBlockers(match: MatchRoom, host?: Host): string[] {
   if (match.ready < match.players) blockers.push(`${match.players - match.ready} player${match.players - match.ready === 1 ? "" : "s"} still need to ready up.`);
   return blockers.length ? blockers : ["Waiting for the server to confirm that loading is safe."];
 }
-function storageSize(bytes: number) {
-  const unit = bytes >= 1024 ** 4 ? "TiB" : "GiB";
-  return `${(bytes / (unit === "TiB" ? 1024 ** 4 : 1024 ** 3)).toFixed(1)} ${unit}`;
-}
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong";
 
@@ -89,9 +86,6 @@ function hostAttentionReasons(host: Host): string[] {
   if (host.accessStatus === "blocked") reasons.push("Access verification blocked");
   return reasons;
 }
-
-// Identifies the stoppable servers and their revisions at the moment a confirmation opened.
-const stopKey = (hosts: Host[]) => hosts.map((host) => `${host.id}:${host.revision}`).sort().join(",");
 
 // A close confirmation is only valid for the room state it was opened on.
 const closeKey = (match: MatchRoom) => `${match.settingsRevision}:${match.loadStatus ?? ""}:${match.setupUnloaded ? 1 : 0}`;
@@ -201,9 +195,6 @@ function ManagementApp() {
   const [rotationTargetID, setRotationTarget] = useState<string | null>(null);
   const rotationTarget = rotationTargetID ? machines.find((machine) => machine.id === rotationTargetID) ?? null : null;
   const [rotationError, setRotationError] = useState("");
-  const [confirmMachineRemoval, setConfirmMachineRemoval] = useState("");
-  // Remembers exactly which servers, at which revisions, the administrator agreed to stop.
-  const [confirmStopAll, setConfirmStopAll] = useState<{ machineId: string; key: string } | null>(null);
 
   function signOut() {
     passwordSession.current += 1;
@@ -307,22 +298,22 @@ function ManagementApp() {
         failed.push(`${host.name}: ${message(err)}`);
       }
     }
-    setConfirmStopAll(null);
     try { await refresh(); } catch { /* The live stream still delivers the next snapshot. */ }
     if (failed.length) setError(failed.join(" · "));
     setBusy("");
   }
-  async function removeMachine(id: string) {
+  async function removeMachine(id: string): Promise<boolean> {
     setBusy(`machine:${id}`); setError("");
     try {
       await request(token, `/machines/${id}`, { method: "DELETE" });
-      setConfirmMachineRemoval("");
       await refresh();
+      return true;
     } catch (err) {
       if (err instanceof APIError && err.status === 409) {
         try { await refresh(); } catch { /* Preserve the original action error. */ }
       }
       setError(message(err));
+      return false;
     } finally {
       setBusy("");
     }
@@ -757,39 +748,9 @@ function ManagementApp() {
             {disconnectedMachines.length > 0 && <p className="small attention-agent-warning">{disconnectedMachines.map((machine) => machine.name).join(", ")} · {disconnectedMachines.length === 1 ? "machine agent is" : "machine agents are"} disconnected.</p>}
           </section>}
           {machines.length > 0 && (
-            <div className="machine-strip" aria-label="Machines">
-              {machines.map((m) => (
-                <div key={m.id}>
-                  <span className={`status ${m.online ? "status-running" : m.lastSeen ? "status-offline" : ""}`}><i aria-hidden="true" /><strong>{m.name}</strong></span>
-                  <span className="machine-meta mono">{m.address}</span>
-                  <span className="machine-meta">{m.online ? (m.driver === "simulated" ? "Simulated agent" : "Agent connected") : m.lastSeen ? "Agent disconnected" : "Waiting for agent"}</span>
-                  {m.online && m.driver === "managed" && <span className="machine-meta">{m.storage ? `${storageSize(m.storage.availableBytes)} free of ${storageSize(m.storage.totalBytes)}` : "Storage unavailable"}</span>}
-                  <MachineResources machine={m} live={live} />
-                  <button className="text-button" disabled={unavailable || !!busy} onClick={() => { setRotationError(""); setRotationTarget(m.id); }}>Replace agent token</button>
-                  {(() => {
-                    const targets = hosts.filter((host) => host.machineId === m.id && host.actions.stop);
-                    const key = stopKey(targets);
-                    if (confirmStopAll?.machineId !== m.id) return targets.length > 1 && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmStopAll({ machineId: m.id, key })}>Stop all ({targets.length})</button>;
-                    const stale = confirmStopAll.key !== key;
-                    return <div role="group" aria-label={`Stop all servers on ${m.name}`} className="machine-removal">
-                      {stale ? <p className="small error" role="alert">The servers on this machine changed. Cancel and review them.</p> : <p className="small muted">Stop {targets.map((host) => host.name).join(", ")}? Connected players are disconnected.</p>}
-                      <div className="heading-actions">
-                        <button className="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmStopAll(null)}>Cancel</button>
-                        <button className="secondary" disabled={unavailable || !!busy || stale || targets.length === 0} onClick={() => void stopAll(m.id, targets)}>Confirm stop all</button>
-                      </div>
-                    </div>;
-                  })()}
-                  {m.remove && confirmMachineRemoval !== m.id && <button className="text-button" disabled={unavailable || !!busy} onClick={() => setConfirmMachineRemoval(m.id)}>Remove machine</button>}
-                  {confirmMachineRemoval === m.id && <div role="group" aria-label={`Remove ${m.name}`} className="machine-removal">
-                    {m.remove ? <p className="small muted">Remove {m.name}? Its agent token stops working. Files on the machine are kept.</p> : <p className="small error" role="alert">This machine has servers again. Cancel and review it.</p>}
-                    <div className="heading-actions">
-                      <button className="secondary" disabled={busy === `machine:${m.id}`} onClick={() => setConfirmMachineRemoval("")}>Cancel</button>
-                      <button className="secondary" disabled={unavailable || !!busy || !m.remove} onClick={() => void removeMachine(m.id)}>Confirm removal</button>
-                    </div>
-                  </div>}
-                </div>
-              ))}
-            </div>
+            <MachineStrip machines={machines} hosts={hosts} live={live} unavailable={unavailable} busy={busy}
+              onReplaceToken={(id) => { setRotationError(""); setRotationTarget(id); }}
+              onStopAll={stopAll} onRemove={removeMachine} />
           )}
           {hosts.length > 0 && <div className="fleet-toolbar" role="search" aria-label="Filter servers">
             <input id="find-server" type="search" aria-label="Find server" value={serverSearch} onChange={(event) => setServerSearch(event.target.value)} placeholder="Find by name, address, map or machine" />
