@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -55,6 +56,81 @@ func Query(ctx context.Context, port int) (result ServerInfo, err error) {
 		}
 	}
 	return parseInfo(reply)
+}
+
+const playerRequest = "\xff\xff\xff\xffU"
+
+var (
+	playerTimeout    = 300 * time.Millisecond
+	playerRetry      = time.Minute
+	playerFailuresMu sync.Mutex
+	playerFailures   = map[int]time.Time{}
+)
+
+// Players sends an A2S_PLAYER query and returns the connected players' names in
+// reply order. Engines answer the first request with a challenge. Replies split
+// across several packets are not supported and return an error.
+func Players(ctx context.Context, port int) (names []string, err error) {
+	if port < 1 || port > 65535 {
+		return nil, errors.New("no registered game port to query")
+	}
+	// A server that ignores A2S_PLAYER must not slow every heartbeat down.
+	playerFailuresMu.Lock()
+	failed, recent := playerFailures[port]
+	playerFailuresMu.Unlock()
+	if recent && time.Since(failed) < playerRetry {
+		return nil, errors.New("player query failed recently")
+	}
+	defer func() {
+		playerFailuresMu.Lock()
+		defer playerFailuresMu.Unlock()
+		if err != nil {
+			playerFailures[port] = time.Now()
+		} else {
+			delete(playerFailures, port)
+		}
+	}()
+	conn, err := net.DialUDP("udp", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	deadline := time.Now().Add(playerTimeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	if err = conn.SetDeadline(deadline); err != nil {
+		return nil, err
+	}
+	reply, err := roundTrip(conn, []byte(playerRequest+"\xff\xff\xff\xff"))
+	if err != nil {
+		return nil, err
+	}
+	if isChallenge(reply) {
+		if reply, err = roundTrip(conn, append([]byte(playerRequest), reply[5:9]...)); err != nil {
+			return nil, err
+		}
+	}
+	return parsePlayers(reply)
+}
+
+func parsePlayers(reply []byte) ([]string, error) {
+	if len(reply) < 6 || reply[0] != 0xFF || reply[1] != 0xFF || reply[2] != 0xFF || reply[3] != 0xFF || reply[4] != 0x44 {
+		return nil, fmt.Errorf("unsupported player query reply: %x", head(reply))
+	}
+	r := reader{data: reply[5:]}
+	count := int(r.byte())
+	names := make([]string, 0, count)
+	for range count {
+		r.skip(1) // index
+		name := r.string()
+		r.skip(8) // score and duration
+		if r.err != nil {
+			return nil, fmt.Errorf("truncated player query reply: %x", head(reply))
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 // Info retains the player-count interface for callers that do not need a map.

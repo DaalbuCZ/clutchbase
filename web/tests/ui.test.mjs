@@ -157,8 +157,9 @@ test('public server shows the canonical join blocker', async () => {
   });
   try {
     await ui.render();
-    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', matches: [], tournaments: [], servers: [{ id: 'server', name: 'Friends', address: '127.0.0.1', port: 27015, map: 'de_mirage', status: 'running', players: 0, maxPlayers: 10, canJoin: false, joinBlocker: 'SteamID access verification is pending.', preset: null, activePreset: '', matchPhase: 'idle', simulated: false }] }); });
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', matches: [], tournaments: [], servers: [{ id: 'server', name: 'Friends', address: '127.0.0.1', port: 27015, map: 'de_mirage', status: 'running', players: 2, maxPlayers: 10, playerNames: ['Alpha', 'Bravo'], canJoin: false, joinBlocker: 'SteamID access verification is pending.', preset: null, activePreset: '', matchPhase: 'idle', simulated: false }] }); });
     assert.match(document.body.textContent, /SteamID access verification is pending/);
+    assert.match(document.body.textContent, /In game: Alpha, Bravo/);
     assert.equal(button('Copy join command').disabled, true);
   } finally { await ui.finish(); }
 });
@@ -1541,13 +1542,14 @@ test('changing the map of a running server confirms a restart on that map', asyn
   try {
     sessionStorage.setItem('clutchbase-token', 'test-admin-token');
     await ui.render();
-    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:null, maxPlayers:null, availableMaps:['de_mirage', 'de_inferno'], actions:{ restart:true, stop:true, start:false, changeMap:false } };
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:null, maxPlayers:null, playerNames:['Alpha'], availableMaps:['de_mirage', 'de_inferno'], actions:{ restart:true, stop:true, start:false, changeMap:false } };
     const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage', 'de_inferno'], presets:[] });
     current = snapshot(host, '2026-11-15T10:00:00Z');
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
     const select = document.querySelector('select[aria-label="Startup map for Friends"]');
     assert.equal(select.disabled, false);
     assert.match(select.closest('label').textContent, /changing it restarts the server/);
+    assert.match(document.body.textContent, /In game: Alpha/);
     await act(async () => { select.value = 'de_inferno'; select.dispatchEvent(new ui.window.Event('change', { bubbles: true })); });
     assert.equal(restartBody, undefined);
     assert.equal(document.querySelector('select[aria-label="Startup map for Friends"]').value, 'de_mirage');

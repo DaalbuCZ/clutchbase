@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -55,6 +56,11 @@ func TestRealServerQuery(t *testing.T) {
 		t.Fatalf("real server query failed: %v", err)
 	}
 	t.Logf("real CS2 answered: %d/%d players", players, max)
+	names, err := Players(context.Background(), port)
+	if err != nil {
+		t.Fatalf("real server player query failed: %v", err)
+	}
+	t.Logf("real CS2 listed %d player names", len(names))
 }
 
 func TestInfoParsesModernAndObsoleteReplies(t *testing.T) {
@@ -130,5 +136,68 @@ func TestInfoRejectsGarbageAndSilence(t *testing.T) {
 	}
 	if _, _, err := Info(context.Background(), 0); err == nil {
 		t.Fatal("accepted an unregistered port")
+	}
+}
+
+func playerReply(names ...string) []byte {
+	reply := []byte{0xFF, 0xFF, 0xFF, 0xFF, 0x44, byte(len(names))}
+	for i, name := range names {
+		reply = append(reply, byte(i))
+		reply = append(reply, name+"\x00"...)
+		reply = append(reply, 3, 0, 0, 0, 0, 0, 0x80, 0x3f) // score 3, 1.0 seconds
+	}
+	return reply
+}
+
+func TestPlayersResolvesChallengeAndParsesNames(t *testing.T) {
+	const port = 27941
+	serveA2S(t, port, func(request []byte) []byte {
+		if string(request) == playerRequest+"\xff\xff\xff\xff" {
+			return []byte{0xFF, 0xFF, 0xFF, 0xFF, 0x41, 1, 2, 3, 4}
+		}
+		if string(request) == playerRequest+"\x01\x02\x03\x04" {
+			return playerReply("Alpha", "", "Bravo")
+		}
+		return nil
+	})
+	names, err := Players(context.Background(), port)
+	if err != nil || len(names) != 3 || names[0] != "Alpha" || names[1] != "" || names[2] != "Bravo" {
+		t.Fatalf("players: %q %v", names, err)
+	}
+}
+
+func TestPlayersRejectsTruncatedAndSplitReplies(t *testing.T) {
+	full := playerReply("Alpha")
+	for _, reply := range [][]byte{full[:len(full)-1], {0xFE, 0xFF, 0xFF, 0xFF, 0x44, 0}, infoReply(1, 10)} {
+		if _, err := parsePlayers(reply); err == nil {
+			t.Errorf("accepted %x", reply)
+		}
+	}
+	if names, err := parsePlayers(playerReply()); err != nil || len(names) != 0 {
+		t.Fatalf("empty server: %q %v", names, err)
+	}
+}
+
+func TestPlayersBacksOffAfterFailure(t *testing.T) {
+	const port = 27943
+	var answer atomic.Bool
+	serveA2S(t, port, func([]byte) []byte {
+		if answer.Load() {
+			return playerReply("Alpha")
+		}
+		return nil
+	})
+	if _, err := Players(context.Background(), port); err == nil {
+		t.Fatal("silent server answered")
+	}
+	answer.Store(true)
+	if _, err := Players(context.Background(), port); err == nil {
+		t.Fatal("did not back off after a failure")
+	}
+	playerFailuresMu.Lock()
+	playerFailures[port] = time.Now().Add(-2 * playerRetry)
+	playerFailuresMu.Unlock()
+	if names, err := Players(context.Background(), port); err != nil || len(names) != 1 {
+		t.Fatalf("retry: %q %v", names, err)
 	}
 }

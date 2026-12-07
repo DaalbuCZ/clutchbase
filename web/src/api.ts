@@ -53,6 +53,7 @@ export type Host = {
   error: string;
   players: number | null;
   maxPlayers: number | null;
+  playerNames?: string[];
   logTail: string;
   accessStatus: "" | "password" | "pending" | "verified" | "blocked" | "unknown";
   lastSeen: string | null;
@@ -167,6 +168,7 @@ export type PlayerServer = {
   status: string;
   players: number | null;
   maxPlayers: number | null;
+  playerNames?: string[];
   canJoin: boolean;
   canOpenMatch?: boolean;
   joinBlocker?: string;

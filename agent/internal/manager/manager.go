@@ -396,6 +396,10 @@ func (m *Manager) Status(ctx context.Context, name string) protocol.Report {
 			report.State = "starting"
 		} else {
 			report.Players, report.MaxPlayers = &info.Players, &info.MaxPlayers
+			if names, err := gamequery.Players(ctx, in.Port); err == nil {
+				cleaned := protocol.CleanPlayerNames(names)
+				report.PlayerNames = &cleaned
+			}
 			if protocol.ValidInstalledMap(info.Map) {
 				report.ActiveMap = info.Map
 			}

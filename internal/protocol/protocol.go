@@ -103,6 +103,7 @@ type Host struct {
 	Error                   string            `json:"error"`
 	Players                 *int              `json:"players"`
 	MaxPlayers              *int              `json:"maxPlayers"`
+	PlayerNames             []string          `json:"playerNames,omitempty"`
 	LogTail                 string            `json:"logTail"`
 	AccessStatus            string            `json:"accessStatus"`
 	LastSeen                *time.Time        `json:"lastSeen"`
@@ -501,6 +502,9 @@ type MachineDesired struct {
 // Project is the single lifecycle/action policy used by reads and mutations.
 func (h *Host) Project(now time.Time) {
 	h.Online = h.LastSeen != nil && now.Sub(*h.LastSeen) < 20*time.Second
+	if !h.Online || h.ObservedState != "running" {
+		h.PlayerNames = nil
+	}
 	// A running server reports its preset; otherwise the configured one is what the next start loads.
 	preset := h.ActivePreset
 	if h.ObservedState != "running" {
@@ -747,6 +751,8 @@ type Report struct {
 	Error                      string       `json:"error"`
 	Players                    *int         `json:"players,omitempty"`
 	MaxPlayers                 *int         `json:"maxPlayers,omitempty"`
-	LogTail                    string       `json:"logTail,omitempty"`
-	AccessStatus               string       `json:"accessStatus,omitempty"`
+	// PlayerNames come from the game's A2S_PLAYER reply, cleaned by CleanPlayerNames.
+	PlayerNames  *[]string `json:"playerNames,omitempty"`
+	LogTail      string    `json:"logTail,omitempty"`
+	AccessStatus string    `json:"accessStatus,omitempty"`
 }

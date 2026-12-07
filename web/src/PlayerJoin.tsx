@@ -37,6 +37,7 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
                 <td>
                   <strong>{server.name}</strong>{server.simulated && <span className="tag">Simulated</span>}
                   <div className="fleet-address">{connection(server)}</div>
+                  {server.status === "running" && !!server.playerNames?.length && <div className="small muted">In game: {server.playerNames.join(", ")}</div>}
                   {notes.map((note) => <div className="fleet-attention" key={note}>{note}</div>)}
                 </td>
                 <td><span className={`status status-${state}`}><i aria-hidden="true" />{!live ? "Last reported: " : ""}{server.canJoin ? "Ready to join" : server.status}</span></td>

@@ -833,6 +833,7 @@ function ManagementApp() {
                         <code>connect {connection(host)}</code>
                         <Button variant="ghost" size="sm" icon={Copy} aria-label={`Copy connection for ${host.name}`} onClick={() => void copy(`connect ${connection(host)}`)}>Copy</Button>
                       </div>
+                      {state === "running" && !!host.playerNames?.length && <p className="small"><span className="muted">In game:</span> {host.playerNames.join(", ")}</p>}
                       {host.gameUpdateStatus === "pending" && <p className="small muted" role="status">{host.observedState === "stopped" ? "CS2 update requested. Waiting for the machine to finish." : "Stop requested. The CS2 update will start after the agent reports the server stopped."} Server changes are unavailable until the update finishes.</p>}
                       {host.gameUpdateStatus === "pending" && host.online && host.gameUpdateSupported === false && <p className="small error" role="status">Reconnect a machine agent that supports CS2 updates to finish this request.</p>}
                       {host.gameUpdateStatus === "cancelled" && <p className="small muted" role="status">CS2 update cancelled before delivery. The server is still requested to stop.</p>}

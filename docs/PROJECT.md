@@ -221,6 +221,19 @@ agent is unchanged. Players are disconnected; there is no in-place
 `changelevel`, which would need a Clutchbase Access plugin change that cannot be
 built here. Tested with the API and UI tests only, not in real CS2.
 
+Players on a server (2026-12-07): after a successful A2S_INFO query the agent
+sends A2S_PLAYER to the same loopback port and reports the names, with control
+characters removed, whitespace collapsed, names cut to 64 characters, at most 64
+names, and players still connecting (no name) left out. The API rejects any
+list that is not already in that form and stores it in `hosts.online_players`;
+it is shown only while the server is online and running. Administrators see
+"In game" on the server page and players on their server list. A query that
+fails or times out (300 ms) is not retried for a minute, so a server that
+ignores A2S_PLAYER does not slow heartbeats. Replies split across several UDP
+packets are not supported. Agents without this report no names. Tested with
+canned replies; whether CS2 answers A2S_PLAYER with real names is unverified
+(`CS2_PROBE_PORT` runs the probe test against a live server).
+
 Server mode label (2026-12-07): admin and player snapshots carry `mode`, set
 by the API: "Match" or "Practice" while that MatchZy preset is active (or, for
 a stopped server, configured for the next start), otherwise the configured
