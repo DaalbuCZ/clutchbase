@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { GameMode, Host, ServerSettings as Settings } from "./api";
+import { Button } from "./ui";
+import { KeyRound, Shuffle } from "lucide-react";
 
 type Draft = Settings & { revision: number };
 
@@ -52,8 +54,8 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
           <input aria-label={`Player slots for ${host.name}`} type="number" min={2} max={64} value={shown.maxPlayers} disabled={!canEdit} onChange={(event) => edit({ maxPlayers: Number(event.target.value) })} />
         </label>
         <div className="settings-actions">
-          {draft && <button className="secondary" disabled={saving} onClick={() => setDraft(null)}>Discard</button>}
-          <button className="primary" disabled={!canEdit || !changed || stale} onClick={() => void save()}>Save</button>
+          {draft && <Button variant="secondary" disabled={saving} onClick={() => setDraft(null)}>Discard</Button>}
+          <Button variant="primary" disabled={!canEdit || !changed || stale} onClick={() => void save()}>Save</Button>
         </div>
       </div>
       <p className="small muted" role="status">
@@ -66,9 +68,9 @@ export function ServerSettings({ host, gameModes, disabled, onSave, onPassword }
           <input aria-label={`New join password for ${host.name}`} type="text" autoComplete="off" spellCheck={false} placeholder="New password" value={password?.value ?? ""} disabled={!canPassword} onChange={(event) => setPassword({ value: event.target.value, revision: password?.revision ?? host.revision })} />
         </label>
         <div className="settings-actions">
-          <button className="secondary" disabled={!canPassword || passwordStale} onClick={() => void submitPassword({ generate: true })}>Generate</button>
-          <button className="secondary" disabled={!canPassword || passwordStale} onClick={() => void submitPassword({ password: "" })}>Remove password</button>
-          <button className="primary" disabled={!canPassword || passwordStale || !password?.value} onClick={() => void submitPassword({ password: password?.value })}>Set password</button>
+          <Button variant="secondary" icon={Shuffle} disabled={!canPassword || passwordStale} onClick={() => void submitPassword({ generate: true })}>Generate</Button>
+          <Button variant="secondary" disabled={!canPassword || passwordStale} onClick={() => void submitPassword({ password: "" })}>Remove password</Button>
+          <Button variant="primary" icon={KeyRound} disabled={!canPassword || passwordStale || !password?.value} onClick={() => void submitPassword({ password: password?.value })}>Set password</Button>
         </div>
       </div>
       <p className="small muted" role="status">

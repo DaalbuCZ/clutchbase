@@ -1,7 +1,7 @@
 .statistics { display: grid; gap: 16px; }
 .statistics h2 { margin: 0; }
 .stats-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 10px; }
-.stats-summary article { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--line,var(--border)); border-radius: 10px; }
+.stats-summary article { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--line,var(--border)); border-radius: var(--radius-lg); }
 .stats-summary span { color: var(--muted,var(--text-muted)); font-size: .9rem; }
 .stats-summary strong { font-size: 1.5rem; }
 .stats-table-wrap { overflow-x: auto; }

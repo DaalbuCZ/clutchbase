@@ -138,6 +138,26 @@ per-machine CS2 install.
 The UI will be rebuilt with a dense, dark layout inspired by Auto-Tournament's
 workflow, without copying its styling or assets. It uses shared tokens and
 components and avoids generic AI-styled decoration and explanatory filler.
+Icons come from `lucide-react` (MIT); never use unicode arrows or symbols as
+icons. Accent is a calm blue for selection, focus and links; primary buttons
+are off-white. Use the shared `Button`/`Sequence` components in `web/src/ui.tsx`
+and the unified rules at the end of `style.css` rather than per-feature styles.
+
+Implemented (2026-12-07): token palette, compact typography, grouped sidebar
+that becomes a scrolling bar on phones, a server table with server-supplied
+Start/Stop, and icons throughout. Most feature pages still use older markup
+styled by the unified rules; they are rebuilt page by page.
+
+Server settings (implemented 2026-12-07): stopped managed servers have a game
+mode (competitive, casual, wingman, deathmatch, arms race) and player slots
+(2–64). The agent stores them in the local instance file and writes them into
+the launch command (`-maxplayers`, `+game_type`, `+game_mode`) on the next
+start, reporting a settings hash; Start is blocked until it matches.
+Administrators can set, generate or remove the join password on a stopped
+server. The value is kept in `server_password_changes` only until the agent
+acknowledges it, and Start is blocked meanwhile. Agents without settings
+support can run only the default competitive configuration. Verified with a
+simulated agent; game mode and slot behaviour in real CS2 is unverified.
 
 Skins (option A): a per-server opt-in skin changer for private friend servers,
 off by default. The user accepted that Valve's server rules prohibit giving

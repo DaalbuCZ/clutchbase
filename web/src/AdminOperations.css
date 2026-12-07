@@ -7,13 +7,13 @@
 .fleet-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .fleet-table tr.has-attention td:first-child { box-shadow: inset 2px 0 var(--warn); }
 .fleet-name { padding: 0; background: none; color: var(--text); font-weight: 600; text-align: left; }
-.fleet-name:hover { color: var(--accent); }
+.fleet-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .fleet-attention { margin-top: 2px; color: var(--warn); font-size: 12px; white-space: normal; }
 .fleet-address { color: var(--text-muted); font-size: 12px; }
 .fleet-machine { color: var(--text-muted); }
 .fleet-actions { width: 1%; text-align: right; }
 .fleet-actions button { min-height: 28px; min-width: 64px; }
-.tag { display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text-muted); font-size: 11px; line-height: 16px; vertical-align: 1px; }
+.tag { display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-muted); font-size: 11px; line-height: 16px; vertical-align: 1px; }
 .status { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
 .status-running { color: var(--text); }

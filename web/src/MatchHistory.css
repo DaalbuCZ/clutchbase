@@ -3,7 +3,7 @@
 .history-search input { width: 100%; }
 .history-snapshot { overflow-wrap: anywhere; }
 .history-cards { display: grid; gap: 10px; margin: 16px 0; }
-.history-card { padding: 14px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; min-width: 0; }
+.history-card { padding: 14px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
 .history-card-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .history-card-heading h3 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; }
 .history-card-heading p { margin: 0; overflow-wrap: anywhere; }
@@ -11,11 +11,11 @@
 .history-card details { border-top: 1px solid var(--border); margin-top: 10px; }
 .history-card summary { cursor: pointer; padding: 10px 0 0; font-size: 14px; font-weight: 600; }
 .history-card summary::marker { color: var(--text-muted); }
-.history-card summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+.history-card summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius); }
 .history-card details[open] > summary { margin-bottom: 12px; }
 .history-series-heading p { margin: 0 0 12px; }
 .history-series-maps { display: grid; gap: 8px; }
-.history-series-map { padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.history-series-map { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .history-series-map-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; overflow-wrap: anywhere; }
 .history-series-score { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 6px 0 2px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .history-series-map .text-button { margin-top: 5px; padding-left: 0; }

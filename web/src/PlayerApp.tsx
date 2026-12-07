@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowRight, BrandMark, Check, Copy, ExternalLink, LogOut, Sequence } from "./ui";
 import type { FormEvent } from "react";
 import { connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
 import type { PlayerMatch, PlayerServer, PlayerWorkspace, Tournament } from "./api";
@@ -87,8 +88,8 @@ function PlayerTournamentCard({ tournament, live, busy, teamName, onAction, onWi
         const picking = (tournament.bestOf === 3 && match.vetoStep >= 2 && match.vetoStep <= 3) || (tournament.bestOf === 5 && match.vetoStep >= 2 && match.vetoStep <= 5);
         return <div className={`bracket-match bracket-match-${progress.key}`} key={match.id}>
           <div className="bracket-match-head"><span className="small muted">Match {match.number}</span><span className={`bracket-state bracket-state-${progress.key}`}>{progress.label}</span></div>
-          <div className={`bracket-team ${match.winnerTeamId && match.winnerTeamId === match.teamA?.teamId ? "bracket-team-winner" : ""}`}>{match.teamA?.teamName || (match.status === "skipped" ? "Not needed" : match.status === "bye" ? "Bye" : "Waiting")}{match.winnerTeamId === match.teamA?.teamId && " ✓"}</div>
-          <div className={`bracket-team ${match.winnerTeamId && match.winnerTeamId === match.teamB?.teamId ? "bracket-team-winner" : ""}`}>{match.teamB?.teamName || (match.status === "skipped" ? "Not needed" : match.status === "bye" ? "Bye" : "Waiting")}{match.winnerTeamId === match.teamB?.teamId && " ✓"}</div>
+          <div className={`bracket-team ${match.winnerTeamId && match.winnerTeamId === match.teamA?.teamId ? "bracket-team-winner" : ""}`}>{match.teamA?.teamName || (match.status === "skipped" ? "Not needed" : match.status === "bye" ? "Bye" : "Waiting")}{match.winnerTeamId === match.teamA?.teamId && <Check aria-label="Winner" className="icon" />}</div>
+          <div className={`bracket-team ${match.winnerTeamId && match.winnerTeamId === match.teamB?.teamId ? "bracket-team-winner" : ""}`}>{match.teamB?.teamName || (match.status === "skipped" ? "Not needed" : match.status === "bye" ? "Bye" : "Waiting")}{match.winnerTeamId === match.teamB?.teamId && <Check aria-label="Winner" className="icon" />}</div>
           {match.winnerCorrected && <p className="small muted" role="status">Winner corrected by management; recorded scores remain unchanged.</p>}
           <TournamentSchedule match={match} connected={live} />
           {match.reportedCT != null && match.reportedT != null && <p className="small muted" role="status">{tournament.bestOf === 1 ? `MatchZy final · started CT ${match.reportedCT} – ${match.reportedT} started T` : `Final map · CT ${match.reportedCT} – ${match.reportedT} T`}</p>}
@@ -98,12 +99,12 @@ function PlayerTournamentCard({ tournament, live, busy, teamName, onAction, onWi
           <TournamentDispute dispute={match.dispute} canDispute={!!match.canDispute} connected={live} busy={busy} onSubmit={(reason) => onDispute(tournament.id, match.id, reason)} />
           {active && <section className="veto-panel" aria-label={`Map veto for round ${match.round} match ${match.number}`}>
             <div className="veto-heading"><strong>Map veto</strong><span className="small muted">{match.vetoStep < 6 ? `${match.vetoBans.length} bans · ${match.vetoMaps.length} picks` : match.vetoStep === 6 ? "Choose starting side" : "Complete"}</span></div>
-            {match.vetoBans.length > 0 && <p className="small muted">Banned: {match.vetoBans.map(mapLabel).join(" → ")}</p>}
-            {match.vetoMaps.length > 0 && <p className="small muted">Picked: {match.vetoMaps.map(mapLabel).join(" → ")}</p>}
+            {match.vetoBans.length > 0 && <p className="small muted">Banned: <Sequence items={match.vetoBans.map(mapLabel)} /></p>}
+            {match.vetoMaps.length > 0 && <p className="small muted">Picked: <Sequence items={match.vetoMaps.map(mapLabel)} /></p>}
             {match.vetoStep < 7 && <p className="small muted">{match.vetoTurnTeam ? `${match.vetoTurnTeam} to ${match.vetoStep < 6 ? `${picking ? "pick" : "ban"} a map` : "choose their starting side"}` : "Waiting for the next team"}</p>}
             {match.canVeto && match.vetoStep < 6 && <div className="veto-map-grid">{remainingMaps.map((map) => <button key={map} className="secondary" disabled={!live || busy} onClick={() => onAction(`/player/tournaments/${tournament.id}/matches/${match.id}/veto`, { map })}>{picking ? "Pick" : "Ban"} {mapLabel(map)}</button>)}</div>}
             {match.canVeto && match.vetoStep === 6 && <div className="veto-map-grid"><button className="secondary" disabled={!live || busy} onClick={() => onAction(`/player/tournaments/${tournament.id}/matches/${match.id}/veto`, { side: "ct" })}>Start CT</button><button className="secondary" disabled={!live || busy} onClick={() => onAction(`/player/tournaments/${tournament.id}/matches/${match.id}/veto`, { side: "t" })}>Start T</button></div>}
-            {match.vetoStep === 7 && <p className="small" role="status">{match.mapSequence.map(mapLabel).join(" → ")} · Team B starts {match.teamBSide?.toUpperCase()}. Waiting for the host to open the server room.</p>}
+            {match.vetoStep === 7 && <p className="small" role="status"><Sequence items={match.mapSequence.map(mapLabel)} /> · Team B starts {match.teamBSide?.toUpperCase()}. Waiting for the host to open the server room.</p>}
           </section>}
           {match.roomId && <><p className="small muted">Match room · {match.roomStatus || "pending"}{match.map && ` · ${mapLabel(match.map)}`}</p><button className="secondary" onClick={() => onViewMatches(match.roomId!)}>View match room</button></>}
         </div>;
@@ -311,7 +312,7 @@ export function PlayerApp() {
   return (
     <div className="app-shell public-shell">
       <aside className="sidebar">
-        <a className="brand" href="/play"><span className="mark" aria-hidden="true">c<span>↗</span></span><span>clutchbase.</span></a>
+        <a className="brand" href="/play"><BrandMark /><span>clutchbase.</span></a>
         <nav aria-label="Public pages">
           <button className={`nav-item nav-button ${shownView === "servers" ? "selected" : ""}`} aria-current={shownView === "servers" ? "page" : undefined} onClick={() => setView("servers")}>Servers {snapshot && <span className="count">{snapshot.servers.length}</span>}</button>
           {identity?.steamId && <>
@@ -328,7 +329,7 @@ export function PlayerApp() {
           </>}
         </nav>
         <a className="nav-item" href="/manage">Manage</a>
-        {identity?.steamId && <button className="text-button logout" onClick={() => void signOut()}>↪ Sign out</button>}
+        {identity?.steamId && <button className="text-button logout" onClick={() => void signOut()}><LogOut aria-hidden="true" className="icon" />Sign out</button>}
       </aside>
       <div className="workspace">
         <main className="content" id="play">
@@ -351,7 +352,7 @@ export function PlayerApp() {
           {shownView === "servers" && (!identity ? <div className="empty">{error ? <><p>Unable to load your session.</p><button className="secondary" onClick={() => { setError(""); setSessionAttempt((attempt) => attempt + 1); }}>Try again</button></> : <p role="status">Loading your session…</p>}</div> : !identity.steamId ? (
             <div className="empty">
               <p>Sign in to see the servers you have access to.</p>
-              {identity.steamEnabled ? <a className="primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(initialInvite ? "#teams" : viewHash(view, selectedEntityID))}`} onClick={() => { if (fragmentInvite) sessionStorage.setItem("clutchbase-pending-invite", fragmentInvite); }}>Sign in with Steam ↗</a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
+              {identity.steamEnabled ? <a className="primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(initialInvite ? "#teams" : viewHash(view, selectedEntityID))}`} onClick={() => { if (fragmentInvite) sessionStorage.setItem("clutchbase-pending-invite", fragmentInvite); }}>Sign in with Steam <ExternalLink aria-hidden="true" className="icon" /></a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
               <p className="small muted">Server administrators can use <a href="/manage">Manage</a>.</p>
             </div>
           ) : !snapshot ? <div className="empty" role="status">Connecting to your servers…</div> : snapshot.servers.length === 0 ? (
@@ -375,9 +376,9 @@ export function PlayerApp() {
                 {(server.matchPhase === "live" || server.matchPhase === "paused") && <p className="small muted" role="status">{server.matchPhase === "paused" ? "MatchZy pause requested or active" : "Match live"}</p>}
                 {server.gameBuildStatus === "outdated" && <p className="small error" role="status">{!live && "Last reported: "}CS2 server update available. Connections may fail until the host updates it.</p>}
                 {!server.canJoin && server.joinBlocker && <p className="small muted" role="status">{server.joinBlocker}</p>}
-                {room && <button className="server-room-link" onClick={() => setView("matches", room.id)}><span><strong>{room.title}</strong><small>{room.players} joined · {room.ready} ready</small></span><span aria-hidden="true">→</span></button>}
+                {room && <button className="server-room-link" onClick={() => setView("matches", room.id)}><span><strong>{room.title}</strong><small>{room.players} joined · {room.ready} ready</small></span><ArrowRight aria-hidden="true" className="icon" /></button>}
                 <p className="small muted join-help">Use the join password shared by the host.</p>
-                <div className="server-footer"><span className="small muted">{live ? (server.canJoin ? "Ready to join" : "Waiting for the host") : "Reconnecting…"}</span><button className="primary" disabled={!live || !server.canJoin} onClick={() => void copy(`connect ${connection(server)}`)}>Copy join command ↗</button></div>
+                <div className="server-footer"><span className="small muted">{live ? (server.canJoin ? "Ready to join" : "Waiting for the host") : "Reconnecting…"}</span><button className="primary" disabled={!live || !server.canJoin} onClick={() => void copy(`connect ${connection(server)}`)}><Copy aria-hidden="true" className="icon" />Copy join command</button></div>
               </div>
             </article>
           ); })}</div></>)}
@@ -435,7 +436,7 @@ export function PlayerApp() {
                 <MatchMapVote votes={match.mapVotes || []} maps={snapshot?.maps || []} current={match.map} mine={match.myMapVote} canVote={match.actions.voteMap} canChoose={!!match.actions.edit && !!match.settingsRevision} connected={live} busy={busyMatch === match.id} onVote={(map) => void voteMap(match, map)} onChoose={(map) => void chooseVotedMap(match, map)} />
                 {match.loadStatus === "pending" && <p className="small muted" role="status">Loading the MatchZy setup…</p>}
                 {match.loadStatus === "complete" && !match.setupUnloaded && <p className="small muted" role="status">MatchZy confirmed the setup was loaded · {match.joined ? "your side is locked" : "the roster is locked"}</p>}
-                {match.joined && match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && matchServer?.canJoin && <div className="server-footer"><span className="small muted">{live ? "Server ready" : "Last reported: server ready"} · {connection(matchServer)}. Use the join password shared by the host.</span><button className="primary" disabled={!live} onClick={() => void copy(`connect ${connection(matchServer)}`)}>Copy connect command ↗</button></div>}
+                {match.joined && match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && matchServer?.canJoin && <div className="server-footer"><span className="small muted">{live ? "Server ready" : "Last reported: server ready"} · {connection(matchServer)}. Use the join password shared by the host.</span><button className="primary" disabled={!live} onClick={() => void copy(`connect ${connection(matchServer)}`)}><Copy aria-hidden="true" className="icon" />Copy connect command</button></div>}
                 {match.joined && match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && !matchServer?.canJoin && <p className="small muted" role="status">Waiting for the server to be ready before showing the connect command.</p>}
                 {match.setupUnloaded && <p role="status">No match setup is currently loaded on the server. The host can close this room.</p>}
                 {match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && (!match.manualReady && match.ctPlayers === match.tPlayers

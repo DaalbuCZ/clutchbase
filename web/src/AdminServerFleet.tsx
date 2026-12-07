@@ -1,6 +1,8 @@
 import type { Host, Machine } from "./api";
 import { connection } from "./api";
 import "./AdminOperations.css";
+import { Button } from "./ui";
+import { Play, Square } from "lucide-react";
 
 export const statusNames: Record<string, string> = {
   uninstalled: "Not installed", installing: "Installing", starting: "Starting",
@@ -66,7 +68,7 @@ export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, on
                 <td className="mono fleet-address">{connection(host)}</td>
                 <td className="fleet-machine">{machineNames.get(host.machineId) || "—"}</td>
                 <td className="fleet-actions">
-                  {toggle && <button className={host.actions.stop ? "secondary" : "primary"} disabled={disabled || busy === host.id} onClick={() => onToggle(host)}>{busy === host.id ? "Saving…" : toggle}</button>}
+                  {toggle && <Button size="sm" variant={host.actions.stop ? "secondary" : "primary"} icon={host.actions.stop ? Square : Play} disabled={disabled || busy === host.id} onClick={() => onToggle(host)}>{busy === host.id ? "Saving…" : toggle}</Button>}
                 </td>
               </tr>
             );

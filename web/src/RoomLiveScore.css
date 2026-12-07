@@ -1,4 +1,4 @@
-.room-live-score { margin: 14px 0; padding: 16px; border: 1px solid var(--ok-bg); background: var(--surface); border-radius: 8px; }
+.room-live-score { margin: 14px 0; padding: 16px; border: 1px solid var(--ok-bg); background: var(--surface); border-radius: var(--radius-lg); }
 .room-score-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: var(--text-muted); font-size: 12px; }
 .room-score-meta strong { font-size: 14px; text-transform: capitalize; color: var(--text); }
 .room-score-value { display: flex; align-items: baseline; justify-content: center; gap: 20px; margin: 14px 0; font-size: 15px; }

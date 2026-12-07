@@ -2,7 +2,7 @@
 .tournament-search label { margin: 0; }
 .tournament-search > span { padding-bottom: 12px; white-space: nowrap; }
 .tournament-list { display: grid; gap: 10px; }
-.tournament-list-item { display: flex; align-items: center; gap: 20px; width: 100%; padding: 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); text-align: left; }
+.tournament-list-item { display: flex; align-items: center; gap: 20px; width: 100%; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text); text-align: left; }
 .tournament-list-item:hover { border-color: var(--accent-line); background: var(--surface-3); }
 .tournament-list-main { display: grid; gap: 8px; flex: 1; min-width: 0; }
 .tournament-list-main strong { font-size: 17px; overflow-wrap: anywhere; }

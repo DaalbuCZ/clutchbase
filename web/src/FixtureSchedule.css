@@ -1,5 +1,5 @@
 .fixture-list { display: grid; gap: 8px; }
-.fixture-list .fixture-list-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; padding: 15px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; text-align: left; color: var(--text); }
+.fixture-list .fixture-list-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; padding: 15px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); text-align: left; color: var(--text); }
 .fixture-list .fixture-list-row:hover { border-color: var(--accent-line); }
 .fixture-list-row > span { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
 .fixture-list-row small { color: var(--text-muted); }

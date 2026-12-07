@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ExternalLink } from "./ui";
 import { connectLive } from "./live";
 import { request } from "./api";
 import type { PlayerAccessRequest } from "./api";
@@ -65,7 +66,7 @@ export function PlayerAccessRequests({ identity, hostId }: { identity: Identity 
   if (!identity) return <section className="match-rooms"><div className="empty" role="status">Loading your session…</div></section>;
   if (!identity.steamId) return <section className="match-rooms"><div className="empty">
     <p>Sign in with Steam to request access to this server.</p>
-    {identity.steamEnabled ? <a className="primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(viewHash("access", hostId))}`}>Sign in with Steam ↗</a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
+    {identity.steamEnabled ? <a className="primary steam-sign-in" href={`/api/auth/steam?returnTo=${encodeURIComponent(viewHash("access", hostId))}`}>Sign in with Steam <ExternalLink aria-hidden="true" className="icon" /></a> : <p className="muted">Steam sign-in is not configured on this instance.</p>}
   </div></section>;
 
   return <section className="match-rooms access-requests" aria-labelledby="access-requests-heading">
