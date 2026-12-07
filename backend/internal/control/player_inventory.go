@@ -15,6 +15,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"clutchbase/internal/skins"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -41,6 +43,9 @@ type InventoryItem struct {
 	Rarity      string `json:"rarity,omitempty"`
 	RarityColor string `json:"rarityColor,omitempty"`
 	StatTrak    bool   `json:"statTrak,omitempty"`
+	// DefIndex and PaintKit are set when the name maps to exactly one finish.
+	DefIndex int `json:"defIndex,omitempty"`
+	PaintKit int `json:"paintKit,omitempty"`
 }
 
 type playerInventory struct {
@@ -122,6 +127,10 @@ func parseInventoryPage(page steamInventoryPage) []InventoryItem {
 		}
 		if item.Kind == "" || item.Name == "" || (item.Kind != "gloves" && item.Weapon == "") {
 			continue
+		}
+		// Gloves carry no weapon tag; otherwise the table must agree with Steam.
+		if kit, ok := skins.Lookup(item.Name, item.Exterior); ok && (item.Kind == "gloves" || kit.Weapon == item.Weapon) {
+			item.Weapon, item.DefIndex, item.PaintKit = kit.Weapon, kit.DefIndex, kit.Paint
 		}
 		described[key{d.ClassID, d.InstanceID}] = item
 	}

@@ -38,13 +38,13 @@ func TestParseInventoryKeepsOnlyValidSkins(t *testing.T) {
 		t.Fatalf("items: %+v", items)
 	}
 	ak := items[0]
-	if ak.AssetID != "100" || ak.Kind != "weapon" || ak.Weapon != "weapon_ak47" || !ak.StatTrak || ak.Exterior != "Field-Tested" || ak.Rarity != "Classified" || ak.RarityColor != "d32ce6" {
+	if ak.AssetID != "100" || ak.Kind != "weapon" || ak.Weapon != "weapon_ak47" || !ak.StatTrak || ak.Exterior != "Field-Tested" || ak.Rarity != "Classified" || ak.RarityColor != "d32ce6" || ak.DefIndex != 7 || ak.PaintKit != 282 {
 		t.Fatalf("rifle: %+v", ak)
 	}
-	if knife := items[1]; knife.Kind != "knife" || knife.Weapon != "weapon_knife_karambit" || knife.RarityColor != "" {
+	if knife := items[1]; knife.Kind != "knife" || knife.Weapon != "weapon_knife_karambit" || knife.RarityColor != "" || knife.PaintKit != 0 {
 		t.Fatalf("knife: %+v", knife)
 	}
-	if gloves := items[2]; gloves.Kind != "gloves" || gloves.Weapon != "" || gloves.Exterior != "Minimal Wear" {
+	if gloves := items[2]; gloves.Kind != "gloves" || gloves.Weapon != "sporty_gloves" || gloves.DefIndex != 5030 || gloves.PaintKit != 10048 || gloves.Exterior != "Minimal Wear" {
 		t.Fatalf("gloves: %+v", gloves)
 	}
 }
