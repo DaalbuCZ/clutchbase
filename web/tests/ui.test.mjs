@@ -125,7 +125,7 @@ test('public and management rooms share a public link with a manual-copy fallbac
   Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
   const room = { id: 'room-with-id', hostId: 'server', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 0, playersPerSide: 1, ctPlayers: 0, tPlayers: 0, ready: 0, participants: [], joined: false, actions: {}, resultCT: null, resultT: null, reportedCT: null, reportedT: null };
   try {
-    const publicUI = await page('/play#matches', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
+    const publicUI = await page('/play#matches?room=room-with-id', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
     try {
       await publicUI.render();
       await act(async () => { publicUI.sockets[0].open(); publicUI.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', servers: [], matches: [room], tournaments: [] }); });
@@ -202,6 +202,7 @@ test('a public server links to its open room without overriding room filters on 
     await act(async () => button('Friday match').click());
     assert.equal(ui.window.location.hash, '#matches?room=room');
     assert.equal(document.activeElement?.id, 'match-room-room');
+    await act(async () => button('Back to matches').click());
     await act(async () => button('Closed').click());
     assert.equal(ui.window.location.hash, '#matches');
     await act(async () => ui.sockets[0].snapshot({ ...state, capturedAt: '2026-11-14T10:00:01Z', matches: [{ ...room }] }));
@@ -376,7 +377,7 @@ test('joining a match waits for the server snapshot', async () => {
     await ui.render();
     const socket = ui.sockets[0];
     await act(async () => { socket.open(); socket.snapshot({ capturedAt: '2026-11-12T10:00:00Z', servers: [], matches: [match] }); });
-    await act(async () => button('Matches').click());
+    await act(async () => button('Matches').click()); await act(async () => button('Open Friday').click());
     await act(async () => button('Join CT').click());
     assert.equal(requests, 1);
     assert.ok(button('Join CT'), 'successful request must not optimistically join');
@@ -384,7 +385,9 @@ test('joining a match waits for the server snapshot', async () => {
     assert.ok(button('Ready up'));
     assert.match(document.body.textContent, /Your side: CT/);
     await act(async () => socket.snapshot({ capturedAt: '2026-11-12T10:00:02Z', servers: [], matches: [{ ...match, status: 'closed', joined: true, mySide: 'ct', players: 1, ctPlayers: 1, actions: {} }] }));
+    await act(async () => button('Back to matches').click());
     await act(async () => button('Closed').click());
+    await act(async () => button('Open Friday').click());
     assert.match(document.body.textContent, /Your side: CT/);
     assert.doesNotMatch(document.body.textContent, /Leave room/);
   } finally { await ui.finish(); }
@@ -400,7 +403,7 @@ test('loaded rooms explain balanced auto-ready and uneven manual-ready behavior'
     await ui.render();
     const socket = ui.sockets[0];
     await act(async () => { socket.open(); socket.snapshot({ capturedAt: '2026-11-12T10:00:00Z', servers: [], matches: [match] }); });
-    await act(async () => button('Matches').click());
+    await act(async () => button('Matches').click()); await act(async () => button('Open Friday').click());
     assert.match(document.body.textContent, /Balanced rosters auto-ready in MatchZy/);
     await act(async () => socket.snapshot({ capturedAt: '2026-11-12T10:00:01Z', servers: [], matches: [{ ...match, ctPlayers: 2, tPlayers: 1 }] }));
     assert.match(document.body.textContent, /Uneven rosters use MatchZy’s in-game \.ready command/);
@@ -429,7 +432,7 @@ test('loaded rooms explain balanced auto-ready and uneven manual-ready behavior'
 });
 
 test('ready participants see who must load the match', async () => {
-  const ui = await page('/play#matches', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
+  const ui = await page('/play#matches?room=room', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
   const match = { id: 'room', hostId: 'server', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', loadStatus: '', players: 2, playersPerSide: 1, ctPlayers: 1, tPlayers: 1, ready: 1, participants: [], joined: true, myReady: true, mySide: 'ct', actions: { unready: true } };
   try {
     await ui.render();
@@ -871,7 +874,7 @@ test('series history orders configured maps, separates reported totals and edits
 
 test('player pause requests wait for canonical state and disable controls on disconnect', async () => {
   let requested;
-  const ui = await page('/play#matches', async (url, options) => {
+  const ui = await page('/play#matches?room=room', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/matches/room/control') { requested = JSON.parse(options.body); return response({ status: 'pending' }, 202); }
     throw new Error(`Unexpected fetch ${url}`);
@@ -1129,7 +1132,7 @@ test('server creation displays the selected machine resources and disables submi
 });
 
 test('live room score updates from snapshots and expires without becoming a final result', async () => {
-  const ui = await page('/play#matches', async (url) => {
+  const ui = await page('/play#matches?room=room', async (url) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     throw new Error(`Unexpected fetch ${url}`);
   });
@@ -1429,15 +1432,10 @@ for (const player of [true, false]) test(`${player ? 'public' : 'admin'} match s
     assert.equal(input.value, 'nuke');
     await act(async () => { ui.window.location.hash = '#matches?room=one'; ui.window.dispatchEvent(new ui.window.HashChangeEvent('hashchange')); });
     assert.ok(document.querySelector('#match-room-one'));
-    if (player) {
-      await act(async () => button('Clear search').click());
-      assert.equal(input.value, '');
-    } else {
-      await act(async () => button('Back to matches').click());
-      const search = document.querySelector('input[aria-label="Search match rooms"]');
-      assert.equal(search.value, 'nuke');
-      assert.equal(document.querySelector('#match-room-one'), null);
-    }
+    await act(async () => button('Back to matches').click());
+    const search = document.querySelector('input[aria-label="Search match rooms"]');
+    assert.equal(search.value, 'nuke');
+    assert.equal(document.querySelector('#match-room-one'), null);
   } finally { await ui.finish(); }
 });
 
@@ -1571,7 +1569,7 @@ test('management opens the leaderboard using its administrator stream', async ()
 
 test('participants can report a match and follow the private review status', async () => {
   const calls = [];
-  const ui = await page('/play#matches', async (url, options) => {
+  const ui = await page('/play#matches?room=room', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/matches/room/report') { calls.push(JSON.parse(options.body)); return new Response(null, { status: 201 }); }
     throw new Error(`Unexpected fetch ${url}`);
@@ -1620,7 +1618,7 @@ test('report review waits for the canonical administrator snapshot', async () =>
 
 test('standalone map votes follow player snapshots and disable on disconnect', async () => {
   const calls = [];
-  const ui = await page('/play#matches', async (url, options) => {
+  const ui = await page('/play#matches?room=room', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/matches/room/map-vote') { calls.push({ method: options.method, body: options.body && JSON.parse(options.body) }); return new Response(null, { status: 204 }); }
     throw new Error(`Unexpected fetch ${url}`);
@@ -1670,7 +1668,7 @@ test('players see server update guidance without being blocked from trying to co
     await act(async () => { main.open(); main.snapshot(state); });
     assert.match(document.body.textContent, /CS2 server update available/);
     assert.equal(button('Copy join command').disabled, false);
-    await act(async () => button('Matches').click());
+    await act(async () => button('Matches').click()); await act(async () => button('Open Friday').click());
     assert.match(document.querySelector('.match-card').textContent, /Connections may fail/);
     await act(async () => main.onclose());
     assert.match(document.querySelector('.match-card').textContent, /Last reported: CS2 server update available/);
@@ -1802,7 +1800,7 @@ test('management changes player room permission using the server revision',async
 
 test('player-created room controls follow the canonical load and close actions', async () => {
   const calls=[];
-  const ui=await page('/play#matches',async(url,options)=>{
+  const ui=await page('/play#matches?room=room',async(url,options)=>{
     if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});
     if(url==='/api/player/matches/room/load'||url==='/api/player/matches/room/close'){calls.push({url,method:options.method});return response({status:'pending'},202)}
     throw new Error(`Unexpected fetch ${url}`);
@@ -1831,20 +1829,20 @@ test('player-created room controls follow the canonical load and close actions',
 });
 
 test('room creator edits follow server revision and wait for snapshots', async () => {
-  const calls=[]; const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',overtime:false,status:'open',players:1,playersPerSide:2,ctPlayers:1,tPlayers:0,ready:1,participants:[],joined:true,mySide:'ct',myReady:true,settingsRevision:1,actions:{edit:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
   const state={capturedAt:'2026-11-17T10:00:00Z',servers:[],matches:[room],tournaments:[],maps:['de_mirage','de_nuke']};
   try{await ui.render();const socket=ui.sockets[0];await act(async()=>{socket.open();socket.snapshot(state)});await act(async()=>button('Edit room').click());const form=document.querySelector('section[aria-label="Room settings for Friday"] form');form.elements.map.value='de_nuke';form.elements.manualReady.checked=true;await act(async()=>form.dispatchEvent(new ui.window.Event('submit',{bubbles:true,cancelable:true})));assert.equal(calls[0].settingsRevision,1);assert.equal(calls[0].map,'de_nuke');assert.equal(calls[0].manualReady,true);assert.match(document.body.textContent,/Everyone must ready up again/)}finally{await ui.finish()}
 });
 
 test('room creator applies a voted map using the current revision', async () => {
-  const calls=[];const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[];const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',mapVotes:[{map:'de_nuke',votes:2}],overtime:false,manualReady:true,status:'open',players:1,playersPerSide:2,ctPlayers:1,tPlayers:0,ready:1,participants:[],joined:true,mySide:'ct',myReady:true,settingsRevision:4,actions:{edit:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
-  try{await ui.render();const socket=ui.sockets[0];await act(async()=>{socket.open();socket.snapshot({capturedAt:'2026-11-22T10:00:00Z',servers:[],matches:[room],tournaments:[],maps:['de_mirage','de_nuke']})});await act(async()=>button('Use nuke').click());assert.deepEqual(calls,[{title:'Friday',map:'de_nuke',playersPerSide:2,overtime:false,manualReady:true,settingsRevision:4}]);assert.match(document.querySelector('.match-card').textContent,/mirage/);assert.match(document.body.textContent,/Everyone must ready up again/)}finally{await ui.finish()}
+  try{await ui.render();const socket=ui.sockets[0];await act(async()=>{socket.open();socket.snapshot({capturedAt:'2026-11-22T10:00:00Z',servers:[],matches:[room],tournaments:[],maps:['de_mirage','de_nuke']})});await act(async()=>button('Use nuke').click());assert.deepEqual(calls,[{title:'Friday',map:'de_nuke',playersPerSide:2,overtime:false,manualReady:true,settingsRevision:4}]);assert.match(document.querySelector('.match-card').textContent,/Mirage/);assert.match(document.body.textContent,/Everyone must ready up again/)}finally{await ui.finish()}
 });
 
 test('room creator shuffle requires current roster confirmation and waits for the snapshot', async () => {
-  const calls=[]; const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/shuffle'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/shuffle'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',status:'open',players:2,playersPerSide:2,ctPlayers:2,tPlayers:0,ready:2,participants:[],joined:true,mySide:'ct',myReady:true,settingsRevision:1,rosterFingerprint:'first',actions:{shuffle:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
   const state={capturedAt:'2026-11-17T10:00:00Z',servers:[],matches:[room],tournaments:[]};
   try {
@@ -1866,7 +1864,7 @@ test('room creator shuffle requires current roster confirmation and waits for th
 });
 
 test('room creator removes a participant only after confirming the current roster', async () => {
-  const calls=[]; const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Owner'});if(url==='/api/player/matches/room/remove-player'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Owner'});if(url==='/api/player/matches/room/remove-player'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
   const owner={gameName:'Owner',side:'ct',ready:true,stats:null,reportedStats:null};
   const friend={gameName:'Friend',side:'t',ready:true,removalToken:'target',stats:null,reportedStats:null};
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',status:'open',players:2,playersPerSide:2,ctPlayers:1,tPlayers:1,ready:2,participants:[owner,friend],joined:true,mySide:'ct',myReady:true,settingsRevision:1,rosterFingerprint:'first',actions:{shuffle:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};

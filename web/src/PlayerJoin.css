@@ -1,0 +1,20 @@
+.fleet-table tr.is-mine td:first-child { box-shadow: inset 2px 0 var(--accent); }
+.player-server-table .fleet-actions button { min-width: 0; }
+.join-panel { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); }
+.join-steps { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.join-step { display: inline-flex; align-items: center; gap: 8px; color: var(--text-faint); }
+.join-step-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--border-strong); border-radius: 50%; font-size: 11px; font-variant-numeric: tabular-nums; }
+.join-step-mark .icon { width: 12px; height: 12px; }
+.join-step-done { color: var(--text-muted); }
+.join-step-done .join-step-mark { border-color: var(--ok); color: var(--ok); }
+.join-step-current { color: var(--text); font-weight: 600; }
+.join-step-current .join-step-mark { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.join-next { margin: 0; color: var(--text); }
+.join-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.join-actions code { padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 12px; }
+.room-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.room-head h2 { margin: 0; font-size: 18px; }
+.room-head p { margin: 4px 0 0; }
+@media (max-width: 540px) { .join-actions button { flex: 1 1 auto; } }
+.server-card.public-room-card > .server-body { display: flex; flex-direction: column; gap: 14px; }
+.server-card.public-room-card .public-room-tools { align-items: center; }

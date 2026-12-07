@@ -145,8 +145,13 @@ and the unified rules at the end of `style.css` rather than per-feature styles.
 
 Implemented (2026-12-07): token palette, compact typography, grouped sidebar
 that becomes a scrolling bar on phones, a server table with server-supplied
-Start/Stop, and icons throughout. Most feature pages still use older markup
-styled by the unified rules; they are rebuilt page by page.
+Start/Stop, and icons throughout. The server detail header, the management
+Matches page (room table plus a room page) and the player `/play` join flow
+are rebuilt: players see shared servers as a table with a copy-connect button,
+rooms as a table with their own rooms first, and each room page shows four
+steps (pick a side, ready up, load, connect) derived only from the room
+snapshot, with the current step's actions beside it. Tournaments, history and
+the remaining pages still use older markup styled by the unified rules.
 
 Server settings (implemented 2026-12-07): stopped managed servers have a game
 mode (competitive, casual, wingman, deathmatch, arms race) and player slots

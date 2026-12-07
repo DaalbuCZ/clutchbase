@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, BrandMark, Check, Copy, ExternalLink, LogOut, Sequence } from "./ui";
+import { BrandMark, Check, Copy, ExternalLink, LogOut, Sequence } from "./ui";
 import type { FormEvent } from "react";
 import { connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
 import type { PlayerMatch, PlayerServer, PlayerWorkspace, Tournament } from "./api";
@@ -31,6 +31,9 @@ import { TournamentProgress } from "./TournamentProgress";
 import { TournamentPicker } from "./TournamentPicker";
 import { TournamentStandings } from "./TournamentStandings";
 import { useView, viewHash } from "./view";
+import { JoinSteps, PlayerMatchTable, PlayerServerTable, joinSteps } from "./PlayerJoin";
+import { Button } from "./ui";
+import { ArrowLeft } from "lucide-react";
 import "./PlayerExperience.css";
 
 const playerViews = ["servers", "matches", "tournaments", "schedule", "teams", "history", "profile", "stats", "leaderboard", "reports", "access"] as const;
@@ -361,27 +364,7 @@ export function PlayerApp() {
             <label>Search servers<input type="search" value={serverSearch} onChange={(event) => setServerSearch(event.target.value)} placeholder="Name, map or address" /></label>
             <label>Availability<select value={joinableOnly ? "joinable" : "all"} onChange={(event) => setJoinableOnly(event.target.value === "joinable")}><option value="all">All servers</option><option value="joinable">Ready to join</option></select></label>
             <span className="small muted" role="status">{visibleServers.length} of {snapshot.servers.length} servers</span>
-          </div>{visibleServers.length === 0 && <p role="status">No servers match these filters.</p>}<div className="server-grid">{visibleServers.map((server) => {
-            const room = snapshot.matches.find((match) => match.hostId === server.id && match.status === "open");
-            return (
-            <article className="server-card" key={server.id}>
-              <div className="server-body">
-                <div className="server-card-head">
-                  <div className="server-title"><h2>{server.name}</h2>{server.simulated && <span className="simulation">SIMULATED</span>}</div>
-                  <span className={`state-pill state-${server.status}`}><i className="tiny-dot" />{!live ? "Last reported: " : ""}{server.canJoin ? "Ready to join" : server.status}</span>
-                </div>
-                <p className="server-meta">{server.map ? server.map.replace(/^de_/, "") : "Map unavailable"}{server.status === "running" && server.players !== null && server.maxPlayers !== null ? ` · ${server.players}/${server.maxPlayers} players` : ""}</p>
-                <div className="connection"><code>{connection(server)}</code></div>
-                <p className="small muted">{server.preset ? `${presetName(server.preset)} · ${presetStatus(server.presetStatus)}` : server.activePreset ? `${presetName(server.activePreset)} running` : "Host default preset"}</p>
-                {(server.matchPhase === "live" || server.matchPhase === "paused") && <p className="small muted" role="status">{server.matchPhase === "paused" ? "MatchZy pause requested or active" : "Match live"}</p>}
-                {server.gameBuildStatus === "outdated" && <p className="small error" role="status">{!live && "Last reported: "}CS2 server update available. Connections may fail until the host updates it.</p>}
-                {!server.canJoin && server.joinBlocker && <p className="small muted" role="status">{server.joinBlocker}</p>}
-                {room && <button className="server-room-link" onClick={() => setView("matches", room.id)}><span><strong>{room.title}</strong><small>{room.players} joined · {room.ready} ready</small></span><ArrowRight aria-hidden="true" className="icon" /></button>}
-                <p className="small muted join-help">Use the join password shared by the host.</p>
-                <div className="server-footer"><span className="small muted">{live ? (server.canJoin ? "Ready to join" : "Waiting for the host") : "Reconnecting…"}</span><button className="primary" disabled={!live || !server.canJoin} onClick={() => void copy(`connect ${connection(server)}`)}><Copy aria-hidden="true" className="icon" />Copy join command</button></div>
-              </div>
-            </article>
-          ); })}</div></>)}
+          </div>{visibleServers.length === 0 && <p role="status">No servers match these filters.</p>}<PlayerServerTable servers={visibleServers} rooms={snapshot.matches} live={live} onCopy={(server) => void copy(`connect ${connection(server)}`)} onRoom={(id) => setView("matches", id)} /></>)}
           {identity?.steamId && shownView === "matches" && <section className="match-rooms" id="player-matches" aria-labelledby="player-matches-heading">
             <h2 id="player-matches-heading" className="visually-hidden">Matches</h2>
             {!!snapshot?.servers.some((server) => server.canOpenMatch) && <details><summary>Open a match</summary><form className="match-create-form" onSubmit={(event) => void createRoom(event)}>
@@ -400,20 +383,26 @@ export function PlayerApp() {
             {snapshot && snapshot.matches.length >= 50 && <p className="small muted">Showing active and unresolved rooms and up to 50 recent closed rooms.</p>}
             {snapshot && snapshot.matches.length === 0 && !selectedRoomID && <p className="small muted">No matches available.</p>}
             {snapshot && selectedRoomID && !selectedRoom && <div className="empty" role="status"><p>This match room is not available to your account. If it was completed, check Match history.</p><button className="secondary" onClick={() => setView("history")}>View match history</button></div>}
-            {snapshot && snapshot.matches.length > 0 && <><MatchFilter value={matchFilter} onChange={(filter) => { setMatchFilter(filter); if (selectedRoomID) setView("matches"); }} openCount={openMatches.length} closedCount={closedMatches.length} label="Filter match rooms" /><label>Search match rooms<input aria-label="Search match rooms" type="search" value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} /></label>{matchSearch && <button type="button" className="secondary" onClick={() => setMatchSearch("")}>Clear search</button>}</>}
-            {snapshot && snapshot.matches.length > 0 && visibleMatches.length === 0 && <p className="small muted" role="status">{matchSearch ? "No match rooms match your search." : `No ${matchFilter} match rooms.`} Use Match history to browse recorded results.</p>}
-            <div className="server-grid match-grid">{visibleMatches.map((match) => {
+            {snapshot && !selectedRoomID && snapshot.matches.length > 0 && <><MatchFilter value={matchFilter} onChange={(filter) => { setMatchFilter(filter); if (selectedRoomID) setView("matches"); }} openCount={openMatches.length} closedCount={closedMatches.length} label="Filter match rooms" /><label>Search match rooms<input aria-label="Search match rooms" type="search" value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} /></label>{matchSearch && <button type="button" className="secondary" onClick={() => setMatchSearch("")}>Clear search</button>}</>}
+            {snapshot && !selectedRoomID && snapshot.matches.length > 0 && visibleMatches.length === 0 && <p className="small muted" role="status">{matchSearch ? "No match rooms match your search." : `No ${matchFilter} match rooms.`} Use Match history to browse recorded results.</p>}
+            {selectedRoomID && <Button variant="ghost" size="sm" icon={ArrowLeft} className="back-link" onClick={() => setView("matches")}>Back to matches</Button>}
+            {!selectedRoomID && visibleMatches.length > 0 && <PlayerMatchTable matches={visibleMatches} onSelect={(id) => setView("matches", id)} />}
+            <div className="server-grid match-grid">{(selectedRoom ? [selectedRoom] : []).map((match) => {
               const matchServer = snapshot?.servers.find((server) => server.id === match.hostId);
               const roomStatus = matchRoomStatus(match);
               return <article className="server-card match-card public-room-card" id={`match-room-${match.id}`} tabIndex={-1} key={match.id}>
-              <div className="server-body"><div className="server-card-head"><div><div className="server-title"><h2>{match.title}</h2></div><p className="server-meta">{match.hostName} · {match.map.replace(/^de_/, "")} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"}</p></div><span className={`state-pill state-${roomStatus.state}`}>{roomStatus.label}</span></div>
-                <p className="match-summary">{match.players} joined <span aria-hidden="true">·</span> {match.ready} ready</p>
-                <p className="player-match-next-step" role="status"><strong>Next step</strong>{matchNextStep(match, matchServer, live)}</p>
+              <div className="server-body"><div className="room-head"><div><h2>{match.title}</h2><p className="server-meta">{match.hostName} · {mapLabel(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"} · {match.players} joined · {match.ready} ready</p></div><span className={`status status-${roomStatus.state}`}><i aria-hidden="true" />{roomStatus.label}</span></div>
+                                {match.status === "open" ? <JoinSteps steps={joinSteps(match, matchServer)} nextStep={matchNextStep(match, matchServer, live)}>
+                  {match.actions.load && <Button variant="primary" disabled={!live || busyMatch === match.id} onClick={() => void manageOwnRoom(match, "load")}>Load match</Button>}
+                  {(match.actions.ready || match.actions.unready) && <Button variant={match.myReady ? "secondary" : "primary"} disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "ready")}>{busyMatch === match.id ? "Saving…" : match.myReady ? "Unready" : "Ready up"}</Button>}
+                  {match.actions.switchSide && <Button disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "side")}>Switch sides</Button>}
+                  {match.joined && match.loadStatus === "complete" && !match.setupUnloaded && matchServer?.canJoin && <><code>connect {connection(matchServer)}</code><Button variant="primary" icon={Copy} disabled={!live} onClick={() => void copy(`connect ${connection(matchServer)}`)}>Copy connect command</Button></>}
+                  {match.actions.leave && <Button variant="ghost" disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "leave")}>Leave room</Button>}
+                </JoinSteps> : <p className="small muted" role="status">{matchNextStep(match, matchServer, live)}</p>}
                 {match.joined && match.loadBlockers && match.loadBlockers.length > 0 && <div className="match-preflight"><strong>Before loading</strong><ul>{loadBlockerLabels(match.loadBlockers).map((blocker, index) => <li key={index}>{blocker}</li>)}</ul></div>}
                 {match.manualReady && match.loadStatus === "" && matchServer && !matchServer.supportsManualReady && <p className="small error" role="status">The host must update the agent and reporter before loading this match with in-game ready.</p>}
                 {matchServer?.gameBuildStatus === "outdated" && <p className="small error" role="status">{!live && "Last reported: "}CS2 server update available. Connections may fail until the host updates it.</p>}
                 <RoomLiveScore score={match.liveScore} connected={live} active={match.matchPhase === "live" || match.matchPhase === "paused"} />
-                {match.actions.load && <button className="primary" disabled={!live || busyMatch === match.id} onClick={() => void manageOwnRoom(match, "load")}>Load match</button>}
                 {match.actions.close && (confirmPlayerClose !== match.id ? <button className="secondary" disabled={!live || busyMatch === match.id} onClick={() => setConfirmPlayerClose(match.id)}>Close room</button> : <div className="team-confirmation"><p>Close this unstarted room?</p><button className="secondary" disabled={!live || busyMatch === match.id} onClick={() => void manageOwnRoom(match, "close")}>Confirm close room</button><button className="secondary" disabled={busyMatch === match.id} onClick={() => setConfirmPlayerClose("")}>Keep room</button></div>)}
 
                 <MatchLineups participants={match.participants} playersPerSide={match.playersPerSide} ctPlayers={match.ctPlayers} tPlayers={match.tPlayers}
@@ -426,17 +415,12 @@ export function PlayerApp() {
                         {canJoin ? `Join ${side.toUpperCase()}` : sideCount >= match.playersPerSide ? `${side.toUpperCase()} full` : `${side.toUpperCase()} unavailable`}
                       </button>;
                     }
-                    if (!match.joined || match.mySide !== side) return null;
-                    return <div className="match-side-actions">
-                      {match.actions.switchSide && <button type="button" className="secondary" disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "side")}>Switch sides</button>}
-                      {(match.actions.ready || match.actions.unready) && <button type="button" className="primary" disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "ready")}>{busyMatch === match.id ? "Saving…" : match.myReady ? "Unready" : "Ready up"}</button>}
-                      {match.actions.leave && <button type="button" className="secondary" disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "leave")}>Leave room</button>}
-                    </div>;
+                    return null;
                   }} />
                 <MatchMapVote votes={match.mapVotes || []} maps={snapshot?.maps || []} current={match.map} mine={match.myMapVote} canVote={match.actions.voteMap} canChoose={!!match.actions.edit && !!match.settingsRevision} connected={live} busy={busyMatch === match.id} onVote={(map) => void voteMap(match, map)} onChoose={(map) => void chooseVotedMap(match, map)} />
                 {match.loadStatus === "pending" && <p className="small muted" role="status">Loading the MatchZy setup…</p>}
                 {match.loadStatus === "complete" && !match.setupUnloaded && <p className="small muted" role="status">MatchZy confirmed the setup was loaded · {match.joined ? "your side is locked" : "the roster is locked"}</p>}
-                {match.joined && match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && matchServer?.canJoin && <div className="server-footer"><span className="small muted">{live ? "Server ready" : "Last reported: server ready"} · {connection(matchServer)}. Use the join password shared by the host.</span><button className="primary" disabled={!live} onClick={() => void copy(`connect ${connection(matchServer)}`)}><Copy aria-hidden="true" className="icon" />Copy connect command</button></div>}
+                {match.joined && match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && matchServer?.canJoin && <p className="small muted">Use the join password shared by the host.</p>}
                 {match.joined && match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && !matchServer?.canJoin && <p className="small muted" role="status">Waiting for the server to be ready before showing the connect command.</p>}
                 {match.setupUnloaded && <p role="status">No match setup is currently loaded on the server. The host can close this room.</p>}
                 {match.loadStatus === "complete" && match.status === "open" && !match.setupUnloaded && (!match.manualReady && match.ctPlayers === match.tPlayers
