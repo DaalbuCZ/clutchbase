@@ -15,6 +15,13 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Prove joinability with an agent-local game query; running servers show player counts.
 - Show a redacted tail of the service journal and install log on each server card.
 - Select an official startup map while stopped and request start/stop.
+- Set game mode, player slots and an optional Workshop startup map on stopped
+  servers; set, generate or remove the join password from the dashboard.
+- Save named server profiles and apply them to stopped servers or new ones.
+- Rename servers; the name is also the in-game hostname from the next start.
+- Copy another server's SteamID whitelist when creating a server.
+- Stop every server on a machine from one confirmation.
+- Remove a machine registration once it has no servers, revoking its agent token.
 - Request a guarded restart on a running managed server without an open match.
 - Stop and update a running managed server in one confirmed request when no match is active.
 - Edit SteamID64 rosters on stopped installed fleet servers with an updated agent.
@@ -29,8 +36,8 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 One machine agent manages the instances created on it through the dashboard.
 Existing single-instance registrations and agents remain supported. Provisioning
 installs CS2 on an existing Linux machine; it does not create cloud machines or
-identify individual players. Each instance currently needs its own
-full installation.
+identify individual players. Each instance has its own CS2 download unless the
+agent runs with `--shared-install` (see below).
 No Auto-Tournament/Ready Up code or runtime is used.
 
 Deploy the API before a restart-capable agent: older APIs reject the new agent
@@ -316,8 +323,10 @@ with `clutchbase-host credentials NAME`. For custom values, load
 environment **before creation**. A public server needs its own valid Steam game
 server login token and host networking configured by its operator; do not reuse
 one token across instances. The manager rejects duplicate tokens within a root.
-Passwords and GSLTs stay in private host files, are never sent to the API, and
-are excluded from `list` output. Do not commit instance directories or logs.
+GSLTs stay in private host files and are never sent to the API. A password set
+from the dashboard passes through the API, which keeps it only until the agent
+confirms it; otherwise passwords stay in private host files. Both are excluded
+from `list` output. Do not commit instance directories or logs.
 
 Managed instances own their generated `server.cfg` and `clutchbase.cfg`. Settings
 in `server.cfg` are reapplied after CS2 resets game variables on a map load;
