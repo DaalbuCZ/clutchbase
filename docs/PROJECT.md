@@ -157,11 +157,11 @@ steps (pick a side, ready up, load, connect) derived only from the room
 snapshot, with the current step's actions beside it. Match history is one
 dense list with a headline score per room; tournaments are a table plus a
 page with the bracket ahead of a collapsed team list; players are a table
-that shows which servers already whitelist each SteamID. Statistics,
-leaderboard use the unified rules unchanged; the fixture schedule and teams
-are tables, teams with captain, size and members and the existing search; reports and
-administrator access requests use the dense match-history list with a status
-dot (access requests no longer show their internal revision).
+that shows which servers already whitelist each SteamID. Statistics and the
+leaderboard keep their own stats tables. The fixture schedule is a table, and
+teams are a table of captain, size and members with the existing search.
+Reports and administrator access requests use the dense match-history list with
+a status dot; access requests no longer show their internal revision.
 
 Server settings (implemented 2026-12-07): stopped managed servers have a game
 mode (competitive, casual, wingman, deathmatch, arms race) and player slots
