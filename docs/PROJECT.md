@@ -264,6 +264,25 @@ Steam inventory by default. Skins can also drop after games; these are
 Clutchbase loadout items, not Steam items, and the user will supply the exact
 drop rules later.
 
+Skin plugin research (2026-12-07; the choice is still the user's):
+Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
+2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
+name tag, StatTrak, stickers and a keychain per weapon, plus knives, gloves,
+agents, music kits and pins, reading each player's choices from MySQL tables
+such as `wp_player_skins` when they connect. It needs
+`FollowCS2ServerGuidelines=false` in CounterStrikeSharp and bundles
+MenuManagerApi. Using it would mean a MySQL database the plugin can reach and
+Clutchbase writing loadouts into its tables, since Clutchbase uses PostgreSQL.
+Installing it unmodified from its releases keeps it a separate program; if
+Clutchbase ships its binaries, the GPL-3.0 source obligations apply to them.
+Writing our own would keep loadouts in PostgreSQL and hand them over through the
+Clutchbase Access request files, but repeats the weapon-entity work. Steam
+inventories can be read only when public, through
+`steamcommunity.com/inventory/<steamid>/730/2`; item descriptions give the item
+name and exterior but not the exact paint seed or float, which need an inspect
+request through the game coordinator. ByMykel/CSGO-API (MIT) maps item names to
+paint kit indexes.
+
 State consistency: each published workspace is read in one PostgreSQL
 `REPEATABLE READ READ ONLY` transaction, including the player projection, so a
 snapshot never mixes data from before and after a commit. Each snapshot carries
