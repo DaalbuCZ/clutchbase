@@ -113,34 +113,6 @@ h2 {
 .small {
   font-size: 12px;
 }
-.primary,
-.secondary {
-  padding: 12px 17px;
-  border-radius: var(--radius-lg);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  font-size: 12px;
-  font-weight: 650;
-  min-height: 41px;
-  transition: background 0.15s;
-}
-.primary {
-  background: var(--accent);
-  color: var(--surface-2);
-}
-.primary:hover:not(:disabled) {
-  background: var(--accent);
-}
-.secondary {
-  background: var(--border);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-}
-.secondary:hover:not(:disabled) {
-  background: var(--border);
-}
 .text-button {
   background: none;
   color: var(--text-muted);
@@ -1034,11 +1006,6 @@ h3 { font-size: 13px; font-weight: 600; }
 .small { font-size: 12px; }
 code, pre, kbd, .mono { font-family: var(--mono); }
 strong, td, .count, .stats strong, .stat-action strong { font-variant-numeric: tabular-nums; }
-.primary, .secondary { min-height: 32px; padding: 0 12px; gap: 6px; border-radius: var(--radius); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.primary { background: var(--accent); color: var(--accent-ink); }
-.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
-.secondary { background: var(--surface-3); color: var(--text); border: 1px solid var(--border-strong); }
-.secondary:hover:not(:disabled) { background: var(--border); }
 .danger { color: var(--danger); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { font-size: 12px; color: var(--text-muted); letter-spacing: 0; text-transform: none; }
