@@ -82,7 +82,7 @@ func run() error {
 		defer ticker.Stop()
 		for {
 			var desired protocol.MachineDesired
-			err := exchange(ctx, client, base+"/api/machine-agent/"+url.PathEscape(id)+"/heartbeat", token, fleet.Report(ctx), &desired, 524288)
+			err := exchange(ctx, client, base+"/api/machine-agent/"+url.PathEscape(id)+"/heartbeat", token, fleet.Report(ctx), &desired, maxMachineDesired)
 			if err != nil {
 				fleet.ConnectionFailed()
 				log.Printf("Machine heartbeat failed: %v", err)
@@ -165,6 +165,10 @@ func heartbeat(ctx context.Context, client *http.Client, endpoint, token string,
 	err := exchange(ctx, client, endpoint, token, report, &desired, 16384)
 	return desired, err
 }
+// maxMachineDesired bounds a machine heartbeat reply. Skin sets for every
+// skin-enabled server on the machine make it far larger than other state.
+const maxMachineDesired = 16 << 20
+
 func exchange(ctx context.Context, client *http.Client, endpoint, token string, report any, desired any, limit int64) error {
 	data, err := json.Marshal(report)
 	if err != nil {
