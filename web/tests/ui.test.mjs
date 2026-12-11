@@ -1745,7 +1745,7 @@ test('player agents are offered only to their own side', async () => {
 });
 
 test('administrators edit skin drop rules against a revision', async () => {
-  const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400 }, revision: 2 };
+  const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400, knife: 300, gloves: 200, agent: 500 }, revision: 2 };
   let saved, conflict = true;
   const ui = await page('/manage#skin-drops', async (url, options = {}) => {
     if (url === '/api/skin-drops') return response({ rules, recent: [{ id: 'd1', steamId: '76561198154367261', player: 'Ace', name: 'AK-47 | Slate', rarity: 'milspec', matchId: 'room', droppedAt: '2026-12-11T10:00:00Z' }] });
@@ -1761,9 +1761,9 @@ test('administrators edit skin drop rules against a revision', async () => {
     await ui.render();
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-11T10:00:00Z', hosts: [], machines: [], matches: [], players: [], maps: [], tournaments: [], teams: [] }); });
     await act(async () => {});
-    assert.match(document.body.textContent, /35% chance at a 0\.0 float skin/);
+    assert.match(document.body.textContent, /35% chance at a drop: a 0\.0 float skin/);
     assert.match(document.body.textContent, /AceAK-47 \| SlateMil-Spec Grade/);
-    assert.match(document.querySelector('.fleet-table').textContent, /Mil-Spec Grade60%.*Covert4%/);
+    assert.match(document.querySelector('.fleet-table').textContent, /Mil-Spec Grade54\.5%.*Covert3\.6%.*★ Knife2\.7%.*★ Gloves1\.8%.*Agent4\.5%/);
     assert.equal(document.querySelector('input[aria-label="Covert weight"]').value, '400');
     const chance = document.querySelector('input[type="number"]');
     await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(chance, '50'); chance.dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
@@ -1777,6 +1777,38 @@ test('administrators edit skin drop rules against a revision', async () => {
     await act(async () => button('Save').click());
     assert.equal(saved.chance, 40);
     assert.match(document.body.textContent, /40% chance/);
+  } finally { await ui.finish(); }
+});
+
+test('administrators give a player a knife from the catalogue', async () => {
+  const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400, knife: 300, gloves: 200, agent: 500 }, revision: 2 };
+  let gift;
+  const ui = await page('/manage#skin-drops', async (url, options = {}) => {
+    if (url === '/api/skin-drops') return response({ rules, recent: [] });
+    if (url === '/api/skin-drops/catalogue') return response({ knife: ['★ Karambit', '★ Karambit | Fade'], gloves: ['★ Sport Gloves | Vice'], agent: [], weapon: [] });
+    if (url === '/api/skin-drops/gifts' && options.method === 'POST') {
+      gift = JSON.parse(options.body);
+      return response({ rules, recent: [{ id: 'd9', steamId: gift.steamId, player: 'Ace', name: gift.name, rarity: 'knife', matchId: null, gifted: true, droppedAt: '2026-12-11T10:00:00Z' }] });
+    }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-11T10:00:00Z', hosts: [], machines: [], matches: [], players: [{ steamId: '76561198154367261', gameName: 'Ace' }], maps: [], tournaments: [], teams: [] }); });
+    await act(async () => {});
+    const form = document.querySelector('form[aria-label="Give a skin"]');
+    const setValue = (element, value, event) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, value); element.dispatchEvent(new ui.window.Event(event, { bubbles: true })); };
+    await act(async () => setValue(form.querySelector('select'), '76561198154367261', 'change'));
+    const item = form.querySelector('input[list="gift-items"]');
+    await act(async () => setValue(item, '★ Karambit | Fa', 'input'));
+    assert.equal(button('Give').disabled, true, 'only catalogue names can be given');
+    assert.deepEqual([...document.querySelectorAll('#gift-items option')].map((option) => option.value), ['★ Karambit', '★ Karambit | Fade']);
+    await act(async () => setValue(item, '★ Karambit | Fade', 'input'));
+    await act(async () => button('Give').click());
+    assert.deepEqual(gift, { steamId: '76561198154367261', kind: 'knife', name: '★ Karambit | Fade' });
+    assert.match(document.body.textContent, /Gave ★ Karambit \| Fade to Ace\./);
+    assert.match(document.body.textContent, /Ace★ Karambit \| Fade · gift★ Knife/);
   } finally { await ui.finish(); }
 });
 

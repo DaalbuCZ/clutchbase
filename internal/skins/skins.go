@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"clutchbase/internal/protocol"
@@ -64,11 +65,32 @@ const (
 
 var Rarities = []string{Consumer, Industrial, MilSpec, Restricted, Classified, Covert}
 
+// Specials are the rare drops besides gun skins: a knife, gloves or an agent.
+const (
+	Knife      = "knife"
+	Gloves     = "gloves"
+	AgentDrop  = "agent"
+	agentClass = "agent_"
+)
+
+var Specials = []string{Knife, Gloves, AgentDrop}
+
 // Finish is one gun skin that can drop.
 type Finish struct {
 	Name string `json:"n"`
 	PaintKit
 	Rarity string `json:"r"`
+}
+
+// ValidSpecial accepts a knife or glove finish; a plain knife has paint 0.
+func (f Finish) ValidSpecial() bool {
+	minPaint := 1
+	if f.Rarity == Knife {
+		minPaint = 0
+	} else if f.Rarity != Gloves {
+		return false
+	}
+	return itemClass.MatchString(f.Weapon) && f.DefIndex > 0 && f.DefIndex < 65536 && f.Paint >= minPaint && f.Paint < 100000 && f.Name != ""
 }
 
 //go:embed finishes.json
@@ -153,4 +175,48 @@ var agents = func() map[string]Agent {
 func AgentByName(name string) (Agent, bool) {
 	a, ok := agents[name]
 	return a, ok
+}
+
+//go:embed specials.json
+var specialTable []byte
+
+var specials = func() map[string][]Finish {
+	var all []Finish
+	if err := json.Unmarshal(specialTable, &all); err != nil {
+		panic(err)
+	}
+	m := map[string][]Finish{}
+	for _, f := range all {
+		if f.ValidSpecial() {
+			m[f.Rarity] = append(m[f.Rarity], f)
+		}
+	}
+	return m
+}()
+
+// SpecialFinishes lists the knife (Knife) or glove (Gloves) finishes, in name
+// order. The slice must not be modified.
+func SpecialFinishes(kind string) []Finish { return specials[kind] }
+
+// Agents lists every agent in name order.
+func Agents() []Agent {
+	out := make([]Agent, 0, len(agents))
+	for _, a := range agents {
+		out = append(out, a)
+	}
+	slices.SortFunc(out, func(a, b Agent) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// Key is the per-player drop key of an agent: one drop per agent.
+func (a Agent) Key() string { return agentClass + strconv.Itoa(a.DefIndex) }
+
+// AllFinishes lists every gun finish in name order.
+func AllFinishes() []Finish {
+	var out []Finish
+	for _, list := range finishes {
+		out = append(out, list...)
+	}
+	slices.SortFunc(out, func(a, b Finish) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }

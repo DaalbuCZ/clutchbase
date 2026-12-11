@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"clutchbase/internal/protocol"
 	"clutchbase/internal/skins"
 )
 
@@ -140,7 +141,7 @@ func TestSkinDropRules(t *testing.T) {
 	}
 
 	// The weekly limit stops drops without counting towards the guarantee.
-	rules := DropRules{Enabled: true, Chance: 100, GuaranteeAfter: 4, WeeklyLimit: 1, Weights: map[string]int{skins.Consumer: 0, skins.Industrial: 0, skins.MilSpec: 1, skins.Restricted: 0, skins.Classified: 0, skins.Covert: 0}}
+	rules := DropRules{Enabled: true, Chance: 100, GuaranteeAfter: 4, WeeklyLimit: 1, Weights: map[string]int{skins.Consumer: 0, skins.Industrial: 0, skins.MilSpec: 1, skins.Restricted: 0, skins.Classified: 0, skins.Covert: 0, skins.Knife: 0, skins.Gloves: 0, skins.AgentDrop: 0}}
 	call := func(method, path string, body any, want int) map[string]json.RawMessage {
 		t.Helper()
 		raw, _ := json.Marshal(body)
@@ -257,5 +258,117 @@ func TestManualResultGrantsDrops(t *testing.T) {
 	// Nobody has recorded weapon use, so the most popular weapon drops.
 	if err := a.DB.QueryRow(ctx, `SELECT weapon,(SELECT count(*) FROM player_skin_drops) FROM player_skin_drops WHERE steam_id=$1`, player).Scan(&weapon, &drops); err != nil || weapon != "weapon_ak47" || drops != 1 {
 		t.Fatalf("manual drop: %s %d %v", weapon, drops, err)
+	}
+}
+
+func TestSpecialDropsAndGifts(t *testing.T) {
+	a := integrationAPI(t)
+	ctx := t.Context()
+	defer func(old func(int) int) { dropRandom = old }(dropRandom)
+	rolls := []int{}
+	dropRandom = func(n int) int {
+		if len(rolls) == 0 {
+			return 0
+		}
+		r := rolls[0] % n
+		rolls = rolls[1:]
+		return r
+	}
+	const player = "76561198154367261"
+	if _, err := a.DB.Exec(ctx, `INSERT INTO players(steam_id,game_name) VALUES($1,'Ace')`, player); err != nil {
+		t.Fatal(err)
+	}
+	// Only knives can drop, and the player has a Steam karambit.
+	items, _ := json.Marshal([]InventoryItem{{AssetID: "1", Name: "★ Karambit", Kind: "knife", Weapon: "weapon_knife_karambit", DefIndex: 507}})
+	if _, err := a.DB.Exec(ctx, `INSERT INTO player_inventories(steam_id,status,items) VALUES($1,'public',$2)`, player, items); err != nil {
+		t.Fatal(err)
+	}
+	rules := DropRules{Enabled: true, Chance: 100, Weights: map[string]int{skins.Consumer: 0, skins.Industrial: 0, skins.MilSpec: 1, skins.Restricted: 0, skins.Classified: 0, skins.Covert: 0, skins.Knife: 1, skins.Gloves: 0, skins.AgentDrop: 0}}
+	var drop droppedItem
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Chance 0, weapon pick 0, kind roll 1 (the knife after Mil-Spec), class 0, finish 0.
+	rolls = []int{0, 0, 1, 0, 0}
+	outcome, drop, err := rollSkinDrop(ctx, tx, player, rules)
+	if err != nil || outcome != "dropped" || drop.Kind != skins.Knife || drop.Weapon == "weapon_knife_karambit" || drop.Weapon != skins.SpecialFinishes(skins.Knife)[0].Weapon {
+		t.Fatalf("knife drop: %s %+v %v", outcome, drop, err)
+	}
+	tx.Rollback(ctx)
+
+	call := func(method, path, body string, want int) []byte {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+a.AdminToken)
+		res := httptest.NewRecorder()
+		a.Handler().ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, res.Code, res.Body.String())
+		}
+		return res.Body.Bytes()
+	}
+	var catalogue SkinCatalogue
+	if err := json.Unmarshal(call("GET", "/api/skin-drops/catalogue", "", 200), &catalogue); err != nil || len(catalogue.Knife) < 500 || len(catalogue.Gloves) < 90 || len(catalogue.Agent) != 63 || len(catalogue.Weapon) < 1400 {
+		t.Fatalf("catalogue: %d %d %d %d %v", len(catalogue.Knife), len(catalogue.Gloves), len(catalogue.Agent), len(catalogue.Weapon), err)
+	}
+	call("POST", "/api/skin-drops/gifts", `{"steamId":"`+player+`","kind":"knife","name":"Not a knife"}`, 400)
+	call("POST", "/api/skin-drops/gifts", `{"steamId":"76561198154367262","kind":"agent","name":"'Blueberries' Buckshot | NSWC SEAL"}`, 404)
+	call("POST", "/api/skin-drops/gifts", `{"steamId":"`+player+`","kind":"knife","name":"★ Butterfly Knife | Doppler (Phase 2)"}`, 200)
+	call("POST", "/api/skin-drops/gifts", `{"steamId":"`+player+`","kind":"gloves","name":"★ Sport Gloves | Vice"}`, 200)
+	call("POST", "/api/skin-drops/gifts", `{"steamId":"`+player+`","kind":"agent","name":"'Blueberries' Buckshot | NSWC SEAL"}`, 200)
+	before, err := a.readInventory(ctx, player)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second knife of the same type replaces the first and keeps its ID.
+	got := call("POST", "/api/skin-drops/gifts", `{"steamId":"`+player+`","kind":"knife","name":"★ Butterfly Knife | Fade"}`, 200)
+	var page struct{ Recent []SkinDrop }
+	if err := json.Unmarshal(got, &page); err != nil || len(page.Recent) != 3 || !page.Recent[0].Gifted || page.Recent[0].Name != "★ Butterfly Knife | Fade" {
+		t.Fatalf("recent: %s %v", got, err)
+	}
+	inv, err := a.readInventory(ctx, player)
+	if err != nil || len(inv.Drops) != 3 || inv.LoadoutRevision != before.LoadoutRevision+1 {
+		t.Fatalf("drops: %+v %v", inv.Drops, err)
+	}
+	byKind := map[string]InventoryItem{}
+	for _, d := range inv.Drops {
+		byKind[d.Kind] = d
+	}
+	if k := byKind["knife"]; k.Name != "★ Butterfly Knife | Fade" || k.DefIndex != 515 || k.PaintKit < 1 || k.Rarity != "★ Covert" {
+		t.Fatalf("knife: %+v", k)
+	}
+	if ag := byKind["agent"]; ag.Team != "ct" || ag.Seed != nil || ag.Weapon != "" {
+		t.Fatalf("agent: %+v", ag)
+	}
+	// Gifts do not count towards the weekly limit.
+	rules.WeeklyLimit = 1
+	if tx, err = a.DB.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if outcome, _, err = rollSkinDrop(ctx, tx, player, rules); err != nil || outcome == "limit" {
+		t.Fatalf("gift counted: %s %v", outcome, err)
+	}
+	tx.Rollback(ctx)
+
+	// The server applies the gifts: the butterfly knife sorts before the Steam
+	// karambit, gloves for both teams, the agent on CT.
+	set, err := func() (protocol.SkinSet, error) {
+		tx, err := a.DB.Begin(ctx)
+		if err != nil {
+			return protocol.SkinSet{}, err
+		}
+		defer tx.Rollback(ctx)
+		return serverSkinSet(ctx, tx, []string{player})
+	}()
+	if err != nil || len(set.Players) != 1 {
+		t.Fatalf("set: %+v %v", set, err)
+	}
+	p := set.Players[0]
+	if p.CTKnife == nil || p.CTKnife.DefIndex != 515 || p.CTKnife.Paint != 38 || p.TGloves == nil || p.TGloves.DefIndex != 5030 || p.TGloves.Wear != 0 || p.CTAgent == "" || p.TAgent != "" {
+		data, _ := json.Marshal(p)
+		t.Fatalf("player skins: %s", data)
 	}
 }

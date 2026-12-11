@@ -86,6 +86,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/skin-drops", a.admin(a.skinDrops))
 	mux.HandleFunc("PUT /api/hosts/{id}/skins", a.admin(a.setServerSkins))
 	mux.HandleFunc("PUT /api/skin-drops/rules", a.admin(a.setSkinDropRules))
+	mux.HandleFunc("GET /api/skin-drops/catalogue", a.admin(a.skinCatalogue))
+	mux.HandleFunc("POST /api/skin-drops/gifts", a.admin(a.giveSkin))
 	mux.HandleFunc("GET /api/access-requests", a.admin(a.listAccessRequests))
 	mux.HandleFunc("PATCH /api/access-requests/{id}", a.admin(a.updateAccessRequest))
 	mux.HandleFunc("PATCH /api/reports/{id}", a.admin(a.reviewMatchReport))

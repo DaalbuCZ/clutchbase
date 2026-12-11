@@ -23,6 +23,7 @@ var exteriorWear = map[string]float64{"Factory New": 0.03, "Minimal Wear": 0.1, 
 
 type storedDrop struct {
 	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
 	Weapon   string `json:"weapon"`
 	DefIndex int    `json:"def"`
 	Paint    int    `json:"paint"`
@@ -33,8 +34,15 @@ type storedDrop struct {
 
 func (d storedDrop) item() InventoryItem {
 	seed := d.Seed
-	return InventoryItem{AssetID: "d" + strconv.FormatInt(d.ID, 10), Name: d.Name, Kind: "weapon", Weapon: d.Weapon, Exterior: "Factory New",
+	item := InventoryItem{AssetID: "d" + strconv.FormatInt(d.ID, 10), Name: d.Name, Kind: cmp.Or(d.Kind, "weapon"), Weapon: d.Weapon, Exterior: "Factory New",
 		Rarity: rarityNames[d.Rarity], RarityColor: rarityColors[d.Rarity], DefIndex: d.DefIndex, PaintKit: d.Paint, Drop: true, Seed: &seed}
+	if item.Kind == skins.AgentDrop {
+		item.Weapon, item.Exterior, item.Seed = "", "", nil
+		if agent, ok := skins.AgentByName(d.Name); ok {
+			item.Team = agent.Team
+		}
+	}
+	return item
 }
 
 // loadoutSkins turns a player's effective loadout into what a server applies
@@ -96,8 +104,8 @@ func serverSkinSet(ctx context.Context, tx pgx.Tx, whitelist []string) (protocol
 	}
 	rows, err := tx.Query(ctx, `SELECT i.steam_id,i.items,
 		COALESCE((SELECT jsonb_agg(jsonb_build_object('team',team,'slot',slot,'assetId',asset_id)) FROM player_loadouts l WHERE l.steam_id=i.steam_id),'[]'),
-		COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'weapon',weapon,'def',def_index,'paint',paint,'name',name,'rarity',rarity,'seed',seed)) FROM player_skin_drops d WHERE d.steam_id=i.steam_id),'[]')
-		FROM player_inventories i WHERE $1::text[] IS NULL OR i.steam_id=ANY($1) ORDER BY i.steam_id`, whitelist)
+		COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'kind',kind,'weapon',weapon,'def',def_index,'paint',paint,'name',name,'rarity',rarity,'seed',seed)) FROM player_skin_drops d WHERE d.steam_id=i.steam_id),'[]')
+		FROM player_inventories i WHERE $1::text[] IS NULL OR i.steam_id=ANY($1) ORDER BY i.steam_id`, whitelist) // Drops and gifts create the row.
 	if err != nil {
 		return protocol.SkinSet{}, err
 	}

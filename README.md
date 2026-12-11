@@ -24,7 +24,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Remove a machine registration once it has no servers, revoking its agent token.
 - See the names of players on each running server (from the game's A2S_PLAYER reply).
 - Players can read their weapon, knife and glove skins and agents from their public Steam inventory and choose one per slot and team; an agent only for its own side. Servers where an administrator turns on skins apply the guns, knife, gloves and agent in game (a new agent from the next map; requires CounterStrikeSharp `FollowCS2ServerGuidelines` set to false, and risks a GSLT ban).
-- Players who finish a match can receive a 0.0 float skin for one of their most used weapons that has no skin yet; administrators set the chance, guarantee, weekly limit and rarity odds on the Skin drops page.
+- Players who finish a match can receive a 0.0 float skin for one of their most used weapons that has no skin yet, or rarely a knife, gloves or agent of a type they lack; administrators set the chance, guarantee, weekly limit and odds on the Skin drops page, and can give any item there.
 - Match preset servers record GOTV demos of each match; the agent uploads them after the result and they can be downloaded from match history. Set `CLUTCHBASE_DEMO_DIR` (the Compose file uses a `demos` volume) or demos stay on the game server.
 - Request a guarded restart on a running managed server without an open match.
   Choosing another startup map on such a server restarts it on that map.

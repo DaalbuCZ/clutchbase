@@ -3,27 +3,32 @@ import { APIError, request } from "./api";
 import { Button } from "./ui";
 import "./ServerDetail.css";
 
-export const rarities = ["consumer", "industrial", "milspec", "restricted", "classified", "covert"] as const;
+// Gun rarities, then the specials; the server rolls them in this order.
+export const rarities = ["consumer", "industrial", "milspec", "restricted", "classified", "covert", "knife", "gloves", "agent"] as const;
 type Rarity = (typeof rarities)[number];
-export const rarityLabel: Record<Rarity, string> = { consumer: "Consumer Grade", industrial: "Industrial Grade", milspec: "Mil-Spec Grade", restricted: "Restricted", classified: "Classified", covert: "Covert" };
-export const rarityColor: Record<Rarity, string> = { consumer: "b0c3d9", industrial: "5e98d9", milspec: "4b69ff", restricted: "8847ff", classified: "d32ce6", covert: "eb4b4b" };
+export const rarityLabel: Record<Rarity, string> = { consumer: "Consumer Grade", industrial: "Industrial Grade", milspec: "Mil-Spec Grade", restricted: "Restricted", classified: "Classified", covert: "Covert", knife: "★ Knife", gloves: "★ Gloves", agent: "Agent" };
+export const rarityColor: Record<Rarity, string> = { consumer: "b0c3d9", industrial: "5e98d9", milspec: "4b69ff", restricted: "8847ff", classified: "d32ce6", covert: "eb4b4b", knife: "e4ae39", gloves: "e4ae39", agent: "d32ce6" };
+const gunRarities = rarities.slice(0, 6);
 
 export type DropRules = { enabled: boolean; chance: number; guaranteeAfter: number; weeklyLimit: number; weights: Record<Rarity, number>; revision: number };
-type SkinDrop = { id: string; steamId: string; player: string; name: string; rarity: Rarity; matchId: string | null; droppedAt: string };
+type SkinDrop = { id: string; steamId: string; player: string; name: string; rarity: Rarity; matchId: string | null; gifted?: boolean; droppedAt: string };
 type DropsSnapshot = { rules: DropRules; recent: SkinDrop[] };
+type GiftKind = "knife" | "gloves" | "agent" | "weapon";
+type Catalogue = Record<GiftKind, string[]>;
+const giftKinds: [GiftKind, string][] = [["knife", "Knife"], ["gloves", "Gloves"], ["agent", "Agent"], ["weapon", "Gun skin"]];
 
 const percent = (weight: number, total: number) => total > 0 ? `${(Math.round((weight / total) * 1000) / 10).toString()}%` : "—";
 
 export function dropRulesSummary(rules: DropRules): string {
   if (!rules.enabled) return "Off. Finished matches are recorded without dropping skins.";
-  const parts = [`Each player who finishes a match has a ${rules.chance}% chance at a 0.0 float skin for one of their three most used weapons that has no skin yet.`];
+  const parts = [`Each player who finishes a match has a ${rules.chance}% chance at a drop: a 0.0 float skin for one of their three most used weapons that has no skin yet, or rarely a knife, gloves or agent of a type they do not have.`];
   if (rules.guaranteeAfter > 0) parts.push(`After ${rules.guaranteeAfter} match${rules.guaranteeAfter === 1 ? "" : "es"} without one, the next drops for certain.`);
   if (rules.weeklyLimit > 0) parts.push(`At most ${rules.weeklyLimit} per player in any 7 days.`);
   return parts.join(" ");
 }
 
 // The draft keeps the revision it started from; a 409 marks it stale.
-export function SkinDrops({ token }: { token: string }) {
+export function SkinDrops({ token, players }: { token: string; players: { steamId: string; gameName: string }[] }) {
   const [snapshot, setSnapshot] = useState<DropsSnapshot | null>(null);
   const [draft, setDraft] = useState<DropRules | null>(null);
   const [stale, setStale] = useState(false);
@@ -36,6 +41,7 @@ export function SkinDrops({ token }: { token: string }) {
   useEffect(() => { void load(); }, [token]);
   const rules = draft ?? snapshot?.rules;
   const total = rules ? rarities.reduce((sum, rarity) => sum + rules.weights[rarity], 0) : 0;
+  const gunTotal = rules ? gunRarities.reduce((sum, rarity) => sum + rules.weights[rarity], 0) : 0;
   const edit = (change: Partial<DropRules>) => { if (rules) setDraft({ ...rules, ...change }); };
   const number = (value: string, max: number) => Math.max(0, Math.min(max, Math.trunc(Number(value) || 0)));
   async function save() {
@@ -71,20 +77,64 @@ export function SkinDrops({ token }: { token: string }) {
         <div className="settings-row">
           <div className="settings-actions">
             {draft && <Button variant="secondary" disabled={busy} onClick={() => { setDraft(null); setStale(false); }}>Discard</Button>}
-            <Button variant="primary" type="submit" disabled={busy || !draft || stale || total === 0}>Save</Button>
+            <Button variant="primary" type="submit" disabled={busy || !draft || stale || gunTotal === 0}>Save</Button>
           </div>
         </div>
-        <p className="small muted" role="status">{stale ? "The rules changed while you were editing. Discard to see the current rules." : total === 0 ? "Give at least one rarity a weight." : dropRulesSummary(rules)} A weight of 0 turns a rarity off. A weapon without the rolled rarity gets the nearest one it has.</p>
+        <p className="small muted" role="status">{stale ? "The rules changed while you were editing. Discard to see the current rules." : gunTotal === 0 ? "Give at least one gun rarity a weight." : dropRulesSummary(rules)} A weight of 0 turns a row off. Odds apply to a player who can still receive everything; what they already have is left out of the roll. A weapon without the rolled rarity gets the nearest one it has.</p>
       </form>
+      <GiveSkin token={token} players={players} onGiven={setSnapshot} />
       {snapshot.recent.length === 0 ? <p className="muted">No skins have dropped yet.</p> : <div className="fleet-table-wrap"><table className="fleet-table">
-        <thead><tr><th>Player</th><th>Skin</th><th>Rarity</th><th>Dropped</th></tr></thead>
+        <thead><tr><th>Player</th><th>Skin</th><th>Rarity</th><th>Received</th></tr></thead>
         <tbody>{snapshot.recent.map((drop) => <tr key={drop.id}>
           <td>{drop.player}</td>
-          <td>{drop.name}</td>
+          <td>{drop.name}{drop.gifted && <span className="muted"> · gift</span>}</td>
           <td><span className="status"><i aria-hidden="true" style={{ background: `#${rarityColor[drop.rarity]}` }} />{rarityLabel[drop.rarity]}</span></td>
           <td><time dateTime={drop.droppedAt}>{new Date(drop.droppedAt).toLocaleString()}</time></td>
         </tr>)}</tbody>
       </table></div>}
     </>}
   </section>;
+}
+
+// Administrators can give any knife, gloves, agent or gun skin from the catalogue.
+function GiveSkin({ token, players, onGiven }: { token: string; players: { steamId: string; gameName: string }[]; onGiven: (snapshot: DropsSnapshot) => void }) {
+  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [player, setPlayer] = useState("");
+  const [kind, setKind] = useState<GiftKind>("knife");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    request<Catalogue>(token, "/skin-drops/catalogue").then((value) => { if (active) setCatalogue(value); }, (err) => { if (active) setMessage({ error: true, text: err instanceof Error ? err.message : "The skin list is unavailable" }); });
+    return () => { active = false; };
+  }, [token]);
+  const options = catalogue?.[kind] ?? [];
+  const known = options.includes(name);
+  async function give() {
+    setBusy(true); setMessage(null);
+    try {
+      onGiven(await request<DropsSnapshot>(token, "/skin-drops/gifts", { method: "POST", body: JSON.stringify({ steamId: player, kind, name }) }));
+      const who = players.find((p) => p.steamId === player);
+      setMessage({ error: false, text: `Gave ${name} to ${who?.gameName || player}.` });
+      setName("");
+    } catch (err) { setMessage({ error: true, text: err instanceof Error ? err.message : "Giving the skin failed" }); }
+    finally { setBusy(false); }
+  }
+  return <form className="settings-form" aria-label="Give a skin" onSubmit={(event) => { event.preventDefault(); void give(); }}>
+    <div className="settings-row">
+      <label>Player<select value={player} disabled={busy} onChange={(event) => setPlayer(event.target.value)}>
+        <option value="">Choose a player</option>
+        {players.map((p) => <option key={p.steamId} value={p.steamId}>{p.gameName || p.steamId}</option>)}
+      </select></label>
+      <label>Type<select value={kind} disabled={busy} onChange={(event) => { setKind(event.target.value as GiftKind); setName(""); }}>
+        {giftKinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <label>Item<input list="gift-items" value={name} disabled={busy || !catalogue} placeholder={catalogue ? `${options.length} to choose from` : "Loading…"} onChange={(event) => setName(event.target.value)} /></label>
+      <datalist id="gift-items">{options.map((option) => <option key={option} value={option} />)}</datalist>
+      <div className="settings-actions"><Button variant="primary" type="submit" disabled={busy || !player || !known}>Give</Button></div>
+    </div>
+    {message ? <p className={message.error ? "error" : "small muted"} role={message.error ? "alert" : "status"}>{message.text}</p>
+      : <p className="small muted">Gifts are 0.0 float, do not count towards the weekly limit, and replace the player's earlier drop of the same weapon, knife or glove type, or agent.</p>}
+  </form>;
 }

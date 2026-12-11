@@ -19,7 +19,7 @@ function slotOf(item: InventoryItem): string {
 }
 
 function itemLabel(item: InventoryItem): string {
-  return `${skinName(item).replace(/^★ /, "")}${item.drop ? " · 0.0 float drop" : item.exterior ? ` · ${item.exterior}` : ""}`;
+  return `${skinName(item).replace(/^★ /, "")}${item.drop ? item.kind === "agent" ? " · drop" : " · 0.0 float drop" : item.exterior ? ` · ${item.exterior}` : ""}`;
 }
 
 const kindRank = { knife: 0, gloves: 1, agent: 2, weapon: 3 };
@@ -99,7 +99,7 @@ export function PlayerSkins() {
         <thead><tr><th>Skin</th><th>Float</th><th>Pattern</th><th>Rarity</th></tr></thead>
         <tbody>{drops.map((item) => <tr key={item.assetId}>
           <td>{item.name}</td>
-          <td>0.0</td>
+          <td>{item.kind === "agent" ? "—" : "0.0"}</td>
           <td>{item.seed ?? "—"}</td>
           <td><span className="status"><i aria-hidden="true" style={item.rarityColor ? { background: `#${item.rarityColor}` } : undefined} />{item.rarity}</span></td>
         </tr>)}</tbody>

@@ -3,6 +3,7 @@ package control
 import (
 	"cmp"
 	"context"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -15,9 +16,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// DropRules decide when a player who finished a match receives a skin. Drops
-// are always 0.0 float and only for weapons the player has no skin for yet,
-// chosen from the weapons they use most.
+// DropRules decide when a player who finished a match receives a skin. Gun
+// skins are always 0.0 float and only for weapons the player has no skin for
+// yet, chosen from the weapons they use most. Knives, gloves and agents are
+// rarer specials for types the player does not have yet.
 type DropRules struct {
 	Enabled bool `json:"enabled"`
 	// Chance is the percentage of finished matches that drop a skin.
@@ -26,7 +28,7 @@ type DropRules struct {
 	GuaranteeAfter int `json:"guaranteeAfter"`
 	// WeeklyLimit caps drops per player in any 7 days; 0 is unlimited.
 	WeeklyLimit int `json:"weeklyLimit"`
-	// Weights are relative rarity odds keyed by skins.Rarities.
+	// Weights are relative odds keyed by skins.Rarities and skins.Specials.
 	Weights  map[string]int `json:"weights"`
 	Revision int64          `json:"revision"`
 }
@@ -39,18 +41,26 @@ type SkinDrop struct {
 	Name      string    `json:"name"`
 	Rarity    string    `json:"rarity"`
 	MatchID   *string   `json:"matchId"`
+	Gifted    bool      `json:"gifted"`
 	DroppedAt time.Time `json:"droppedAt"`
 }
 
-const dropRulesColumns = `enabled,chance,guarantee_after,weekly_limit,weight_consumer,weight_industrial,weight_milspec,weight_restricted,weight_classified,weight_covert,revision`
+// dropKinds are the weight keys in roll order: gun rarities, then specials.
+var dropKinds = append(slices.Clone(skins.Rarities), skins.Specials...)
+
+const dropRulesColumns = `enabled,chance,guarantee_after,weekly_limit,weight_consumer,weight_industrial,weight_milspec,weight_restricted,weight_classified,weight_covert,weight_knife,weight_gloves,weight_agent,revision`
 
 func scanDropRules(row pgx.Row) (DropRules, error) {
 	var r DropRules
-	w := make([]int, len(skins.Rarities))
-	err := row.Scan(&r.Enabled, &r.Chance, &r.GuaranteeAfter, &r.WeeklyLimit, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5], &r.Revision)
+	w := make([]int, len(dropKinds))
+	targets := []any{&r.Enabled, &r.Chance, &r.GuaranteeAfter, &r.WeeklyLimit}
+	for i := range w {
+		targets = append(targets, &w[i])
+	}
+	err := row.Scan(append(targets, &r.Revision)...)
 	r.Weights = map[string]int{}
-	for i, rarity := range skins.Rarities {
-		r.Weights[rarity] = w[i]
+	for i, kind := range dropKinds {
+		r.Weights[kind] = w[i]
 	}
 	return r, err
 }
@@ -58,12 +68,14 @@ func scanDropRules(row pgx.Row) (DropRules, error) {
 var rarityNames = map[string]string{
 	skins.Consumer: "Consumer Grade", skins.Industrial: "Industrial Grade", skins.MilSpec: "Mil-Spec Grade",
 	skins.Restricted: "Restricted", skins.Classified: "Classified", skins.Covert: "Covert",
+	skins.Knife: "★ Covert", skins.Gloves: "★ Extraordinary", skins.AgentDrop: "Agent",
 }
 
 // rarityColors match the colors Steam gives inventory rarities.
 var rarityColors = map[string]string{
 	skins.Consumer: "b0c3d9", skins.Industrial: "5e98d9", skins.MilSpec: "4b69ff",
 	skins.Restricted: "8847ff", skins.Classified: "d32ce6", skins.Covert: "eb4b4b",
+	skins.Knife: "e4ae39", skins.Gloves: "e4ae39", skins.AgentDrop: "d32ce6",
 }
 
 // popularWeapons ranks weapons for players with no recorded weapon use when
@@ -119,11 +131,13 @@ func weaponUsage(ctx context.Context, tx pgx.Tx, steamID string) ([]weaponUse, e
 	return out, nil
 }
 
-// ownedWeapons are the weapon classes a player already has a skin for, from
-// their Steam inventory or earlier drops.
+// ownedWeapons are the weapon, knife and glove classes a player already has a
+// skin for, and their agents by skins.Agent.Key, from their Steam inventory or
+// earlier drops.
 func ownedWeapons(ctx context.Context, tx pgx.Tx, steamID string) (map[string]bool, error) {
 	owned := map[string]bool{}
-	rows, err := tx.Query(ctx, `SELECT item->>'weapon' FROM player_inventories, jsonb_array_elements(items) item WHERE steam_id=$1 AND item->>'kind'='weapon'
+	rows, err := tx.Query(ctx, `SELECT CASE WHEN item->>'kind'='agent' THEN 'agent_'||(item->>'defIndex') ELSE item->>'weapon' END
+		FROM player_inventories, jsonb_array_elements(items) item WHERE steam_id=$1
 		UNION SELECT weapon FROM player_skin_drops WHERE steam_id=$1`, steamID)
 	if err != nil {
 		return nil, err
@@ -184,26 +198,39 @@ func pickWeapon(candidates []weaponUse) string {
 	return candidates[0].weapon
 }
 
-// dropFinish rolls a rarity by the rule weights, moving to the nearest rarity
-// the weapon has (lower first) when it has no finish of the rolled one.
+// rollDropKind picks one of keys by its weight; "" when all weights are 0.
+func rollDropKind(weights map[string]int, keys []string) string {
+	total := 0
+	for _, k := range keys {
+		total += max(weights[k], 0)
+	}
+	if total <= 0 {
+		return ""
+	}
+	roll := dropRandom(total)
+	for _, k := range keys {
+		if roll -= max(weights[k], 0); roll < 0 {
+			return k
+		}
+	}
+	return ""
+}
+
+// dropFinish rolls a gun rarity by the rule weights and picks a finish.
 func dropFinish(weapon string, weights map[string]int) (skins.Finish, bool) {
+	return finishOfRarity(weapon, rollDropKind(weights, skins.Rarities), weights)
+}
+
+// finishOfRarity picks a finish of the rolled rarity, moving to the nearest
+// rarity the weapon has (lower first) when it has none of the rolled one.
+func finishOfRarity(weapon, rarity string, weights map[string]int) (skins.Finish, bool) {
 	byRarity := map[string][]skins.Finish{}
 	for _, f := range skins.Finishes(weapon) {
 		byRarity[f.Rarity] = append(byRarity[f.Rarity], f)
 	}
-	total := 0
-	for _, r := range skins.Rarities {
-		total += weights[r]
-	}
-	if total <= 0 || len(byRarity) == 0 {
+	rolled := slices.Index(skins.Rarities, rarity)
+	if rolled < 0 || len(byRarity) == 0 {
 		return skins.Finish{}, false
-	}
-	rolled, roll := 0, dropRandom(total)
-	for i, r := range skins.Rarities {
-		if roll -= weights[r]; roll < 0 {
-			rolled = i
-			break
-		}
 	}
 	order := []int{rolled}
 	for d := 1; d < len(skins.Rarities); d++ {
@@ -240,9 +267,9 @@ func grantSkinDrops(ctx context.Context, tx pgx.Tx, matchID string, steamIDs []s
 		if rolled {
 			continue
 		}
-		outcome, finish := "disabled", skins.Finish{}
+		outcome, drop := "disabled", droppedItem{}
 		if rules.Enabled {
-			outcome, finish, err = rollSkinDrop(ctx, tx, steamID, rules)
+			outcome, drop, err = rollSkinDrop(ctx, tx, steamID, rules)
 			if err != nil {
 				return err
 			}
@@ -253,49 +280,143 @@ func grantSkinDrops(ctx context.Context, tx pgx.Tx, matchID string, steamIDs []s
 		if outcome != "dropped" {
 			continue
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO player_skin_drops(steam_id,match_id,weapon,def_index,paint,name,rarity,seed) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			steamID, matchID, finish.Weapon, finish.DefIndex, finish.Paint, finish.Name, finish.Rarity, dropRandom(1001)); err != nil {
-			return err
-		}
-		// The loadout gains a choice; an open loadout editor must refresh first.
-		if _, err = tx.Exec(ctx, `INSERT INTO player_inventories(steam_id,refresh_started_at,loadout_revision) VALUES($1,'-infinity',1)
-			ON CONFLICT(steam_id) DO UPDATE SET loadout_revision=player_inventories.loadout_revision+1`, steamID); err != nil {
+		if err = storeDrop(ctx, tx, steamID, &matchID, drop, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func rollSkinDrop(ctx context.Context, tx pgx.Tx, steamID string, rules DropRules) (string, skins.Finish, error) {
+// droppedItem is a gun skin, knife, gloves or agent about to be stored. Weapon
+// is the per-player key: the weapon, knife or glove class, or the agent key.
+type droppedItem struct {
+	Kind     string
+	Weapon   string
+	DefIndex int
+	Paint    int
+	Name     string
+	Rarity   string
+}
+
+// storeDrop records a drop or gift. A gift replaces an earlier drop for the
+// same key, keeping its ID so a loadout choice follows it.
+func storeDrop(ctx context.Context, tx pgx.Tx, steamID string, matchID *string, d droppedItem, gifted bool) error {
+	seed := 0
+	if d.Kind != skins.AgentDrop {
+		seed = dropRandom(1001)
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO player_skin_drops(steam_id,match_id,weapon,def_index,paint,name,rarity,seed,kind,gifted) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		ON CONFLICT(steam_id,weapon) DO UPDATE SET match_id=EXCLUDED.match_id,def_index=EXCLUDED.def_index,paint=EXCLUDED.paint,name=EXCLUDED.name,
+		rarity=EXCLUDED.rarity,seed=EXCLUDED.seed,kind=EXCLUDED.kind,gifted=EXCLUDED.gifted,dropped_at=now()`,
+		steamID, matchID, d.Weapon, d.DefIndex, d.Paint, d.Name, d.Rarity, seed, d.Kind, gifted)
+	if err != nil {
+		return err
+	}
+	// The loadout gains a choice; an open loadout editor must refresh first.
+	_, err = tx.Exec(ctx, `INSERT INTO player_inventories(steam_id,refresh_started_at,loadout_revision) VALUES($1,'-infinity',1)
+		ON CONFLICT(steam_id) DO UPDATE SET loadout_revision=player_inventories.loadout_revision+1`, steamID)
+	return err
+}
+
+func gunDrop(f skins.Finish) droppedItem {
+	return droppedItem{Kind: "weapon", Weapon: f.Weapon, DefIndex: f.DefIndex, Paint: f.Paint, Name: f.Name, Rarity: f.Rarity}
+}
+
+func specialDrop(f skins.Finish) droppedItem {
+	return droppedItem{Kind: f.Rarity, Weapon: f.Weapon, DefIndex: f.DefIndex, Paint: f.Paint, Name: f.Name, Rarity: f.Rarity}
+}
+
+func agentDrop(a skins.Agent) droppedItem {
+	return droppedItem{Kind: skins.AgentDrop, Weapon: a.Key(), DefIndex: a.DefIndex, Name: a.Name, Rarity: skins.AgentDrop}
+}
+
+// unownedSpecials lists the knives or gloves of every class the player has
+// none of, or the agents they do not have.
+func unownedSpecials(kind string, owned map[string]bool) []droppedItem {
+	out := []droppedItem{}
+	if kind == skins.AgentDrop {
+		for _, a := range skins.Agents() {
+			if !owned[a.Key()] {
+				out = append(out, agentDrop(a))
+			}
+		}
+		return out
+	}
+	for _, f := range skins.SpecialFinishes(kind) {
+		if !owned[f.Weapon] {
+			out = append(out, specialDrop(f))
+		}
+	}
+	return out
+}
+
+// pickSpecial picks a class uniformly, then one of its finishes, so knife
+// types with many finishes are not favoured.
+func pickSpecial(pool []droppedItem) droppedItem {
+	classes := []string{}
+	for _, d := range pool {
+		if !slices.Contains(classes, d.Weapon) {
+			classes = append(classes, d.Weapon)
+		}
+	}
+	class := classes[dropRandom(len(classes))]
+	pool = slices.DeleteFunc(slices.Clone(pool), func(d droppedItem) bool { return d.Weapon != class })
+	return pool[dropRandom(len(pool))]
+}
+
+func rollSkinDrop(ctx context.Context, tx pgx.Tx, steamID string, rules DropRules) (string, droppedItem, error) {
 	var recent, unlucky int
-	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM player_skin_drops WHERE steam_id=$1 AND dropped_at>now()-interval '7 days')::int,
+	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM player_skin_drops WHERE steam_id=$1 AND NOT gifted AND dropped_at>now()-interval '7 days')::int,
 		(SELECT count(*) FROM skin_drop_rolls WHERE steam_id=$1 AND outcome='unlucky' AND rolled_at>COALESCE((SELECT max(rolled_at) FROM skin_drop_rolls WHERE steam_id=$1 AND outcome='dropped'),'-infinity'))::int`,
 		steamID).Scan(&recent, &unlucky)
 	if err != nil {
-		return "", skins.Finish{}, err
+		return "", droppedItem{}, err
 	}
 	if rules.WeeklyLimit > 0 && recent >= rules.WeeklyLimit {
-		return "limit", skins.Finish{}, nil
+		return "limit", droppedItem{}, nil
 	}
 	owned, err := ownedWeapons(ctx, tx, steamID)
 	if err != nil {
-		return "", skins.Finish{}, err
+		return "", droppedItem{}, err
 	}
 	candidates, err := dropCandidates(ctx, tx, steamID, owned)
 	if err != nil {
-		return "", skins.Finish{}, err
+		return "", droppedItem{}, err
 	}
+	// Only what the player can still receive takes part in the roll.
+	weights := maps.Clone(rules.Weights)
 	if len(candidates) == 0 {
-		return "complete", skins.Finish{}, nil
+		for _, r := range skins.Rarities {
+			weights[r] = 0
+		}
+	}
+	pools := map[string][]droppedItem{}
+	for _, kind := range skins.Specials {
+		if weights[kind] > 0 {
+			if pools[kind] = unownedSpecials(kind, owned); len(pools[kind]) == 0 {
+				weights[kind] = 0
+			}
+		}
+	}
+	if !slices.ContainsFunc(dropKinds, func(k string) bool { return weights[k] > 0 }) {
+		return "complete", droppedItem{}, nil
 	}
 	if !(rules.GuaranteeAfter > 0 && unlucky >= rules.GuaranteeAfter) && dropRandom(100) >= rules.Chance {
-		return "unlucky", skins.Finish{}, nil
+		return "unlucky", droppedItem{}, nil
 	}
-	finish, ok := dropFinish(pickWeapon(candidates), rules.Weights)
+	weapon := ""
+	if len(candidates) > 0 {
+		weapon = pickWeapon(candidates)
+	}
+	kind := rollDropKind(weights, dropKinds)
+	if pool := pools[kind]; len(pool) > 0 {
+		return "dropped", pickSpecial(pool), nil
+	}
+	finish, ok := finishOfRarity(weapon, kind, weights)
 	if !ok {
-		return "complete", skins.Finish{}, nil
+		return "complete", droppedItem{}, nil
 	}
-	return "dropped", finish, nil
+	return "dropped", gunDrop(finish), nil
 }
 
 // matchDropPlayers are the players who finished the match: those the server
@@ -326,7 +447,7 @@ func recordWeaponStats(ctx context.Context, tx pgx.Tx, matchID string, players [
 func dropItems(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, steamID string) ([]InventoryItem, error) {
-	rows, err := q.Query(ctx, `SELECT id,weapon,def_index,paint,name,rarity,seed FROM player_skin_drops WHERE steam_id=$1 ORDER BY name,id`, steamID)
+	rows, err := q.Query(ctx, `SELECT id,kind,weapon,def_index,paint,name,rarity,seed FROM player_skin_drops WHERE steam_id=$1 ORDER BY name,id`, steamID)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +455,7 @@ func dropItems(ctx context.Context, q interface {
 	items := []InventoryItem{}
 	for rows.Next() {
 		var d storedDrop
-		if err = rows.Scan(&d.ID, &d.Weapon, &d.DefIndex, &d.Paint, &d.Name, &d.Rarity, &d.Seed); err != nil {
+		if err = rows.Scan(&d.ID, &d.Kind, &d.Weapon, &d.DefIndex, &d.Paint, &d.Name, &d.Rarity, &d.Seed); err != nil {
 			return nil, err
 		}
 		items = append(items, d.item())
@@ -355,7 +476,7 @@ func (a *API) skinDrops(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	rows, err := tx.Query(ctx, `SELECT 'd'||d.id,d.steam_id,COALESCE(NULLIF(p.game_name,''),d.steam_id),d.name,d.rarity,d.match_id,d.dropped_at
+	rows, err := tx.Query(ctx, `SELECT 'd'||d.id,d.steam_id,COALESCE(NULLIF(p.game_name,''),d.steam_id),d.name,d.rarity,d.match_id,d.gifted,d.dropped_at
 		FROM player_skin_drops d JOIN players p ON p.steam_id=d.steam_id ORDER BY d.dropped_at DESC,d.id DESC LIMIT 50`)
 	if err != nil {
 		internal(w, err)
@@ -363,7 +484,7 @@ func (a *API) skinDrops(w http.ResponseWriter, r *http.Request) {
 	}
 	recent, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (SkinDrop, error) {
 		var d SkinDrop
-		err := row.Scan(&d.ID, &d.SteamID, &d.Player, &d.Name, &d.Rarity, &d.MatchID, &d.DroppedAt)
+		err := row.Scan(&d.ID, &d.SteamID, &d.Player, &d.Name, &d.Rarity, &d.MatchID, &d.Gifted, &d.DroppedAt)
 		return d, err
 	})
 	if err != nil {
@@ -379,23 +500,25 @@ func (a *API) setSkinDropRules(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	total, valid := 0, in.Revision >= 0 && in.Chance >= 0 && in.Chance <= 100 && in.GuaranteeAfter >= 0 && in.GuaranteeAfter <= 50 && in.WeeklyLimit >= 0 && in.WeeklyLimit <= 50 && len(in.Weights) == len(skins.Rarities)
-	for _, rarity := range skins.Rarities {
-		weight, ok := in.Weights[rarity]
+	total, valid := 0, in.Revision >= 0 && in.Chance >= 0 && in.Chance <= 100 && in.GuaranteeAfter >= 0 && in.GuaranteeAfter <= 50 && in.WeeklyLimit >= 0 && in.WeeklyLimit <= 50 && len(in.Weights) == len(dropKinds)
+	for _, kind := range dropKinds {
+		weight, ok := in.Weights[kind]
 		valid = valid && ok && weight >= 0 && weight <= 10000
-		total += weight
+		if slices.Contains(skins.Rarities, kind) {
+			total += weight
+		}
 	}
 	if !valid || total == 0 {
-		fail(w, 400, "Chance is 0–100, the guarantee and weekly limit 0–50, and rarity weights 0–10000 with at least one above 0")
+		fail(w, 400, "Chance is 0–100, the guarantee and weekly limit 0–50, and weights 0–10000 with at least one gun rarity above 0")
 		return
 	}
-	weights := make([]any, len(skins.Rarities))
-	for i, rarity := range skins.Rarities {
-		weights[i] = in.Weights[rarity]
+	weights := make([]any, len(dropKinds))
+	for i, kind := range dropKinds {
+		weights[i] = in.Weights[kind]
 	}
 	ctx := r.Context()
 	tag, err := a.DB.Exec(ctx, `UPDATE skin_drop_rules SET enabled=$1,chance=$2,guarantee_after=$3,weekly_limit=$4,weight_consumer=$5,weight_industrial=$6,weight_milspec=$7,
-		weight_restricted=$8,weight_classified=$9,weight_covert=$10,revision=revision+1 WHERE revision=$11`,
+		weight_restricted=$8,weight_classified=$9,weight_covert=$10,weight_knife=$11,weight_gloves=$12,weight_agent=$13,revision=revision+1 WHERE revision=$14`,
 		append([]any{in.Enabled, in.Chance, in.GuaranteeAfter, in.WeeklyLimit}, append(weights, in.Revision)...)...)
 	if err != nil {
 		internal(w, err)
@@ -403,6 +526,101 @@ func (a *API) setSkinDropRules(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() == 0 {
 		fail(w, 409, "The drop rules changed; review them and try again")
+		return
+	}
+	a.skinDrops(w, r)
+}
+
+// SkinCatalogue lists the names an administrator can give, per kind.
+type SkinCatalogue struct {
+	Knife  []string `json:"knife"`
+	Gloves []string `json:"gloves"`
+	Agent  []string `json:"agent"`
+	Weapon []string `json:"weapon"`
+}
+
+var skinCatalogue = func() SkinCatalogue {
+	c := SkinCatalogue{}
+	for _, f := range skins.SpecialFinishes(skins.Knife) {
+		c.Knife = append(c.Knife, f.Name)
+	}
+	for _, f := range skins.SpecialFinishes(skins.Gloves) {
+		c.Gloves = append(c.Gloves, f.Name)
+	}
+	for _, a := range skins.Agents() {
+		c.Agent = append(c.Agent, a.Name)
+	}
+	for _, f := range skins.AllFinishes() {
+		c.Weapon = append(c.Weapon, f.Name)
+	}
+	return c
+}()
+
+func (a *API) skinCatalogue(w http.ResponseWriter, r *http.Request) {
+	respond(w, 200, skinCatalogue)
+}
+
+// catalogueItem finds a giftable item by kind and exact name.
+func catalogueItem(kind, name string) (droppedItem, bool) {
+	switch kind {
+	case skins.Knife, skins.Gloves:
+		for _, f := range skins.SpecialFinishes(kind) {
+			if f.Name == name {
+				return specialDrop(f), true
+			}
+		}
+	case skins.AgentDrop:
+		if a, ok := skins.AgentByName(name); ok {
+			return agentDrop(a), true
+		}
+	case "weapon":
+		for _, f := range skins.AllFinishes() {
+			if f.Name == name {
+				return gunDrop(f), true
+			}
+		}
+	}
+	return droppedItem{}, false
+}
+
+// giveSkin gives a player any gun skin, knife, gloves or agent as a 0.0 float
+// drop. It replaces their earlier drop of the same weapon, knife or glove type,
+// or agent, and does not count towards the weekly drop limit.
+func (a *API) giveSkin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		SteamID string `json:"steamId"`
+		Kind    string `json:"kind"`
+		Name    string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	item, ok := catalogueItem(in.Kind, in.Name)
+	if !ok {
+		fail(w, 400, "Choose a knife, gloves, agent or gun skin from the list")
+		return
+	}
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM players WHERE steam_id=$1)`, in.SteamID).Scan(&exists); err != nil {
+		internal(w, err)
+		return
+	}
+	if !exists {
+		fail(w, 404, "Player not found")
+		return
+	}
+	if err = storeDrop(ctx, tx, in.SteamID, nil, item, true); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		internal(w, err)
 		return
 	}
 	a.skinDrops(w, r)

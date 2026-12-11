@@ -1190,7 +1190,7 @@ function ManagementApp() {
           </section>}
           {view === "teams" && <section className="match-rooms" aria-labelledby="teams-heading"><div className="page-heading"><h1 id="teams-heading">Teams</h1></div><p className="small muted">Captains manage their own teams from the public page. Invite codes expire after 24 hours; roster size is capped at five.</p>{snapshot ? <TeamDirectory teams={snapshot.teams || []} /> : <p role="status">Loading teams…</p>}</section>}
           {view === "access-requests" && <AccessRequests token={token} />}
-          {view === "skin-drops" && <SkinDrops token={token} />}
+          {view === "skin-drops" && <SkinDrops token={token} players={players} />}
         </main>
       </div>
       {notice && (
