@@ -9,14 +9,14 @@ import (
 	"testing"
 )
 
-var loadoutItems = []InventoryItem{
+var testLoadoutItems = []InventoryItem{
 	{AssetID: "1", Name: "★ Karambit | Fade (Factory New)", Kind: "knife", Weapon: "weapon_knife_karambit"},
 	{AssetID: "2", Name: "AK-47 | Asiimov (Field-Tested)", Kind: "weapon", Weapon: "weapon_ak47"},
 	{AssetID: "3", Name: "StatTrak™ AK-47 | Redline (Field-Tested)", Kind: "weapon", Weapon: "weapon_ak47"},
 }
 
 func TestEffectiveLoadoutDefaultsToTheFirstSkin(t *testing.T) {
-	got := effectiveLoadout(loadoutItems, []loadoutChoice{{Team: "t", Slot: "weapon_ak47", AssetID: "3"}, {Team: "ct", Slot: "knife", AssetID: ""}, {Team: "ct", Slot: "weapon_ak47", AssetID: "9"}})
+	got := effectiveLoadout(testLoadoutItems, []loadoutChoice{{Team: "t", Slot: "weapon_ak47", AssetID: "3"}, {Team: "ct", Slot: "knife", AssetID: ""}, {Team: "ct", Slot: "weapon_ak47", AssetID: "9"}})
 	want := []LoadoutEntry{
 		{Slot: "knife", Label: "Knife", Team: "ct", AssetID: "", Chosen: true},
 		{Slot: "knife", Label: "Knife", Team: "t", AssetID: "1"},
@@ -33,7 +33,7 @@ func TestPlayerLoadoutChoices(t *testing.T) {
 	ctx := t.Context()
 	const player = "76561198154367261"
 	token := strings.Repeat("s", 52)
-	items, _ := json.Marshal(loadoutItems)
+	items, _ := json.Marshal(testLoadoutItems)
 	if _, err := a.DB.Exec(ctx, `INSERT INTO players(steam_id) VALUES($1)`, player); err != nil {
 		t.Fatal(err)
 	}

@@ -47,6 +47,16 @@ func (a *API) editMatchResult(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	if !in.Clear {
+		players, err := matchDropPlayers(ctx, tx, r.PathValue("id"))
+		if err == nil {
+			err = grantSkinDrops(ctx, tx, r.PathValue("id"), players)
+		}
+		if err != nil {
+			internal(w, err)
+			return
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		internal(w, err)
 		return

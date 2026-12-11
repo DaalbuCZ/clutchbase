@@ -1,15 +1,17 @@
 package control
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// LoadoutEntry is the skin a player uses in one slot for one team. AssetID ''
+// LoadoutEntry is the skin a player uses in one slot for one team. AssetID ”
 // means the default item. Chosen is false when the first inventory skin for the
 // slot applies because the player has not chosen one, or their choice is gone.
 type LoadoutEntry struct {
@@ -46,6 +48,15 @@ func slotLabel(slot string, item InventoryItem) string {
 	}
 	name, _, _ := strings.Cut(item.Name, " | ")
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(name, "Souvenir "), "StatTrak™ "))
+}
+
+// loadoutItems orders Steam items and drops the way the loadout lists slots.
+func loadoutItems(items, drops []InventoryItem) []InventoryItem {
+	all := append(slices.Clone(items), drops...)
+	slices.SortStableFunc(all, func(x, y InventoryItem) int {
+		return cmp.Or(cmp.Compare(inventoryKindRank[x.Kind], inventoryKindRank[y.Kind]), strings.Compare(x.Name, y.Name), strings.Compare(x.AssetID, y.AssetID))
+	})
+	return all
 }
 
 // effectiveLoadout lists every slot the inventory can fill, in item order, for
@@ -127,6 +138,12 @@ func (a *API) setPlayerLoadout(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	drops, err := dropItems(ctx, tx, p.SteamID)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	items = append(items, drops...)
 	slotOwned, assetOwned := false, in.AssetID == nil || *in.AssetID == ""
 	for _, item := range items {
 		if loadoutSlot(item) == in.Slot {

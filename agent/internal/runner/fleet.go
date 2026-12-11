@@ -37,6 +37,7 @@ type Fleet struct {
 	entries             map[string]*fleetEntry
 	release             func()
 	supportsResultStats bool
+	supportsWeaponStats bool
 	buildMu             sync.Mutex
 	latestBuild         string
 	buildCheckedAt      time.Time
@@ -100,6 +101,7 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		}
 	}
 	f.supportsResultStats = desired.SupportsResultStats
+	f.supportsWeaponStats = desired.SupportsWeaponStats
 	for _, s := range desired.Servers {
 		entry := f.entries[s.ID]
 		if entry == nil || entry.runner == nil {
@@ -126,7 +128,7 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		if s.Remove {
 			if !entry.removed {
 				if managed, ok := entry.runner.(*Managed); ok {
-					if managed.Manager.PendingMatchResult(managed.Name, true) != nil {
+					if managed.Manager.PendingMatchResult(managed.Name, true, true) != nil {
 						applyErr = errors.New("a match result is awaiting acknowledgement")
 					} else {
 						managed.Close()
@@ -222,7 +224,7 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 					report.GameBuildCheckedAt = checked.UnixMilli()
 				}
 			}
-			report.MatchResult = f.manager.PendingMatchResult("s-"+strings.ToLower(id), f.supportsResultStats)
+			report.MatchResult = f.manager.PendingMatchResult("s-"+strings.ToLower(id), f.supportsResultStats, f.supportsWeaponStats)
 		}
 		if entry.lastError != "" {
 			report.Error = entry.lastError
@@ -263,7 +265,7 @@ func (f *Fleet) scheduleBuildCheck() {
 	}()
 }
 
-func (f *Fleet) ConnectionFailed() { f.supportsResultStats = false }
+func (f *Fleet) ConnectionFailed() { f.supportsResultStats, f.supportsWeaponStats = false, false }
 
 func (f *Fleet) Close() {
 	f.buildMu.Lock()

@@ -532,6 +532,18 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+				if err = recordWeaponStats(r.Context(), tx, matchID, result.Players); err != nil {
+					internal(w, err)
+					return
+				}
+				players, err := matchDropPlayers(r.Context(), tx, matchID)
+				if err == nil {
+					err = grantSkinDrops(r.Context(), tx, matchID, players)
+				}
+				if err != nil {
+					internal(w, err)
+					return
+				}
 			}
 			var accepted bool
 			if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM match_rooms WHERE host_id=$1 AND load_command_id=$2 AND load_fence_required AND reported_ct=$3 AND reported_t=$4 AND reported_team1_score IS NOT DISTINCT FROM $7 AND reported_team2_score IS NOT DISTINCT FROM $8 AND (reported_payload=$5::jsonb OR (reported_payload IS NULL AND $6=0)))`, server.ID, result.SetupID, result.CT, result.T, string(payload), len(result.Players), result.Team1Score, result.Team2Score).Scan(&accepted); err != nil {
@@ -597,7 +609,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	out := protocol.MachineDesired{SupportsResultStats: true, Servers: []protocol.ServerDesired{}}
+	out := protocol.MachineDesired{SupportsResultStats: true, SupportsWeaponStats: true, Servers: []protocol.ServerDesired{}}
 	for rows.Next() {
 		var s protocol.ServerDesired
 		var whitelist []string

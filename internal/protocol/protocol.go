@@ -460,6 +460,50 @@ type ReportedPlayer struct {
 	Kills   int    `json:"kills"`
 	Deaths  int    `json:"deaths"`
 	Assists int    `json:"assists"`
+	// Weapons lists live-phase kills and damage per weapon, sorted by weapon.
+	Weapons []WeaponStat `json:"weapons,omitempty"`
+}
+
+// WeaponStat is what one player did with one weapon, named as the game's
+// player_death event names it ("ak47", "usp_silencer").
+type WeaponStat struct {
+	Weapon string `json:"weapon"`
+	Kills  int    `json:"kills"`
+	Damage int    `json:"damage"`
+}
+
+// MaxReportedWeapons bounds the weapons reported per player.
+const MaxReportedWeapons = 48
+
+func validWeaponName(name string) bool {
+	if len(name) == 0 || len(name) > 40 {
+		return false
+	}
+	for _, c := range name {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func (p ReportedPlayer) Equal(other ReportedPlayer) bool {
+	return p.SteamID == other.SteamID && p.Kills == other.Kills && p.Deaths == other.Deaths && p.Assists == other.Assists && slices.Equal(p.Weapons, other.Weapons)
+}
+
+// WithoutWeapons is the result as a control plane without weapon statistics
+// receives and acknowledges it.
+func (r MatchResult) WithoutWeapons() MatchResult {
+	if len(r.Players) == 0 {
+		return r
+	}
+	players := make([]ReportedPlayer, len(r.Players))
+	for i, p := range r.Players {
+		p.Weapons = nil
+		players[i] = p
+	}
+	r.Players = players
+	return r
 }
 
 func (r *MatchResult) Valid() bool {
@@ -470,15 +514,20 @@ func (r *MatchResult) Valid() bool {
 		return false
 	}
 	for i, p := range r.Players {
-		if ValidateWhitelist([]string{p.SteamID}) != nil || (i > 0 && r.Players[i-1].SteamID >= p.SteamID) || p.Kills < 0 || p.Kills > 999 || p.Deaths < 0 || p.Deaths > 999 || p.Assists < 0 || p.Assists > 999 {
+		if ValidateWhitelist([]string{p.SteamID}) != nil || (i > 0 && r.Players[i-1].SteamID >= p.SteamID) || p.Kills < 0 || p.Kills > 999 || p.Deaths < 0 || p.Deaths > 999 || p.Assists < 0 || p.Assists > 999 || len(p.Weapons) > MaxReportedWeapons {
 			return false
+		}
+		for j, w := range p.Weapons {
+			if !validWeaponName(w.Weapon) || (j > 0 && p.Weapons[j-1].Weapon >= w.Weapon) || w.Kills < 0 || w.Kills > 999 || w.Damage < 0 || w.Damage > 99999 {
+				return false
+			}
 		}
 	}
 	return true
 }
 
 func (r MatchResult) Equal(other MatchResult) bool {
-	return r.SetupID == other.SetupID && r.CT == other.CT && r.T == other.T && sameInt(r.Team1Score, other.Team1Score) && sameInt(r.Team2Score, other.Team2Score) && slices.Equal(r.Players, other.Players)
+	return r.SetupID == other.SetupID && r.CT == other.CT && r.T == other.T && sameInt(r.Team1Score, other.Team1Score) && sameInt(r.Team2Score, other.Team2Score) && slices.EqualFunc(r.Players, other.Players, ReportedPlayer.Equal)
 }
 
 func sameInt(a, b *int) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
@@ -505,7 +554,9 @@ type MachineReport struct {
 }
 
 type MachineDesired struct {
-	SupportsResultStats bool            `json:"supportsResultStats,omitempty"`
+	SupportsResultStats bool `json:"supportsResultStats,omitempty"`
+	// SupportsWeaponStats lets the agent send per-weapon statistics in results.
+	SupportsWeaponStats bool            `json:"supportsWeaponStats,omitempty"`
 	Servers             []ServerDesired `json:"servers"`
 }
 

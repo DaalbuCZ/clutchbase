@@ -3,9 +3,9 @@ import { RefreshCw } from "lucide-react";
 import { APIError, request } from "./api";
 import { Button } from "./ui";
 
-export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves"; weapon?: string; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean };
+export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves"; weapon?: string; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number };
 export type LoadoutEntry = { slot: string; label: string; team: "ct" | "t"; assetId: string; chosen: boolean };
-export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number };
+export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; drops?: InventoryItem[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number };
 
 const kindLabel = { knife: "Knife", gloves: "Gloves", weapon: "Weapon" };
 
@@ -19,7 +19,13 @@ function slotOf(item: InventoryItem): string {
 }
 
 function itemLabel(item: InventoryItem): string {
-  return `${skinName(item).replace(/^★ /, "")}${item.exterior ? ` · ${item.exterior}` : ""}`;
+  return `${skinName(item).replace(/^★ /, "")}${item.drop ? " · 0.0 float drop" : item.exterior ? ` · ${item.exterior}` : ""}`;
+}
+
+const kindRank = { knife: 0, gloves: 1, weapon: 2 };
+// The order the server picks the automatic skin in: kind, name, then ID.
+function byLoadoutOrder(a: InventoryItem, b: InventoryItem): number {
+  return kindRank[a.kind] - kindRank[b.kind] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.assetId < b.assetId ? -1 : a.assetId > b.assetId ? 1 : 0);
 }
 
 function when(value: string | null): string {
@@ -55,6 +61,8 @@ export function PlayerSkins() {
     } finally { setBusy(false); }
   }
   const slots = inventory ? [...new Set(inventory.loadout.map((entry) => entry.slot))] : [];
+  const drops = inventory?.drops ?? [];
+  const choices = inventory ? [...inventory.items, ...drops].sort(byLoadoutOrder) : [];
   return <section aria-label="Skins">
     <div className="heading-actions">
       <Button icon={RefreshCw} disabled={busy || !inventory} onClick={() => void refresh()}>{busy ? "Reading Steam inventory…" : inventory?.checkedAt ? "Refresh from Steam" : "Read Steam inventory"}</Button>
@@ -68,7 +76,7 @@ export function PlayerSkins() {
       {slots.length > 0 && <div className="fleet-table-wrap"><table className="fleet-table">
         <thead><tr><th>Slot</th><th>CT</th><th>T</th></tr></thead>
         <tbody>{slots.map((slot) => {
-          const owned = inventory.items.filter((item) => slotOf(item) === slot);
+          const owned = choices.filter((item) => slotOf(item) === slot);
           return <tr key={slot}>
             <td>{inventory.loadout.find((entry) => entry.slot === slot)?.label}</td>
             {(["ct", "t"] as const).map((team) => {
@@ -82,6 +90,15 @@ export function PlayerSkins() {
           </tr>;
         })}</tbody>
       </table></div>}
+      {drops.length > 0 && <details><summary>Drops · {drops.length} skins</summary><div className="fleet-table-wrap"><table className="fleet-table">
+        <thead><tr><th>Skin</th><th>Float</th><th>Pattern</th><th>Rarity</th></tr></thead>
+        <tbody>{drops.map((item) => <tr key={item.assetId}>
+          <td>{item.name}</td>
+          <td>0.0</td>
+          <td>{item.seed ?? "—"}</td>
+          <td><span className="status"><i aria-hidden="true" style={item.rarityColor ? { background: `#${item.rarityColor}` } : undefined} />{item.rarity}</span></td>
+        </tr>)}</tbody>
+      </table></div></details>}
       {inventory.itemsAt && (inventory.items.length === 0 ? <p className="muted">No weapon, knife or glove skins in your inventory.</p> : <details><summary>Inventory · {inventory.items.length} skins</summary><div className="fleet-table-wrap"><table className="fleet-table">
         <thead><tr><th>Skin</th><th>Type</th><th>Exterior</th><th>Rarity</th></tr></thead>
         <tbody>{inventory.items.map((item) => <tr key={item.assetId}>

@@ -14,7 +14,7 @@ namespace ClutchbaseAccess;
 public sealed class ClutchbaseAccess : BasePlugin
 {
     public override string ModuleName => "Clutchbase Access";
-    public override string ModuleVersion => "0.3.15";
+    public override string ModuleVersion => "0.3.16";
     public override string ModuleAuthor => "Clutchbase";
     public override string ModuleDescription => "Local runtime whitelist evidence; keeps password fallback.";
 
@@ -30,11 +30,35 @@ public sealed class ClutchbaseAccess : BasePlugin
     private string pendingControlID = "";
     private DateTimeOffset pendingControlAt;
     private string liveSetupID = "";
+    private string trackingPhase = "";
+    private readonly WeaponTally weapons = new();
 
     public override void Load(bool hotReload)
     {
         directory = Path.Join(Server.GameDirectory, "csgo", "cfg", "ClutchbaseAccess");
         AddTimer(1.0f, Publish, TimerFlags.REPEAT);
+        RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
+        RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
+    }
+
+    // Only enemy kills and damage by connected players during the live phase count.
+    private string? Opponent(CCSPlayerController? attacker, CCSPlayerController? victim)
+    {
+        if (trackingPhase != "live" || weapons.SetupId == "" || attacker == null || victim == null || !attacker.IsValid || !victim.IsValid ||
+            attacker.IsBot || attacker.IsHLTV || attacker == victim || attacker.TeamNum == victim.TeamNum) return null;
+        return attacker.SteamID.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private HookResult OnPlayerDeath(EventPlayerDeath e, GameEventInfo info)
+    {
+        try { if (Opponent(e.Attacker, e.Userid) is string steam) weapons.Add(steam, e.Weapon, 1, 0); } catch (Exception) { }
+        return HookResult.Continue;
+    }
+
+    private HookResult OnPlayerHurt(EventPlayerHurt e, GameEventInfo info)
+    {
+        try { if (Opponent(e.Attacker, e.Userid) is string steam) weapons.Add(steam, e.Weapon, 0, e.DmgHealth); } catch (Exception) { }
+        return HookResult.Continue;
     }
 
     private void Publish()
@@ -81,6 +105,7 @@ public sealed class ClutchbaseAccess : BasePlugin
             string phase = verified && RuntimeEvidence.Mode(matchzy?.Plugin,matchzy?.State.ToString()??"",matchzy?.Plugin?.ModuleVersion??"")=="match"
                 ? RuntimeEvidence.MatchPhase(matchzy?.Plugin,matchzy?.State.ToString()??"",matchzy?.Plugin?.ModuleVersion??"") : "unknown";
             if (verified) CaptureFinishedMatch(matchzy?.Plugin, matchzy?.State.ToString() ?? "", matchzy?.Plugin?.ModuleVersion ?? "", phase);
+            else trackingPhase = "";
             long publishedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             LiveMapScore? liveScore = null;
             if (verified && (phase == "live" || phase == "paused")) {
@@ -130,7 +155,8 @@ public sealed class ClutchbaseAccess : BasePlugin
     private void CaptureFinishedMatch(object? plugin, string state, string version, string phase)
     {
         string active = RuntimeEvidence.ActiveMatchSetupId(plugin, state, version);
-        if ((phase == "live" || phase == "paused") && active != "") liveSetupID = active;
+        if ((phase == "live" || phase == "paused") && active != "") { liveSetupID = active; weapons.Begin(active); }
+        trackingPhase = active != "" && active == liveSetupID ? phase : "";
         if (active == "" || active != liveSetupID || plugin?.GetType().GetField("seriesEnded")?.GetValue(plugin) is not true) return;
         int? ct = null, t = null;
         foreach (var team in Utilities.FindAllEntitiesByDesignerName<CCSTeam>("cs_team_manager")) {
@@ -168,7 +194,7 @@ public sealed class ClutchbaseAccess : BasePlugin
                     if (!roster.Contains(steam) || players.ContainsKey(steam)) continue;
                     var stats = player.ActionTrackingServices.MatchStats;
                     if (stats.Kills is < 0 or > 999 || stats.Deaths is < 0 or > 999 || stats.Assists is < 0 or > 999) continue;
-                    players.Add(steam, new ReportedPlayer(steam, stats.Kills, stats.Deaths, stats.Assists));
+                    players.Add(steam, new ReportedPlayer(steam, stats.Kills, stats.Deaths, stats.Assists, weapons.SetupId == setupId ? weapons.For(steam) : null));
                 } catch (Exception) { /* A missing player does not invalidate the team score. */ }
             }
             return players.Count == 0 ? null : players.Values.OrderBy(p => p.SteamId, StringComparer.Ordinal).ToArray();

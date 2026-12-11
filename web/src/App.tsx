@@ -12,6 +12,7 @@ import { MatchHistory } from "./MatchHistory";
 import { Statistics } from "./Statistics";
 import { Leaderboard } from "./Leaderboard";
 import { Reports } from "./Reports";
+import { SkinDrops } from "./SkinDrops";
 import { MachineResources } from "./MachineResources";
 import { MachineStrip } from "./MachineStrip";
 import { ReporterInventory } from "./ReporterInventory";
@@ -47,7 +48,7 @@ import { TournamentCancellation } from "./TournamentCancellation";
 import { TournamentStandings } from "./TournamentStandings";
 import { useView } from "./view";
 
-const managementViews = ["overview", "servers", "matches", "tournaments", "schedule", "history", "players", "teams", "stats", "leaderboard", "reports", "access-requests"] as const;
+const managementViews = ["overview", "servers", "matches", "tournaments", "schedule", "history", "players", "teams", "stats", "leaderboard", "reports", "access-requests", "skin-drops"] as const;
 
 const Mark = BrandMark;
 function mapName(map: string) {
@@ -693,6 +694,7 @@ function ManagementApp() {
           <button className={`nav-item nav-button ${view === "schedule" ? "selected" : ""}`} aria-current={view === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
           <button className={`nav-item nav-button ${view === "reports" ? "selected" : ""}`} aria-current={view === "reports" ? "page" : undefined} onClick={() => setView("reports")}>Reports</button>
           <button className={`nav-item nav-button ${view === "access-requests" ? "selected" : ""}`} aria-current={view === "access-requests" ? "page" : undefined} onClick={() => setView("access-requests")}>Access requests</button>
+          <button className={`nav-item nav-button ${view === "skin-drops" ? "selected" : ""}`} aria-current={view === "skin-drops" ? "page" : undefined} onClick={() => setView("skin-drops")}>Skin drops</button>
         </nav>
         <a className="nav-item" href="/play">Player view</a>
         <Button variant="ghost" className="logout" onClick={signOut}>Sign out</Button>
@@ -1186,6 +1188,7 @@ function ManagementApp() {
           </section>}
           {view === "teams" && <section className="match-rooms" aria-labelledby="teams-heading"><div className="page-heading"><h1 id="teams-heading">Teams</h1></div><p className="small muted">Captains manage their own teams from the public page. Invite codes expire after 24 hours; roster size is capped at five.</p>{snapshot ? <TeamDirectory teams={snapshot.teams || []} /> : <p role="status">Loading teams…</p>}</section>}
           {view === "access-requests" && <AccessRequests token={token} />}
+          {view === "skin-drops" && <SkinDrops token={token} />}
         </main>
       </div>
       {notice && (

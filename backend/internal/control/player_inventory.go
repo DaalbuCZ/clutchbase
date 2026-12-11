@@ -46,6 +46,9 @@ type InventoryItem struct {
 	// DefIndex and PaintKit are set when the name maps to exactly one finish.
 	DefIndex int `json:"defIndex,omitempty"`
 	PaintKit int `json:"paintKit,omitempty"`
+	// Drop marks a Clutchbase skin dropped after a match: 0.0 float with Seed.
+	Drop bool `json:"drop,omitempty"`
+	Seed *int `json:"seed,omitempty"`
 }
 
 type playerInventory struct {
@@ -54,7 +57,9 @@ type playerInventory struct {
 	Total     int             `json:"total"`
 	ItemsAt   *time.Time      `json:"itemsAt"`
 	CheckedAt *time.Time      `json:"checkedAt"`
-	// Loadout is the effective choice per slot and team, derived from Items.
+	// Drops are the player's Clutchbase skins from finished matches.
+	Drops []InventoryItem `json:"drops"`
+	// Loadout is the effective choice per slot and team, from Items and Drops.
 	Loadout         []LoadoutEntry `json:"loadout"`
 	LoadoutRevision int64          `json:"loadoutRevision"`
 }
@@ -196,10 +201,14 @@ func (a *API) fetchInventory(ctx context.Context, steamID string) ([]InventoryIt
 }
 
 func (a *API) readInventory(ctx context.Context, steamID string) (playerInventory, error) {
-	inv := playerInventory{Items: []InventoryItem{}, Loadout: []LoadoutEntry{}}
+	inv := playerInventory{Items: []InventoryItem{}, Drops: []InventoryItem{}, Loadout: []LoadoutEntry{}}
 	var raw, chosen []byte
-	// One statement, so the items and the choices come from the same snapshot.
-	err := a.DB.QueryRow(ctx, `SELECT status,items,total,items_at,checked_at,loadout_revision,
+	tx, err := a.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return inv, err
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `SELECT status,items,total,items_at,checked_at,loadout_revision,
 		COALESCE((SELECT jsonb_agg(jsonb_build_object('team',team,'slot',slot,'assetId',asset_id)) FROM player_loadouts l WHERE l.steam_id=i.steam_id),'[]')
 		FROM player_inventories i WHERE steam_id=$1`, steamID).Scan(&inv.Status, &raw, &inv.Total, &inv.ItemsAt, &inv.CheckedAt, &inv.LoadoutRevision, &chosen)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -215,7 +224,10 @@ func (a *API) readInventory(ctx context.Context, steamID string) (playerInventor
 	if err = json.Unmarshal(chosen, &choices); err != nil {
 		return inv, err
 	}
-	inv.Loadout = effectiveLoadout(inv.Items, choices)
+	if inv.Drops, err = dropItems(ctx, tx, steamID); err != nil {
+		return inv, err
+	}
+	inv.Loadout = effectiveLoadout(loadoutItems(inv.Items, inv.Drops), choices)
 	return inv, nil
 }
 

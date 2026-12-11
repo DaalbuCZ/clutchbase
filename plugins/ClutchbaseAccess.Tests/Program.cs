@@ -191,6 +191,26 @@ try {
     }
     try { FinishedResultJournal.Write(fenceDirectory, new FinishedResult(legacy, 13, 9, [new ReportedPlayer("invalid", 1, 1, 1)])); throw new Exception("Invalid player accepted"); }
     catch (ArgumentException) { }
+    const string weaponSetup = "GHIJKLMNOPQRSTUVWXYZABCD23";
+    var tally = new WeaponTally();
+    tally.Add("76561198154367261", "ak47", 1, 0);
+    Check(tally.For("76561198154367261") == null); // nothing counts before a setup goes live
+    tally.Begin(weaponSetup);
+    tally.Add("76561198154367261", "weapon_ak47", 1, 0);
+    tally.Add("76561198154367261", "ak47", 0, 250);
+    tally.Add("76561198154367261", "deagle", 0, 40);
+    tally.Add("76561198154367261", "AK47;quit", 1, 0);
+    var stats = tally.For("76561198154367261")!;
+    Check(stats.Length == 2 && stats[0] == new WeaponStat("ak47", 1, 100) && stats[1] == new WeaponStat("deagle", 0, 40));
+    FinishedResultJournal.Write(fenceDirectory, new FinishedResult(weaponSetup, 13, 9, [new ReportedPlayer("76561198154367261", 1, 0, 0, stats)]));
+    using (var saved = JsonDocument.Parse(File.ReadAllText(Path.Join(fenceDirectory, "result-finished-" + weaponSetup + ".json")))) {
+        var weapon = saved.RootElement.GetProperty("players")[0].GetProperty("weapons")[0];
+        Check(weapon.GetProperty("weapon").GetString() == "ak47" && weapon.GetProperty("kills").GetInt32() == 1 && weapon.GetProperty("damage").GetInt32() == 100);
+    }
+    try { FinishedResultJournal.Write(fenceDirectory, new FinishedResult("HIJKLMNOPQRSTUVWXYZABCDE23", 13, 9, [new ReportedPlayer("76561198154367261", 1, 0, 0, [stats[1], stats[0]])])); throw new Exception("Unsorted weapons accepted"); }
+    catch (ArgumentException) { }
+    tally.Begin("HIJKLMNOPQRSTUVWXYZABCDE23");
+    Check(tally.For("76561198154367261") == null);
     Check(MatchFence.IsInProcessGroup(NativeProcess.GetProcessGroup()));
     Check(!MatchFence.IsInProcessGroup(0));
     Check(MatchFence.Cancel(fenceDirectory, cancelled, launchOne));

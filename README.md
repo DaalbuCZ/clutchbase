@@ -24,6 +24,7 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Remove a machine registration once it has no servers, revoking its agent token.
 - See the names of players on each running server (from the game's A2S_PLAYER reply).
 - Players can read their weapon, knife and glove skins from their public Steam inventory and choose one per weapon and team (not yet applied in game).
+- Players who finish a match can receive a 0.0 float skin for one of their most used weapons that has no skin yet; administrators set the chance, guarantee, weekly limit and rarity odds on the Skin drops page.
 - Request a guarded restart on a running managed server without an open match.
   Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.

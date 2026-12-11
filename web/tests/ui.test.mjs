@@ -1663,6 +1663,63 @@ test('player skins read the Steam inventory only on request', async () => {
   } finally { await ui.finish(); }
 });
 
+test('player skins offer match drops in the loadout', async () => {
+  const inventory = { status: '', total: 0, itemsAt: null, checkedAt: null, items: [], loadoutRevision: 1,
+    drops: [{ assetId: 'd4', name: 'AWP | Atheris', kind: 'weapon', weapon: 'weapon_awp', exterior: 'Factory New', rarity: 'Restricted', rarityColor: '8847ff', drop: true, seed: 412 }],
+    loadout: [{ slot: 'weapon_awp', label: 'AWP', team: 'ct', assetId: 'd4', chosen: false }, { slot: 'weapon_awp', label: 'AWP', team: 't', assetId: 'd4', chosen: false }] };
+  const ui = await page('/play#skins', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/inventory') return response(inventory);
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    const awp = document.querySelector('select[aria-label="AWP skin for CT"]');
+    assert.match(awp.textContent, /Automatic · AWP \| Atheris · 0\.0 float drop/);
+    assert.ok([...awp.options].some((option) => option.value === 'd4'));
+    const rows = [...document.querySelectorAll('details .fleet-table tbody tr')].map((row) => row.textContent);
+    assert.deepEqual(rows, ['AWP | Atheris0.0412Restricted']);
+  } finally { await ui.finish(); }
+});
+
+test('administrators edit skin drop rules against a revision', async () => {
+  const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400 }, revision: 2 };
+  let saved, conflict = true;
+  const ui = await page('/manage#skin-drops', async (url, options = {}) => {
+    if (url === '/api/skin-drops') return response({ rules, recent: [{ id: 'd1', steamId: '76561198154367261', player: 'Ace', name: 'AK-47 | Slate', rarity: 'milspec', matchId: 'room', droppedAt: '2026-12-11T10:00:00Z' }] });
+    if (url === '/api/skin-drops/rules' && options.method === 'PUT') {
+      saved = JSON.parse(options.body);
+      if (conflict) { conflict = false; return response({ error: 'The drop rules changed; review them and try again' }, 409); }
+      return response({ rules: { ...saved, revision: 3 }, recent: [] });
+    }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-11T10:00:00Z', hosts: [], machines: [], matches: [], players: [], maps: [], tournaments: [], teams: [] }); });
+    await act(async () => {});
+    assert.match(document.body.textContent, /35% chance at a 0\.0 float skin/);
+    assert.match(document.body.textContent, /AceAK-47 \| SlateMil-Spec Grade/);
+    assert.match(document.querySelector('.fleet-table').textContent, /Mil-Spec Grade60%.*Covert4%/);
+    assert.equal(document.querySelector('input[aria-label="Covert weight"]').value, '400');
+    const chance = document.querySelector('input[type="number"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(chance, '50'); chance.dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    await act(async () => button('Save').click());
+    assert.equal(saved.chance, 50);
+    assert.equal(saved.revision, 2);
+    assert.match(document.body.textContent, /rules changed while you were editing/);
+    assert.equal(button('Save').disabled, true);
+    await act(async () => button('Discard').click());
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(document.querySelector('input[type="number"]'), '40'); document.querySelector('input[type="number"]').dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    await act(async () => button('Save').click());
+    assert.equal(saved.chance, 40);
+    assert.match(document.body.textContent, /40% chance/);
+  } finally { await ui.finish(); }
+});
+
 test('management opens the leaderboard using its administrator stream', async () => {
   const ui = await page('/manage', async () => response({}));
   try {

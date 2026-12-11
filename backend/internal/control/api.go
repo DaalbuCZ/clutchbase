@@ -81,6 +81,8 @@ func (a *API) Handler() http.Handler {
 		respond(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/state", a.admin(a.list))
+	mux.HandleFunc("GET /api/skin-drops", a.admin(a.skinDrops))
+	mux.HandleFunc("PUT /api/skin-drops/rules", a.admin(a.setSkinDropRules))
 	mux.HandleFunc("GET /api/access-requests", a.admin(a.listAccessRequests))
 	mux.HandleFunc("PATCH /api/access-requests/{id}", a.admin(a.updateAccessRequest))
 	mux.HandleFunc("PATCH /api/reports/{id}", a.admin(a.reviewMatchReport))
