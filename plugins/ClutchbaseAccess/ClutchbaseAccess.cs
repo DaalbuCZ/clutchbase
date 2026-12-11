@@ -258,9 +258,10 @@ public sealed class ClutchbaseAccess : BasePlugin
             string rosterPath = Path.Join(Server.GameDirectory, "csgo", "cfg", "MatchZy", "whitelist.cfg");
             byte[] roster = File.Exists(rosterPath) && new FileInfo(rosterPath).Length <= 8192
                 ? File.ReadAllBytes(rosterPath) : [];
-            // CSS 378's plugin DI scope does not expose IPluginManager. Keep
-            // this adapter pinned; an unknown host layout must not verify.
-            var plugins = Api.GetVersion() == 378
+            // CSS 378-381's plugin DI scope does not expose IPluginManager. Keep
+            // this adapter pinned to reviewed releases; an unknown host layout
+            // must not verify.
+            var plugins = Api.GetVersion() is >= 378 and <= 381
                 ? typeof(Application).GetField("_pluginManager", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Application.Instance) as IPluginManager
                 : null;
             var matchzy = plugins?.GetLoadedPlugins().SingleOrDefault(p => p.Plugin?.ModuleName == "MatchZy");
