@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { Button } from "./ui";
 import { connectLive } from "./live";
 import type { MatchParticipant } from "./api";
@@ -10,10 +11,12 @@ import "./MatchHistory.css";
 type HistoryPage = {
   capturedAt: string;
   nextCursor: string;
-  matches: { id: string; title: string; hostName: string; map: string; createdAt: string; resultCT: number | null; resultT: number | null; reportedCT: number | null; reportedT: number | null; seriesMatch: boolean; seriesTeam1: number | null; seriesTeam2: number | null; seriesMaps?: { number: number; map: string; team1: number | null; team2: number | null }[]; resultRevision: number; canEditResult: boolean; removedHost: boolean; participants: MatchParticipant[] }[];
+  matches: { id: string; title: string; hostName: string; map: string; createdAt: string; resultCT: number | null; resultT: number | null; reportedCT: number | null; reportedT: number | null; seriesMatch: boolean; seriesTeam1: number | null; seriesTeam2: number | null; seriesMaps?: { number: number; map: string; team1: number | null; team2: number | null }[]; resultRevision: number; canEditResult: boolean; removedHost: boolean; participants: MatchParticipant[]; demos?: { name: string; size: number }[] }[];
 };
 
 type HistoryMatch = HistoryPage["matches"][number];
+
+const megabytes = (size: number) => `${Math.max(1, Math.round(size / 1048576))} MB`;
 
 // The one score worth reading at a glance: manual beats reported, a series shows maps won.
 function HeadlineScore({ match }: { match: HistoryMatch }) {
@@ -36,7 +39,22 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [downloading, setDownloading] = useState("");
   const cursor = cursors[cursors.length - 1];
+  // Administrator downloads need the bearer token, so they go through fetch.
+  async function downloadDemo(matchId: string, name: string) {
+    if (!token) return;
+    setDownloading(name); setError("");
+    try {
+      const response = await fetch(`/api/matches/${encodeURIComponent(matchId)}/demos/${encodeURIComponent(name)}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error("The demo could not be downloaded");
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url; link.download = name; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { setError(err instanceof Error ? err.message : "The demo could not be downloaded"); }
+    finally { setDownloading(""); }
+  }
   useEffect(() => {
     setOnline(false);
     setExpired(false);
@@ -119,6 +137,11 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
           })}
         </div>
       </details>}
+      {(match.demos?.length ?? 0) > 0 && <ul className="history-demos" aria-label={`${match.title} demos`}>{match.demos!.map((demo) => <li key={demo.name}>
+        {player ? <a href={`/api/player/matches/${encodeURIComponent(match.id)}/demos/${encodeURIComponent(demo.name)}`} download={demo.name}><Download aria-hidden="true" className="icon" />{demo.name}</a>
+          : <Button variant="ghost" icon={Download} disabled={downloading === demo.name} onClick={() => void downloadDemo(match.id, demo.name)}>{demo.name}</Button>}
+        <span className="small muted">{megabytes(demo.size)}</span>
+      </li>)}</ul>}
       {match.participants.length > 0 && <details className="history-scoreboard-details"><summary>Player scoreboard · {match.participants.length} {match.participants.length === 1 ? "player" : "players"}</summary><div className="history-scoreboard" tabIndex={0} role="region" aria-label={`${match.title} player scoreboard`}><table><caption>Player scoreboard</caption><thead><tr><th scope="col">Player</th><th scope="col">Starting side</th><th scope="col">Reported K / D / A</th><th scope="col">Manual K / D / A</th></tr></thead><tbody>
       {match.participants.map((p,i) => <tr key={p.steamId || `${p.side}-${p.gameName}-${i}`}><th scope="row"><PlayerScore participant={p} matchId={match.id} revision={match.resultRevision} token={token} canEdit={!player && match.canEditResult} online={online} compact hideStats /></th><td>{p.side.toUpperCase()}</td><td>{p.reportedStats ? `${p.reportedStats.kills} / ${p.reportedStats.deaths} / ${p.reportedStats.assists}` : "—"}</td><td>{p.stats ? `${p.stats.kills} / ${p.stats.deaths} / ${p.stats.assists}` : "—"}</td></tr>)}
       </tbody></table><p className="small muted">Reported stats cover only players the server saw at capture; manual values are separate.</p></div></details>}

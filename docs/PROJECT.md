@@ -388,6 +388,24 @@ apply their loadout. Untested in a real CS2 game. Current CS2 may also need the
 "set item texture prefab" attributes that WeaponPaints sets through a signature
 the pinned CounterStrikeSharp API does not expose.
 
+Match demos (implemented 2026-12-11): servers started with the Match preset
+run GOTV as "Clutchbase TV" with one extra launch slot, so the configured player
+count is unchanged; the agent hides that slot and name from reported players,
+and the game query now subtracts bots. Each loaded setup tells MatchZy to record
+into `csgo/ClutchbaseDemos/<setup>/`. Once the API has acknowledged that setup's
+result and a `.dem` file has not changed for two minutes, the agent uploads it
+(at most 4 GiB, one at a time, retried after 10 minutes on failure) with its
+machine token to `PUT /api/machine-agent/{machine}/servers/{server}/demos/{setup}/{name}`
+and then marks it uploaded. The API accepts it only for the closed room whose
+loaded setup and reported result belong to that server and machine, writes it
+under `CLUTCHBASE_DEMO_DIR/<room>/` through a synced temporary file, and records
+name and size in `match_demos`; without `CLUTCHBASE_DEMO_DIR` uploads are
+refused and stay on the game server. Match history lists the demos with their
+size: administrators download with their token, players on the server's
+whitelist through their session. Demos are kept until the room is deleted (the
+files on disk are not removed then). Not yet recorded on a real CS2 server; GOTV
+slot use and MatchZy's file naming are assumptions.
+
 Skin plugin research (2026-12-07):
 Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
 2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
@@ -447,7 +465,8 @@ No license for the user's own code has been selected yet.
    controls. Validated game settings, join passwords, server profiles and
    Workshop startup maps are implemented for casual servers. Standalone rooms
    support an explicit overtime toggle.
-4. Demo recording/upload, completed matches, scoreboard and basic statistics.
+4. Demo recording/upload (implemented for Match preset servers), completed
+   matches, scoreboard and basic statistics.
 5. Manual demo imports, then share-code retrieval and authorized automatic
    external match tracking. Source-aware deduplication and one analysis pipeline.
 6. Highlight detection/bookmarks, then CS2 playback/capture and clip rendering

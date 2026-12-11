@@ -180,6 +180,10 @@ func parseInfo(reply []byte) (ServerInfo, error) {
 		return result, fmt.Errorf("unsupported game query reply: %x", head(reply))
 	}
 	result.Players, result.MaxPlayers = int(r.byte()), int(r.byte())
+	if reply[4] == 0x49 {
+		// Bots, including the GOTV recorder, are not players.
+		result.Players = max(0, result.Players-int(r.byte()))
+	}
 	if r.err != nil {
 		return ServerInfo{}, fmt.Errorf("truncated game query reply: %x", head(reply))
 	}

@@ -53,3 +53,6 @@
 .history-search label { margin: 0; }
 .history-pager { display: flex; align-items: center; gap: 8px; }
 .history-result > button { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.history-demos { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.history-demos li { display: flex; align-items: center; gap: 6px; }
+.history-demos a { display: inline-flex; align-items: center; gap: 4px; }

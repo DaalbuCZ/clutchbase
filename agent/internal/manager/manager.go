@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -49,6 +50,22 @@ type Instance struct {
 	// Hostname is the dashboard name shown in game; instances without one show Name.
 	Hostname string `json:"hostname,omitempty"`
 }
+
+// RecordsDemos is true for Match preset servers: GOTV runs so MatchZy can
+// record each map, and takes one extra slot so players keep theirs.
+func (in Instance) RecordsDemos() bool { return in.Preset == "match" }
+
+// launchSlots is the -maxplayers value, including the GOTV slot.
+func (in Instance) launchSlots() int {
+	slots := in.Settings().MaxPlayers
+	if in.RecordsDemos() && slots < protocol.MaxMaxPlayers {
+		slots++
+	}
+	return slots
+}
+
+// TVName is the GOTV client's name, left out of reported player names.
+const TVName = "Clutchbase TV"
 
 // DisplayName is the hostname written to server.cfg.
 func (in Instance) DisplayName() string {
@@ -395,9 +412,12 @@ func (m *Manager) Status(ctx context.Context, name string) protocol.Report {
 		if err != nil {
 			report.State = "starting"
 		} else {
+			if in.launchSlots() > in.Settings().MaxPlayers && info.MaxPlayers > 1 {
+				info.MaxPlayers-- // the GOTV slot
+			}
 			report.Players, report.MaxPlayers = &info.Players, &info.MaxPlayers
 			if names, err := gamequery.Players(ctx, in.Port); err == nil {
-				cleaned := protocol.CleanPlayerNames(names)
+				cleaned := protocol.CleanPlayerNames(slices.DeleteFunc(names, func(name string) bool { return name == TVName }))
 				report.PlayerNames = &cleaned
 			}
 			if protocol.ValidInstalledMap(info.Map) {
@@ -567,7 +587,11 @@ func (m *Manager) writeConfig(in Instance, mapName string) error {
 	if err := os.MkdirAll(cfgDir, 0700); err != nil {
 		return err
 	}
-	config := fmt.Sprintf("// Managed by Clutchbase.\nhostname \"%s\"\nsv_password \"%s\"\nsv_lan 0\ntv_enable 0\ntv_port %d\n", in.DisplayName(), in.Password, in.Port+2)
+	tv := "0"
+	if in.RecordsDemos() {
+		tv = "1\ntv_name \"" + TVName + "\""
+	}
+	config := fmt.Sprintf("// Managed by Clutchbase.\nhostname \"%s\"\nsv_password \"%s\"\nsv_lan 0\ntv_enable %s\ntv_port %d\n", in.DisplayName(), in.Password, tv, in.Port+2)
 	// CS2 resets game cvars on map load, then executes server.cfg. Keep map
 	// commands out of it so reapplying the private settings cannot reload the map.
 	if err := atomicWrite(filepath.Join(cfgDir, "server.cfg"), []byte(config)); err != nil {
@@ -625,7 +649,7 @@ func (m *Manager) writeUnit(in Instance) error {
 		launch = unitQuote(strings.ReplaceAll(guard, "$", "$$")) + " --access-dir " + unitQuote(strings.ReplaceAll(m.accessDir(in.Name), "$", "$$")) + " -- " + launch
 	}
 	mode, _ := protocol.LookupGameMode(in.Settings().GameMode)
-	data := marker + "[Unit]\nDescription=Clutchbase CS2 " + in.Name + "\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=" + strings.ReplaceAll(serverDir, "%", "%%") + "\nExecStart=" + launch + " -dedicated -console -usercon -strictportbind -port " + strconv.Itoa(in.Port) + " -clientport " + strconv.Itoa(in.Port+1) + " -maxplayers " + strconv.Itoa(in.Settings().MaxPlayers) + " +game_type " + strconv.Itoa(mode.GameType) + " +game_mode " + strconv.Itoa(mode.GameMode) + " +exec clutchbase.cfg\nKillSignal=SIGINT\nTimeoutStopSec=20\nRestart=no\n\n[Install]\nWantedBy=default.target\n"
+	data := marker + "[Unit]\nDescription=Clutchbase CS2 " + in.Name + "\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=" + strings.ReplaceAll(serverDir, "%", "%%") + "\nExecStart=" + launch + " -dedicated -console -usercon -strictportbind -port " + strconv.Itoa(in.Port) + " -clientport " + strconv.Itoa(in.Port+1) + " -maxplayers " + strconv.Itoa(in.launchSlots()) + " +game_type " + strconv.Itoa(mode.GameType) + " +game_mode " + strconv.Itoa(mode.GameMode) + " +exec clutchbase.cfg\nKillSignal=SIGINT\nTimeoutStopSec=20\nRestart=no\n\n[Install]\nWantedBy=default.target\n"
 	return atomicWrite(path, []byte(data))
 }
 func (m *Manager) Start(ctx context.Context, name, mapName string) error {

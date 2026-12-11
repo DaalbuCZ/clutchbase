@@ -33,11 +33,11 @@ func serveA2S(t *testing.T, port int, respond func([]byte) []byte) *net.UDPConn 
 	return conn
 }
 
-func infoReply(players, max byte) []byte {
+func infoReply(players, max byte, bots ...byte) []byte {
 	reply := []byte{0xFF, 0xFF, 0xFF, 0xFF, 0x49, 24}
 	reply = append(reply, "clutchbase\x00de_mirage\x00csgo\x00CS2\x00"...)
 	// Two app-id bytes precede the player counts in the modern reply.
-	return append(reply, 0, 0, players, max, 0, 'd', 'l', 0, 0)
+	return append(reply, 0, 0, players, max, append(bots, 0)[0], 'd', 'l', 0, 0)
 }
 
 // TestRealServerQuery verifies the parser against a live CS2 server instead of
@@ -71,7 +71,8 @@ func TestInfoParsesModernAndObsoleteReplies(t *testing.T) {
 		port = conn.LocalAddr().(*net.UDPAddr).Port
 		conn.Close()
 	}
-	serveA2S(t, port, func([]byte) []byte { return infoReply(3, 12) })
+	// Four clients, one of them the GOTV bot.
+	serveA2S(t, port, func([]byte) []byte { return infoReply(4, 12, 1) })
 	players, max, err := Info(context.Background(), port)
 	if err != nil || players != 3 || max != 12 {
 		t.Fatalf("modern reply not parsed: %d/%d %v", players, max, err)

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"log"
 	"regexp"
 	"sort"
 	"strings"
@@ -45,6 +46,12 @@ type Fleet struct {
 	buildChecking       bool
 	buildCancel         context.CancelFunc
 	buildWG             sync.WaitGroup
+	// UploadDemo sends one finished demo to the control plane. Nil disables uploads.
+	UploadDemo    func(ctx context.Context, serverID string, demo manager.Demo) error
+	demoUploading bool
+	demoCancel    context.CancelFunc
+	demoAttemptAt time.Time
+	demoFailedAt  time.Time
 }
 
 func NewFleet(m *manager.Manager, simulate bool) (*Fleet, error) {
@@ -234,6 +241,9 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 	if !f.simulate && !busy && len(ids) > 0 {
 		f.scheduleBuildCheck()
 	}
+	if !f.simulate && f.UploadDemo != nil {
+		f.scheduleDemoUpload(ids)
+	}
 	return out
 }
 
@@ -265,12 +275,66 @@ func (f *Fleet) scheduleBuildCheck() {
 	}()
 }
 
+// scheduleDemoUpload uploads at most one finished demo at a time in the
+// background, checking every 30 seconds and waiting 10 minutes after a failure.
+func (f *Fleet) scheduleDemoUpload(ids []string) {
+	f.buildMu.Lock()
+	now := time.Now()
+	if f.demoUploading || now.Sub(f.demoAttemptAt) < 30*time.Second || now.Sub(f.demoFailedAt) < 10*time.Minute {
+		f.buildMu.Unlock()
+		return
+	}
+	f.demoAttemptAt = now
+	var server, name string
+	var demo manager.Demo
+	for _, id := range ids {
+		entry := f.entries[id]
+		if entry == nil || entry.removed || entry.runner == nil {
+			continue
+		}
+		candidate := "s-" + strings.ToLower(id)
+		if found, ok := f.manager.PendingDemo(candidate, now); ok {
+			server, name, demo = id, candidate, found
+			break
+		}
+	}
+	if server == "" {
+		f.buildMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	f.demoCancel = cancel
+	f.demoUploading = true
+	f.buildWG.Add(1)
+	f.buildMu.Unlock()
+	go func() {
+		defer f.buildWG.Done()
+		defer cancel()
+		err := f.UploadDemo(ctx, server, demo)
+		if err == nil {
+			err = f.manager.DemoUploaded(name, demo)
+		}
+		f.buildMu.Lock()
+		f.demoUploading = false
+		if err != nil {
+			f.demoFailedAt = time.Now()
+		}
+		f.buildMu.Unlock()
+		if err != nil {
+			log.Printf("Demo upload for server %s failed: %v", server, err)
+		}
+	}()
+}
+
 func (f *Fleet) ConnectionFailed() { f.supportsResultStats, f.supportsWeaponStats = false, false }
 
 func (f *Fleet) Close() {
 	f.buildMu.Lock()
 	if f.buildCancel != nil {
 		f.buildCancel()
+	}
+	if f.demoCancel != nil {
+		f.demoCancel()
 	}
 	f.buildMu.Unlock()
 	f.buildWG.Wait()

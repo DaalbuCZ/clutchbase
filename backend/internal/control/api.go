@@ -23,11 +23,13 @@ import (
 )
 
 type API struct {
-	DB              *pgxpool.Pool
-	AdminToken      string
-	Origin          string
-	Context         context.Context
-	SteamClient     *http.Client
+	DB          *pgxpool.Pool
+	AdminToken  string
+	Origin      string
+	Context     context.Context
+	SteamClient *http.Client
+	// DemoDir stores uploaded match demos; empty refuses uploads.
+	DemoDir         string
 	joinPasswordsMu sync.RWMutex
 	joinPasswords   map[string]cachedJoinPassword
 }
@@ -123,6 +125,9 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/machines/{id}", a.admin(a.removeMachine))
 	mux.HandleFunc("POST /api/machines/{id}/servers", a.admin(a.createServer))
 	mux.HandleFunc("POST /api/machine-agent/{id}/heartbeat", a.machineHeartbeat)
+	mux.HandleFunc("PUT /api/machine-agent/{id}/servers/{server}/demos/{setup}/{name}", a.uploadDemo)
+	mux.HandleFunc("GET /api/matches/{id}/demos/{name}", a.admin(a.adminDemo))
+	mux.HandleFunc("GET /api/player/matches/{id}/demos/{name}", a.playerDemo)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "API endpoint not found") })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

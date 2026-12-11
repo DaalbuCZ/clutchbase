@@ -29,6 +29,11 @@ using (var config = JsonDocument.Parse(JsonSerializer.Serialize(MatchConfigBuild
 using (var config = JsonDocument.Parse(JsonSerializer.Serialize(MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 2, twoPlayers, twoPlayers, false, true)))) {
     Check(config.RootElement.GetProperty("cvars").GetProperty("matchzy_ready_mode").GetString() == "0");
 }
+using (var config = JsonDocument.Parse(JsonSerializer.Serialize(MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 2, twoPlayers, twoPlayers, false, false, null, "ABCDEFGHIJKLMNOPQRSTUVWX23")))) {
+    Check(config.RootElement.GetProperty("cvars").GetProperty("matchzy_demo_path").GetString() == "ClutchbaseDemos/ABCDEFGHIJKLMNOPQRSTUVWX23/");
+    Check(config.RootElement.GetProperty("cvars").GetProperty("matchzy_demo_recording_enabled").GetString() == "1");
+}
+try { MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 2, twoPlayers, twoPlayers, false, false, null, "../etc/"); throw new Exception("Invalid setup ID accepted"); } catch (ArgumentException) { }
 try { MatchConfigBuilder.Build("de_mirage", ["de_mirage", "de_nuke"], ["team1_ct"], 1, onePlayer, new(), false); throw new Exception("Invalid series accepted"); } catch (ArgumentException) { }
 try { MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 1, onePlayer, new(), false); throw new Exception("Empty side accepted"); } catch (ArgumentException) { }
 try { MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 1, onePlayer, twoPlayers, false); throw new Exception("Oversized side accepted"); } catch (ArgumentException) { }

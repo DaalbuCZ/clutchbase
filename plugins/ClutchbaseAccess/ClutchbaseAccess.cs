@@ -370,7 +370,7 @@ public sealed class ClutchbaseAccess : BasePlugin
             var sides=request.MapSides is null || request.MapSides.Length == 0 ? new[] { "team1_ct" } : request.MapSides;
             object config;
             try {
-                config=MatchConfigBuilder.Build(request.Map,maps,sides,request.PlayersPerSide,request.CT.ToDictionary(p=>p.SteamId,p=>p.GameName),request.T.ToDictionary(p=>p.SteamId,p=>p.GameName),request.Overtime,request.ManualReady,Server.GameDirectory);
+                config=MatchConfigBuilder.Build(request.Map,maps,sides,request.PlayersPerSide,request.CT.ToDictionary(p=>p.SteamId,p=>p.GameName),request.T.ToDictionary(p=>p.SteamId,p=>p.GameName),request.Overtime,request.ManualReady,Server.GameDirectory,request.Id);
             } catch (NotSupportedException) { WriteMatchResult(request.Id,"failed",MapPolicy.WorkshopBlocker); return; }
             catch (ArgumentException) { WriteMatchResult(request.Id,"failed","Invalid match maps, installed files or roster"); return; }
             bool alreadyLoaded=plugin?.GetType().GetField("isMatchSetup")?.GetValue(plugin) is true && (plugin.GetType().GetField("loadedConfigFile")?.GetValue(plugin) as string)==filename;

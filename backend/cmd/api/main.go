@@ -42,7 +42,10 @@ func run() error {
 	if origin == "" {
 		origin = "http://127.0.0.1:8080"
 	}
-	api := &control.API{DB: db, AdminToken: token, Origin: origin, Context: ctx}
+	api := &control.API{DB: db, AdminToken: token, Origin: origin, Context: ctx, DemoDir: os.Getenv("CLUTCHBASE_DEMO_DIR")}
+	if api.DemoDir != "" && !filepath.IsAbs(api.DemoDir) {
+		return errors.New("CLUTCHBASE_DEMO_DIR must be an absolute path")
+	}
 	if err := api.Migrate(startup); err != nil {
 		return errors.New("database setup failed; check DATABASE_URL and PostgreSQL availability")
 	}
