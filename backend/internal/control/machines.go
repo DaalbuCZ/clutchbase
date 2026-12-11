@@ -383,7 +383,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		memoryTotal = &in.Resources.MemoryTotalBytes
 		memoryAvailable = &in.Resources.MemoryAvailableBytes
 	}
-	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,supports_settings=$20,supports_workshop=$21,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart, in.SupportsSettings, in.SupportsWorkshop); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,supports_settings=$20,supports_workshop=$21,supports_skins=$22,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart, in.SupportsSettings, in.SupportsWorkshop, in.Driver == "managed" && in.SupportsSkins); err != nil {
 		internal(w, err)
 		return
 	}
@@ -496,6 +496,14 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		skinsHash := server.SkinsHash
+		if !protocol.ValidSkinsHash(skinsHash) {
+			skinsHash = ""
+		}
+		if _, err = tx.Exec(r.Context(), `UPDATE hosts SET skins_loaded_hash=$3,skins_error=$4 WHERE id=$1 AND machine_id=$2 AND (skins_loaded_hash,skins_error) IS DISTINCT FROM ($3,$4)`, server.ID, r.PathValue("id"), skinsHash, cleanSkinsError(server.SkinsError)); err != nil {
+			internal(w, err)
+			return
+		}
 		if server.GameUpdateID != "" {
 			if _, err = tx.Exec(r.Context(), `UPDATE game_updates SET status=$3,error=$4,updated_at=now() WHERE host_id=$1 AND request_id=$2 AND status='pending'`, server.ID, server.GameUpdateID, server.GameUpdateStatus, server.GameUpdateError); err != nil {
 				internal(w, err)
@@ -604,24 +612,29 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	rows, err := tx.Query(r.Context(), "SELECT id,name,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
+	rows, err := tx.Query(r.Context(), "SELECT id,name,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),''),skins_enabled FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
 	if err != nil {
 		internal(w, err)
 		return
 	}
 	out := protocol.MachineDesired{SupportsResultStats: true, SupportsWeaponStats: true, Servers: []protocol.ServerDesired{}}
+	skinWhitelists := map[string][]string{}
 	for rows.Next() {
 		var s protocol.ServerDesired
 		var whitelist []string
 		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID, passwordID, password string
 		var settings protocol.ServerSettings
 		var name string
-		if err = rows.Scan(&s.ID, &name, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &settings.WorkshopMap, &passwordID, &password); err != nil {
+		var skinsEnabled bool
+		if err = rows.Scan(&s.ID, &name, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &settings.WorkshopMap, &passwordID, &password, &skinsEnabled); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
 		}
 		s.Hostname = protocol.Hostname(name)
+		if skinsEnabled && in.SupportsSkins && in.Driver == "managed" {
+			skinWhitelists[s.ID] = whitelist
+		}
 		if whitelist != nil {
 			if in.SupportsWhitelist {
 				s.Whitelist = &whitelist
@@ -667,6 +680,22 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		internal(w, err)
 		return
+	}
+	for i := range out.Servers {
+		s := &out.Servers[i]
+		hash := ""
+		if whitelist, ok := skinWhitelists[s.ID]; ok {
+			set, err := serverSkinSet(r.Context(), tx, whitelist)
+			if err != nil {
+				internal(w, err)
+				return
+			}
+			s.Skins, hash = &set, set.Hash()
+		}
+		if _, err = tx.Exec(r.Context(), `UPDATE hosts SET skins_desired_hash=$2 WHERE id=$1 AND skins_desired_hash<>$2`, s.ID, hash); err != nil {
+			internal(w, err)
+			return
+		}
 	}
 	if in.SupportsMatchCancel && in.Driver == "managed" {
 		for i := range out.Servers {

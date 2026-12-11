@@ -80,8 +80,14 @@ type Host struct {
 	GameUpdateRestart bool       `json:"gameUpdateRestart"`
 	EmptySince        *time.Time `json:"-"`
 	// RestartDailyMinute is a daily restart time in minutes after midnight UTC.
-	RestartDailyMinute      *int              `json:"restartDailyMinute"`
-	ScheduledRestartAt      *time.Time        `json:"-"`
+	RestartDailyMinute *int       `json:"restartDailyMinute"`
+	ScheduledRestartAt *time.Time `json:"-"`
+	// Skins is whether this server applies player skins and whether its plugin
+	// has loaded the current loadouts.
+	Skins                   HostSkins         `json:"skins"`
+	SkinsDesiredHash        string            `json:"-"`
+	SkinsLoadedHash         string            `json:"-"`
+	CanSkins                bool              `json:"-"`
 	GameBuildStatus         string            `json:"gameBuildStatus"`
 	GameBuildInstalled      string            `json:"gameBuildInstalled"`
 	GameBuildLatest         string            `json:"gameBuildLatest"`
@@ -137,6 +143,32 @@ type ReporterInventory struct {
 	CheckedAt     *time.Time `json:"checkedAt"`
 }
 
+// HostSkins is a server's skin state. Status is off, unsupported (the agent
+// cannot deliver skins), waiting (the running plugin has not loaded the current
+// loadouts), applied, error, or stopped.
+type HostSkins struct {
+	Enabled bool   `json:"enabled"`
+	Status  string `json:"status"`
+	Error   string `json:"error"`
+}
+
+func (h *Host) projectSkins() {
+	switch {
+	case !h.Skins.Enabled:
+		h.Skins.Status, h.Skins.Error = "off", ""
+	case !h.CanSkins || h.Driver != "managed":
+		h.Skins.Status, h.Skins.Error = "unsupported", ""
+	case h.ObservedState != "running" || !h.Online:
+		h.Skins.Status, h.Skins.Error = "stopped", ""
+	case h.Skins.Error != "":
+		h.Skins.Status = "error"
+	case h.SkinsDesiredHash != "" && h.SkinsLoadedHash == h.SkinsDesiredHash:
+		h.Skins.Status = "applied"
+	default:
+		h.Skins.Status = "waiting"
+	}
+}
+
 type Actions struct {
 	Restart               bool `json:"restart"`
 	CancelRestart         bool `json:"cancelRestart"`
@@ -147,6 +179,7 @@ type Actions struct {
 	CancelGameUpdate      bool `json:"cancelGameUpdate"`
 	ChangeAutoUpdate      bool `json:"changeAutoUpdate"`
 	ChangeRestartSchedule bool `json:"changeRestartSchedule"`
+	ChangeSkins           bool `json:"changeSkins"`
 	ChangePreset          bool `json:"changePreset"`
 	ChangeSettings        bool `json:"changeSettings"`
 	ChangePassword        bool `json:"changePassword"`
@@ -550,7 +583,9 @@ type MachineReport struct {
 	Driver                   string            `json:"driver"`
 	SupportsWhitelist        bool              `json:"supportsWhitelist,omitempty"`
 	SupportsRemoval          bool              `json:"supportsRemoval,omitempty"`
-	Servers                  []ServerReport    `json:"servers"`
+	// SupportsSkins means the agent writes Desired.Skins for the server plugin.
+	SupportsSkins bool           `json:"supportsSkins,omitempty"`
+	Servers       []ServerReport `json:"servers"`
 }
 
 type MachineDesired struct {
@@ -669,6 +704,8 @@ func (h *Host) Project(now time.Time) {
 	h.Actions.UpdateGame = h.CanUpdateGame && h.Online && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.GameUpdateStatus != "pending"
 	h.Actions.ChangeAutoUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed"
 	h.Actions.ChangeRestartSchedule = h.CanRestart && h.MachineID != "" && h.Driver == "managed"
+	h.Actions.ChangeSkins = h.CanSkins && h.MachineID != "" && h.Driver == "managed"
+	h.projectSkins()
 	h.Actions.StopAndUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "running" && h.ObservedState == "running" && h.Error == "" && h.GameUpdateStatus != "pending" && h.ReporterUpdateStatus != "pending" && h.ModeCommandStatus != "pending" && h.MatchControlStatus != "pending" && h.MatchPhase != "live" && h.MatchPhase != "paused" && h.MatchPhase != "setup" && (h.ActivePreset != "match" || h.MatchPhase == "idle")
 	if h.GameUpdateStatus == "pending" || h.ReporterUpdateStatus == "pending" {
 		h.Actions.Start = false
@@ -720,9 +757,11 @@ type Desired struct {
 	MatchControl   *MatchControl   `json:"matchControl,omitempty"`
 	MatchCancel    *MatchCancel    `json:"matchCancel,omitempty"`
 	Whitelist      *[]string       `json:"whitelist,omitempty"`
-	State          string          `json:"state"`
-	Map            string          `json:"map"`
-	Port           int             `json:"port"`
+	// Skins are the loadouts a skin-enabled server applies; nil turns skins off.
+	Skins *SkinSet `json:"skins,omitempty"`
+	State string   `json:"state"`
+	Map   string   `json:"map"`
+	Port  int      `json:"port"`
 }
 
 type GameUpdate struct {
@@ -762,6 +801,9 @@ type MatchCancel struct {
 }
 
 type Report struct {
+	// SkinsHash is the skin set the server plugin loaded; SkinsError says why it could not.
+	SkinsHash                  string       `json:"skinsHash,omitempty"`
+	SkinsError                 string       `json:"skinsError,omitempty"`
 	SettingsHash               string       `json:"settingsHash,omitempty"`
 	PasswordChangeID           string       `json:"passwordChangeId,omitempty"`
 	WorkshopMaps               *[]string    `json:"workshopMaps,omitempty"`

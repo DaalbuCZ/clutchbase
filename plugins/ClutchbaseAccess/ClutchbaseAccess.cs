@@ -6,6 +6,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Plugin.Host;
 using CounterStrikeSharp.API.Modules.Timers;
+using CounterStrikeSharp.API.Modules.Utils;
 
 namespace ClutchbaseAccess;
 
@@ -32,6 +33,11 @@ public sealed class ClutchbaseAccess : BasePlugin
     private string liveSetupID = "";
     private string trackingPhase = "";
     private readonly WeaponTally weapons = new();
+    private SkinSet skins = SkinSet.Empty;
+    private (long Length, DateTime Written) skinsStamp;
+    private string skinsError = "";
+    private string skinsStatus = "";
+    private ulong nextItemId = 65578;
 
     public override void Load(bool hotReload)
     {
@@ -39,6 +45,85 @@ public sealed class ClutchbaseAccess : BasePlugin
         AddTimer(1.0f, Publish, TimerFlags.REPEAT);
         RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
         RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
+        AddTimer(1.0f, LoadSkins, TimerFlags.REPEAT);
+        RegisterListener<Listeners.OnEntityCreated>(OnEntityCreated);
+    }
+
+    // skins.json exists only on servers an administrator enabled skins for.
+    private void LoadSkins()
+    {
+        string path = Path.Join(directory, "skins.json");
+        try {
+            var info = new FileInfo(path);
+            if (!info.Exists) { skins = SkinSet.Empty; skinsStamp = default; skinsError = ""; }
+            else if ((info.Length, info.LastWriteTimeUtc) != skinsStamp) {
+                skinsStamp = (info.Length, info.LastWriteTimeUtc);
+                if (info.Length > SkinSet.MaxFileBytes) throw new InvalidDataException("the file is too large");
+                skins = SkinSet.Parse(File.ReadAllText(path));
+                skinsError = "";
+            }
+        } catch (Exception ex) {
+            skins = SkinSet.Empty;
+            skinsError = "Could not load skins: " + ex.Message;
+        }
+        WriteSkinsStatus(File.Exists(path));
+    }
+
+    private void WriteSkinsStatus(bool enabled)
+    {
+        string statusPath = Path.Join(directory, "skins-status.json");
+        string status = enabled ? JsonSerializer.Serialize(new { hash = skins.Hash, error = skinsError.Length > 200 ? skinsError[..200] : skinsError }) : "";
+        if (status == skinsStatus) return;
+        string? temporary = null;
+        try {
+            if (status == "") { File.Delete(statusPath); }
+            else {
+                temporary = Path.Join(directory, ".skins-status-" + Guid.NewGuid().ToString("N"));
+                using (var file = new FileStream(temporary, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+                    file.Write(System.Text.Encoding.UTF8.GetBytes(status));
+                File.Move(temporary, statusPath, true);
+            }
+            skinsStatus = status;
+        } catch (Exception) {
+            if (temporary != null) { try { File.Delete(temporary); } catch (IOException) { } }
+        }
+    }
+
+    private void OnEntityCreated(CEntityInstance entity)
+    {
+        if (skins.Count == 0 || !entity.DesignerName.StartsWith("weapon_", StringComparison.Ordinal)) return;
+        int index = (int)entity.Index;
+        // The original owner is set after creation.
+        Server.NextFrame(() => PaintWeapon(index));
+    }
+
+    private void PaintWeapon(int index)
+    {
+        try {
+            var weapon = Utilities.GetEntityFromIndex<CBasePlayerWeapon>(index);
+            if (weapon == null || !weapon.IsValid || !weapon.DesignerName.StartsWith("weapon_", StringComparison.Ordinal)) return;
+            ulong steam = ((ulong)weapon.OriginalOwnerXuidHigh << 32) | weapon.OriginalOwnerXuidLow;
+            if (steam == 0) return;
+            var player = Utilities.GetPlayerFromSteamId(steam);
+            if (player == null || !player.IsValid || player.IsBot || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
+            var item = weapon.AttributeManager.Item;
+            if (!skins.TryGet(steam, player.Team == CsTeam.CounterTerrorist, item.ItemDefinitionIndex, out var paint)) return;
+            // A non-zero item ID makes clients render the fallback paint values.
+            ulong itemId = nextItemId++;
+            item.ItemID = itemId;
+            item.ItemIDLow = (uint)(itemId & 0xFFFFFFFF);
+            item.ItemIDHigh = (uint)(itemId >> 32);
+            item.AccountID = (uint)(steam & 0xFFFFFFFF);
+            weapon.FallbackPaintKit = paint.P;
+            weapon.FallbackSeed = paint.S;
+            weapon.FallbackWear = (float)paint.W;
+            weapon.FallbackStatTrak = -1;
+            Utilities.SetStateChanged(weapon, "CEconEntity", "m_nFallbackPaintKit");
+            Utilities.SetStateChanged(weapon, "CEconEntity", "m_nFallbackSeed");
+            Utilities.SetStateChanged(weapon, "CEconEntity", "m_flFallbackWear");
+        } catch (Exception ex) {
+            skinsError = "Could not apply a skin: " + ex.Message;
+        }
     }
 
     // Only enemy kills and damage by connected players during the live phase count.

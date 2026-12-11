@@ -55,6 +55,9 @@ func (m *Managed) Status(ctx context.Context) protocol.Report {
 	report.GameUpdateID = m.gameUpdateID
 	report.GameUpdateStatus = m.gameUpdateStatus
 	report.GameUpdateError = m.gameUpdateError
+	if report.State == "running" {
+		report.SkinsHash, report.SkinsError = m.Manager.SkinsStatus(m.Name)
+	}
 	if m.installError != nil {
 		report.State = "error"
 		report.Error = m.installError.Error()
@@ -108,6 +111,9 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	}
 	if in.Port != desired.Port {
 		return errors.New("registered port differs from local instance; register the correct game port")
+	}
+	if err := m.Manager.SyncSkins(m.Name, desired.Skins); err != nil {
+		return err
 	}
 	if _, phase, err := m.Manager.RestartFence(m.Name); err == nil && (phase == "stopping" || phase == "stopped" || phase == "starting") && desired.State == "running" {
 		return errors.New("pending restart requires an explicit matching start command")

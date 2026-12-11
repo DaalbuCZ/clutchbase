@@ -57,6 +57,8 @@ type playerInventory struct {
 	Total     int             `json:"total"`
 	ItemsAt   *time.Time      `json:"itemsAt"`
 	CheckedAt *time.Time      `json:"checkedAt"`
+	// SkinServers name the servers that apply this player's loadout.
+	SkinServers []string `json:"skinServers"`
 	// Drops are the player's Clutchbase skins from finished matches.
 	Drops []InventoryItem `json:"drops"`
 	// Loadout is the effective choice per slot and team, from Items and Drops.
@@ -201,7 +203,7 @@ func (a *API) fetchInventory(ctx context.Context, steamID string) ([]InventoryIt
 }
 
 func (a *API) readInventory(ctx context.Context, steamID string) (playerInventory, error) {
-	inv := playerInventory{Items: []InventoryItem{}, Drops: []InventoryItem{}, Loadout: []LoadoutEntry{}}
+	inv := playerInventory{Items: []InventoryItem{}, Drops: []InventoryItem{}, Loadout: []LoadoutEntry{}, SkinServers: []string{}}
 	var raw, chosen []byte
 	tx, err := a.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -226,6 +228,16 @@ func (a *API) readInventory(ctx context.Context, steamID string) (playerInventor
 	}
 	if inv.Drops, err = dropItems(ctx, tx, steamID); err != nil {
 		return inv, err
+	}
+	rows, err := tx.Query(ctx, `SELECT name FROM hosts WHERE skins_enabled AND removed_at IS NULL AND (whitelist IS NULL OR cardinality(whitelist)=0 OR $1=ANY(whitelist)) ORDER BY name,id`, steamID)
+	if err != nil {
+		return inv, err
+	}
+	if inv.SkinServers, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return inv, err
+	}
+	if inv.SkinServers == nil {
+		inv.SkinServers = []string{}
 	}
 	inv.Loadout = effectiveLoadout(loadoutItems(inv.Items, inv.Drops), choices)
 	return inv, nil

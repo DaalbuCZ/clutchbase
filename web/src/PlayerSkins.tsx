@@ -5,7 +5,7 @@ import { Button } from "./ui";
 
 export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves"; weapon?: string; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number };
 export type LoadoutEntry = { slot: string; label: string; team: "ct" | "t"; assetId: string; chosen: boolean };
-export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; drops?: InventoryItem[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number };
+export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; drops?: InventoryItem[]; skinServers?: string[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number };
 
 const kindLabel = { knife: "Knife", gloves: "Gloves", weapon: "Weapon" };
 
@@ -108,7 +108,8 @@ export function PlayerSkins() {
           <td>{item.rarity ? <span className="status"><i aria-hidden="true" style={item.rarityColor ? { background: `#${item.rarityColor}` } : undefined} />{item.rarity}</span> : "—"}</td>
         </tr>)}</tbody>
       </table></div></details>)}
-      {inventory.itemsAt && <p className="small muted">{inventory.items.length} skins from {inventory.total} inventory items. Servers do not apply skins yet.</p>}
+      {inventory.itemsAt && <p className="small muted">{inventory.items.length} skins from {inventory.total} inventory items.</p>}
+      {slots.length > 0 && <p className="small muted">{inventory.skinServers?.length ? `Gun skins are applied on ${inventory.skinServers.join(", ")}. Knives and gloves are not applied yet.` : "No server you can join applies skins."}</p>}
     </>}
   </section>;
 }

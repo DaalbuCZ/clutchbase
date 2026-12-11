@@ -348,8 +348,7 @@ gets the weapon definition index and paint kit that skin plugins use, from
 `internal/skins/LICENSE-CSGO-API`; generated from commit c571c74, 1806 names).
 Names shared by several paint kits, such as Doppler phases and re-released knife
 finishes, are left without one, and a table weapon that disagrees with Steam's
-weapon tag is ignored. Seed and float are not read, and servers do not apply
-skins yet. Tested with a recorded
+weapon tag is ignored. Seed and float are not read. Tested with a recorded
 response shape and a fake Steam transport, not against live Steam.
 
 Loadout choices (implemented 2026-12-07): the Skins page lists one slot per
@@ -361,10 +360,35 @@ Choices live in `player_loadouts` and are checked against
 increments; a stale or foreign choice is rejected and the page reloads the
 server's loadout. A choice whose skin left the inventory falls back to
 Automatic. Steam does not expose which skin a player has equipped in their own
-game loadout, so Automatic is only a guess. Nothing applies these choices on a
-server yet.
+game loadout, so Automatic is only a guess.
 
-Skin plugin research (2026-12-07; the choice is still the user's):
+Applying skins (implemented 2026-12-11): the user asked Claude to go ahead with
+its recommendation, so Clutchbase applies skins with its own code in the
+ClutchbaseAccess plugin rather than WeaponPaints. Each managed server has an
+"Apply player skins" checkbox under Player access, off by default. Turning it
+on needs a confirmation that names Valve's rule and the GSLT ban risk, stamped
+with the server revision. While on, every heartbeat from an agent announcing
+`supportsSkins` carries a `SkinSet`: for each player on the server's whitelist
+(or every player with an inventory row when it has none), the gun finishes of
+their effective CT and T loadout as item definition index, paint kit, seed and
+float. Steam items use seed 0 and a float inside their exterior's range, because
+the inventory does not reveal either; drops use their seed and 0.0. Knives and
+gloves need a model change and are not applied. The API stores the set's
+SHA-256 as `skins_desired_hash`. The agent writes it atomically to
+`cfg/ClutchbaseAccess/skins.json` once the game files exist, and removes the
+file when skins are off. The plugin reloads it when it changes and reports the
+hash it loaded, or its error, in `skins-status.json`. The agent forwards that
+for running servers. The server shows skins as off, unsupported, stopped,
+waiting, applied (loaded hash equals desired hash) or error. When a weapon
+entity is created the plugin waits a frame, looks up the original owner's
+SteamID and current team, and sets a unique item ID, the account ID and the
+fallback paint kit, seed and wear. CounterStrikeSharp must run with
+`FollowCS2ServerGuidelines` false. The player Skins page lists the servers that
+apply their loadout. Untested in a real CS2 game. Current CS2 may also need the
+"set item texture prefab" attributes that WeaponPaints sets through a signature
+the pinned CounterStrikeSharp API does not expose.
+
+Skin plugin research (2026-12-07):
 Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
 2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
 name tag, StatTrak, stickers and a keychain per weapon, plus knives, gloves,

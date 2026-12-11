@@ -13,6 +13,7 @@ import { Statistics } from "./Statistics";
 import { Leaderboard } from "./Leaderboard";
 import { Reports } from "./Reports";
 import { SkinDrops } from "./SkinDrops";
+import { ServerSkins } from "./ServerSkins";
 import { MachineResources } from "./MachineResources";
 import { MachineStrip } from "./MachineStrip";
 import { ReporterInventory } from "./ReporterInventory";
@@ -893,6 +894,7 @@ function ManagementApp() {
                       </>}
                       {serverSection === "logs" && <div className="server-logs">{host.logTail && host.driver !== "simulated" ? <><p className="small muted">{live ? "Recent logs from the latest heartbeat." : "Last received logs · connection lost."}</p><pre>{host.logTail}</pre></> : <p className="small muted">{host.driver === "simulated" ? "Simulation does not produce CS2 logs." : "No recent logs received from this server."}</p>}</div>}
                       {serverSection === "access" && <>
+                      {host.machineId && host.driver === "managed" && <ServerSkins host={host} disabled={unavailable || busy === host.id} onSave={(enabled, revision) => hostCommand(host, "/skins", "PUT", { enabled, revision })} />}
                       <section className="join-access"><p className="small muted">Send this link to a player. It reveals the server name only after they sign in and submit a request.</p><ShareAccess id={host.id} title={host.name} /></section>
                       {host.machineId && host.driver === "managed" && <section className="join-access"><p className="small muted">{host.allowPlayerRooms ? "Rostered players may open standalone rooms on this server." : "Only management can open rooms on this server."} The room creator can edit the room, load a ready match or close an unstarted room.</p><Button variant="secondary" disabled={!host.actions.changePlayerRooms || busy === host.id || unavailable} onClick={() => void update(host, { allowPlayerRooms: !host.allowPlayerRooms })}>{host.allowPlayerRooms ? "Disable player room creation" : "Allow players to open rooms"}</Button></section>}
                       {host.accessStatus && (

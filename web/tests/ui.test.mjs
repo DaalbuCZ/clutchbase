@@ -1561,6 +1561,41 @@ test('changing the map of a running server confirms a restart on that map', asyn
   } finally { await ui.finish(); }
 });
 
+test('turning on server skins requires confirming the GSLT risk', async () => {
+  const bodies = [];
+  let current;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/skins') { bodies.push(JSON.parse(options.body)); return response({}); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:0, maxPlayers:10, skins:{ enabled:false, status:'off', error:'' }, actions:{ stop:true, changeSkins:true } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage'], presets:[] });
+    current = snapshot(host, '2026-12-11T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    await act(async () => button('Player access').click());
+    const box = () => [...document.querySelectorAll('label')].find((label) => label.textContent.includes('Apply player skins')).querySelector('input');
+    await act(async () => box().click());
+    assert.equal(bodies.length, 0);
+    assert.match(document.body.textContent, /Steam can ban this server's game server login token/);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:5 }, '2026-12-11T10:00:01Z')));
+    assert.equal(button('Turn on skins').disabled, true);
+    await act(async () => button('Cancel').click());
+    await act(async () => box().click());
+    await act(async () => button('Turn on skins').click());
+    assert.deepEqual(bodies, [{ enabled: true, revision: 5 }]);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:6, skins:{ enabled:true, status:'applied', error:'' } }, '2026-12-11T10:00:02Z')));
+    assert.match(document.body.textContent, /The server has the current loadouts/);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:7, skins:{ enabled:true, status:'error', error:'Could not apply a skin: blocked' } }, '2026-12-11T10:00:03Z')));
+    assert.match(document.body.textContent, /the server plugin reported: Could not apply a skin: blocked/);
+    await act(async () => box().click());
+    assert.deepEqual(bodies.at(-1), { enabled: false, revision: 7 });
+  } finally { await ui.finish(); }
+});
+
 test('automatic CS2 updates follow the canonical setting', async () => {
   let body;
   let current;
@@ -1681,6 +1716,7 @@ test('player skins offer match drops in the loadout', async () => {
     assert.ok([...awp.options].some((option) => option.value === 'd4'));
     const rows = [...document.querySelectorAll('details .fleet-table tbody tr')].map((row) => row.textContent);
     assert.deepEqual(rows, ['AWP | Atheris0.0412Restricted']);
+    assert.match(document.body.textContent, /No server you can join applies skins/);
   } finally { await ui.finish(); }
 });
 

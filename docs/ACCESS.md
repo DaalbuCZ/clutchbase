@@ -58,6 +58,10 @@ Ready Up dependency is involved.
    `server/game/csgo/addons/counterstrikesharp/plugins/ClutchbaseAccess/`.
    Run `make build` and keep `clutchbase-guard` beside the host and agent binaries.
    The whitelist command copies this watchdog into the private instance directory.
+   Only on a private friends' server where you turned on "Apply player skins":
+   set `"FollowCS2ServerGuidelines": false` in
+   `addons/counterstrikesharp/configs/core.json`. Valve's server rules forbid
+   giving players items they do not own; Steam can ban the server's GSLT for it.
 5. In `server/game/csgo/gameinfo.gi`, insert `Game csgo/addons/metamod` inside
    `SearchPaths`, immediately after `Game_LowViolence csgo_lv`, following the
    CounterStrikeSharp instructions. Tabs and spaces are accepted. SteamCMD can

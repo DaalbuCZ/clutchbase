@@ -6,7 +6,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -334,15 +333,11 @@ func dropItems(ctx context.Context, q interface {
 	defer rows.Close()
 	items := []InventoryItem{}
 	for rows.Next() {
-		var id int64
-		var item InventoryItem
-		var seed int
-		if err = rows.Scan(&id, &item.Weapon, &item.DefIndex, &item.PaintKit, &item.Name, &item.Rarity, &seed); err != nil {
+		var d storedDrop
+		if err = rows.Scan(&d.ID, &d.Weapon, &d.DefIndex, &d.Paint, &d.Name, &d.Rarity, &d.Seed); err != nil {
 			return nil, err
 		}
-		item.AssetID, item.Kind, item.Exterior, item.Drop = "d"+strconv.FormatInt(id, 10), "weapon", "Factory New", true
-		item.RarityColor, item.Rarity, item.Seed = rarityColors[item.Rarity], rarityNames[item.Rarity], &seed
-		items = append(items, item)
+		items = append(items, d.item())
 	}
 	return items, rows.Err()
 }

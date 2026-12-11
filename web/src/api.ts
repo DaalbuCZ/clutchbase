@@ -40,7 +40,7 @@ export type Host = {
   gameBuildCheckedAt?: string | null;
   status: string;
   revision: number;
-  actions: { changeSettings?: boolean; changePassword?: boolean; openMatch: boolean; start: boolean; stop: boolean; changeMap: boolean; remove: boolean; changeWhitelist: boolean; changePreset: boolean; switchMode: boolean; pauseMatch: boolean; resumeMatch: boolean; updateReporter: boolean; updateGame: boolean; stopAndUpdate?: boolean; cancelGameUpdate?: boolean; changeAutoUpdate?: boolean; changeRestartSchedule?: boolean; changePlayerRooms?: boolean; restart?: boolean; cancelRestart?: boolean };
+  actions: { changeSettings?: boolean; changePassword?: boolean; openMatch: boolean; start: boolean; stop: boolean; changeMap: boolean; remove: boolean; changeWhitelist: boolean; changePreset: boolean; switchMode: boolean; pauseMatch: boolean; resumeMatch: boolean; updateReporter: boolean; updateGame: boolean; stopAndUpdate?: boolean; cancelGameUpdate?: boolean; changeAutoUpdate?: boolean; changeRestartSchedule?: boolean; changeSkins?: boolean; changePlayerRooms?: boolean; restart?: boolean; cancelRestart?: boolean };
   removing: boolean;
   mode?: string;
   settings: ServerSettings;
@@ -56,6 +56,7 @@ export type Host = {
   playerNames?: string[];
   autoUpdate?: boolean;
   restartDailyMinute?: number | null;
+  skins?: { enabled: boolean; status: "off" | "unsupported" | "stopped" | "waiting" | "applied" | "error"; error: string };
   gameUpdateRestart?: boolean;
   logTail: string;
   accessStatus: "" | "password" | "pending" | "verified" | "blocked" | "unknown";

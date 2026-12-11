@@ -209,6 +209,18 @@ try {
     }
     try { FinishedResultJournal.Write(fenceDirectory, new FinishedResult("HIJKLMNOPQRSTUVWXYZABCDE23", 13, 9, [new ReportedPlayer("76561198154367261", 1, 0, 0, [stats[1], stats[0]])])); throw new Exception("Unsorted weapons accepted"); }
     catch (ArgumentException) { }
+    const string skinsHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    var skinSet = SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":838,\"s\":412,\"w\":0}],\"t\":[{\"d\":7,\"p\":282,\"s\":0,\"w\":0.26}]}]}");
+    Check(skinSet.Hash == skinsHash && skinSet.Count == 2);
+    Check(skinSet.TryGet(76561198154367261, true, 9, out var awp) && awp.P == 838 && awp.S == 412 && awp.W == 0);
+    Check(!skinSet.TryGet(76561198154367261, false, 9, out _) && skinSet.TryGet(76561198154367261, false, 7, out var ak) && ak.W == 0.26);
+    foreach (string invalid in new[] {
+        "{\"hash\":\"short\",\"players\":[]}",
+        "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"bad\"}]}",
+        "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":0,\"s\":0,\"w\":0}]}]}",
+        "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":1,\"s\":0,\"w\":2}]}]}" }) {
+        try { SkinSet.Parse(invalid); throw new Exception("Invalid skins accepted: " + invalid); } catch (ArgumentException) { }
+    }
     tally.Begin("HIJKLMNOPQRSTUVWXYZABCDE23");
     Check(tally.For("76561198154367261") == null);
     Check(MatchFence.IsInProcessGroup(NativeProcess.GetProcessGroup()));
