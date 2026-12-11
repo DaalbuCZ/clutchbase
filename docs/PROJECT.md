@@ -431,6 +431,23 @@ whitelist through their session. Demos are kept until the room is deleted (the
 files on disk are not removed then). Not yet recorded on a real CS2 server; GOTV
 slot use and MatchZy's file naming are assumptions.
 
+Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
+byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
+migrations ran and the existing servers, players and admin credential were
+kept. The stack now has a `clutchbase_demos` volume and
+`CLUTCHBASE_DEMO_DIR=/app/demos`. The machine agent, host tool, guard and the
+ClutchbaseAccess 0.3.17 reporter (built against CounterStrikeSharp 1.0.381)
+were replaced in the stack's `bin`. The "CS2 prototype" instance had no game
+files; it was reinstalled with `clutchbase-host install` (build 27215354), then
+Metamod 2.0 build 1494, CounterStrikeSharp 1.0.381 with runtime and MatchZy
+0.9.2 were extracted after hash checks, `gameinfo.gi` got the Metamod search
+path and `core.json` sets `FollowCS2ServerGuidelines` false. Through the API
+the staged reporter was installed, skins were enabled and the server was
+started: it reached running, whitelist verified, Match preset active, with
+GOTV as "Clutchbase TV" and the plugin reporting the (still empty) skin set as
+applied. No player had read a Steam inventory yet, so knives, gloves and agents
+are still unverified in game.
+
 Skin plugin research (2026-12-07):
 Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
 2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
