@@ -1,5 +1,6 @@
-// Package skins maps CS2 inventory item names to paint kits. The table is
-// generated from ByMykel/CSGO-API (MIT, see LICENSE-CSGO-API) by ./gen.
+// Package skins maps CS2 inventory item names to paint kits and agent models.
+// The tables are generated from ByMykel/CSGO-API (MIT, see LICENSE-CSGO-API)
+// by ./gen.
 package skins
 
 import (
@@ -8,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"clutchbase/internal/protocol"
 )
 
 // PaintKit identifies a finish the way server skin plugins apply it: the
@@ -97,4 +100,57 @@ func Weapons() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+var defIndexes = func() map[string]int {
+	m := map[string]int{}
+	for _, kit := range kits {
+		if kit.Valid() {
+			m[kit.Weapon] = kit.DefIndex
+		}
+	}
+	return m
+}()
+
+// DefIndex is the item definition index of a weapon class such as
+// "weapon_knife_karambit", for plain knives that have no paint kit.
+func DefIndex(weapon string) (int, bool) {
+	def, ok := defIndexes[weapon]
+	return def, ok
+}
+
+// Agent is a player model a CT or T player can use.
+type Agent struct {
+	Name     string `json:"n"`
+	DefIndex int    `json:"d"`
+	Model    string `json:"m"`
+	Team     string `json:"t"`
+}
+
+func (a Agent) Valid() bool {
+	return a.Name != "" && a.DefIndex > 0 && a.DefIndex < 65536 && (a.Team == "ct" || a.Team == "t") && protocol.AgentModel.MatchString(a.Model)
+}
+
+//go:embed agents.json
+var agentTable []byte
+
+var agents = func() map[string]Agent {
+	var all []Agent
+	if err := json.Unmarshal(agentTable, &all); err != nil {
+		panic(err)
+	}
+	m := map[string]Agent{}
+	for _, a := range all {
+		if a.Valid() {
+			m[a.Name] = a
+		}
+	}
+	return m
+}()
+
+// AgentByName finds an agent by its inventory market name, such as
+// "'Blueberries' Buckshot | NSWC SEAL".
+func AgentByName(name string) (Agent, bool) {
+	a, ok := agents[name]
+	return a, ok
 }

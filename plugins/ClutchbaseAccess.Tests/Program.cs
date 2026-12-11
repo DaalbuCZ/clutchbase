@@ -226,6 +226,23 @@ try {
         "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":1,\"s\":0,\"w\":2}]}]}" }) {
         try { SkinSet.Parse(invalid); throw new Exception("Invalid skins accepted: " + invalid); } catch (ArgumentException) { }
     }
+    // The same player JSON the Go protocol test marshals.
+    const string itemsPlayer = "{\"steamId\":\"76561198154367261\",\"ctKnife\":{\"d\":507,\"p\":0,\"s\":0,\"w\":0},\"tKnife\":{\"d\":508,\"p\":38,\"s\":7,\"w\":0.03},\"tGloves\":{\"d\":5030,\"p\":10048,\"s\":0,\"w\":0.1},\"ctAgent\":\"agents/models/ctm_st6/ctm_st6_variantj.vmdl\"}";
+    var items = SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[" + itemsPlayer + "]}");
+    Check(items.Count == 4 && items.TryKnife(76561198154367261, true, out var plain) && plain.D == 507 && plain.P == 0);
+    Check(items.TryKnife(76561198154367261, false, out var butterfly) && butterfly.D == 508 && butterfly.S == 7);
+    Check(items.TryGloves(76561198154367261, false, out var sport) && sport.P == 10048 && !items.TryGloves(76561198154367261, true, out _));
+    Check(items.TryAgent(76561198154367261, true, out var seal) && seal == "agents/models/ctm_st6/ctm_st6_variantj.vmdl" && !items.TryAgent(76561198154367261, false, out _));
+    Check(items.AgentModels.SequenceEqual(new[] { "agents/models/ctm_st6/ctm_st6_variantj.vmdl" }));
+    Check(SkinSet.IsKnife("weapon_knife") && SkinSet.IsKnife("weapon_knife_t") && SkinSet.IsKnife("weapon_bayonet") && SkinSet.IsKnife("weapon_knife_karambit"));
+    Check(!SkinSet.IsKnife("weapon_knifegg") && !SkinSet.IsKnife("weapon_taser") && !SkinSet.IsKnife("weapon_ak47"));
+    foreach (string invalid in new[] {
+        "{\"steamId\":\"76561198154367261\",\"tGloves\":{\"d\":5030,\"p\":0,\"s\":0,\"w\":0}}",
+        "{\"steamId\":\"76561198154367261\",\"ctAgent\":\"../../cfg/server.cfg\"}",
+        "{\"steamId\":\"76561198154367261\",\"tAgent\":\"agents/models/ctm_st6/ctm_st6_variantj.vmdl.bak\"}",
+        "{\"steamId\":\"76561198154367261\",\"ctKnife\":{\"d\":0,\"p\":0,\"s\":0,\"w\":0}}" }) {
+        try { SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[" + invalid + "]}"); throw new Exception("Invalid items accepted: " + invalid); } catch (ArgumentException) { }
+    }
     tally.Begin("HIJKLMNOPQRSTUVWXYZABCDE23");
     Check(tally.For("76561198154367261") == null);
     Check(MatchFence.IsInProcessGroup(NativeProcess.GetProcessGroup()));

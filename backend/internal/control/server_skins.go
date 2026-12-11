@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"clutchbase/internal/protocol"
+	"clutchbase/internal/skins"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -36,29 +37,46 @@ func (d storedDrop) item() InventoryItem {
 		Rarity: rarityNames[d.Rarity], RarityColor: rarityColors[d.Rarity], DefIndex: d.DefIndex, PaintKit: d.Paint, Drop: true, Seed: &seed}
 }
 
-// loadoutPaints turns a player's effective loadout into gun finishes per team.
-// Knives and gloves need a model change and are not applied.
-func loadoutPaints(items []InventoryItem, loadout []LoadoutEntry) (ct, t []protocol.SkinPaint) {
+// loadoutSkins turns a player's effective loadout into what a server applies
+// per team: gun finishes, the knife, gloves and agent model.
+func loadoutSkins(steamID string, items []InventoryItem, loadout []LoadoutEntry) protocol.PlayerSkins {
 	byAsset := map[string]InventoryItem{}
 	for _, item := range items {
 		byAsset[item.AssetID] = item
 	}
+	out := protocol.PlayerSkins{SteamID: steamID}
 	for _, entry := range loadout {
 		item, ok := byAsset[entry.AssetID]
-		if !ok || entry.AssetID == "" || item.Kind != "weapon" || item.DefIndex < 1 || item.PaintKit < 1 {
+		if !ok || entry.AssetID == "" || item.DefIndex < 1 || !fitsTeam(item, entry.Team) {
 			continue
 		}
-		paint := protocol.SkinPaint{DefIndex: item.DefIndex, Paint: item.PaintKit, Wear: exteriorWear[item.Exterior]}
+		ct := entry.Team == "ct"
+		paint := &protocol.SkinPaint{DefIndex: item.DefIndex, Paint: item.PaintKit, Wear: exteriorWear[item.Exterior]}
 		if item.Drop {
 			paint.Wear = 0
 			if item.Seed != nil {
 				paint.Seed = *item.Seed
 			}
 		}
-		if entry.Team == "ct" {
-			ct = append(ct, paint)
-		} else {
-			t = append(t, paint)
+		switch {
+		case item.Kind == "weapon" && item.PaintKit > 0 && ct:
+			out.CT = append(out.CT, *paint)
+		case item.Kind == "weapon" && item.PaintKit > 0:
+			out.T = append(out.T, *paint)
+		case item.Kind == "knife" && ct:
+			out.CTKnife = paint
+		case item.Kind == "knife":
+			out.TKnife = paint
+		case item.Kind == "gloves" && item.PaintKit > 0 && ct:
+			out.CTGloves = paint
+		case item.Kind == "gloves" && item.PaintKit > 0:
+			out.TGloves = paint
+		case item.Kind == "agent":
+			if agent, ok := skins.AgentByName(item.Name); ok && ct {
+				out.CTAgent = agent.Model
+			} else if ok {
+				out.TAgent = agent.Model
+			}
 		}
 	}
 	tidy := func(paints []protocol.SkinPaint) []protocol.SkinPaint {
@@ -66,7 +84,8 @@ func loadoutPaints(items []InventoryItem, loadout []LoadoutEntry) (ct, t []proto
 		paints = slices.CompactFunc(paints, func(a, b protocol.SkinPaint) bool { return a.DefIndex == b.DefIndex })
 		return paints[:min(len(paints), protocol.MaxSkinsPerTeam)]
 	}
-	return tidy(ct), tidy(t)
+	out.CT, out.T = tidy(out.CT), tidy(out.T)
+	return out
 }
 
 // serverSkinSet is every loadout a skin-enabled server applies: the players on
@@ -100,9 +119,9 @@ func serverSkinSet(ctx context.Context, tx pgx.Tx, whitelist []string) (protocol
 			items = append(items, d.item())
 		}
 		items = loadoutItems(items, nil)
-		ct, t := loadoutPaints(items, effectiveLoadout(items, choices))
-		if (len(ct) > 0 || len(t) > 0) && protocol.ValidateWhitelist([]string{steamID}) == nil && len(set.Players) < protocol.MaxSkinPlayers {
-			set.Players = append(set.Players, protocol.PlayerSkins{SteamID: steamID, CT: ct, T: t})
+		player := loadoutSkins(steamID, items, effectiveLoadout(items, choices))
+		if !player.Empty() && protocol.ValidateWhitelist([]string{steamID}) == nil && len(set.Players) < protocol.MaxSkinPlayers {
+			set.Players = append(set.Players, player)
 		}
 	}
 	return set, rows.Err()

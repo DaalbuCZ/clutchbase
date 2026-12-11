@@ -38,7 +38,7 @@ export function ServerSkins({ host, disabled, onSave }: Props) {
     </div>}
     <p className={`small ${skins.status === "error" ? "error" : "muted"}`} role="status">
       {skins.status === "error" ? `On, but the server plugin reported: ${skins.error}` : statusText[skins.status] ?? ""}
-      {skins.enabled && " Gun skins from each player's loadout are painted on weapons they buy or start with. Knives and gloves are not applied yet. CounterStrikeSharp must have FollowCS2ServerGuidelines set to false."}
+      {skins.enabled && " Each player's loadout applies: gun and knife skins, gloves, and agents from the next map. CounterStrikeSharp must have FollowCS2ServerGuidelines set to false."}
     </p>
   </section>;
 }

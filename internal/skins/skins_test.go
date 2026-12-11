@@ -45,3 +45,15 @@ func TestFinishes(t *testing.T) {
 		t.Fatalf("weapons: %v", Weapons())
 	}
 }
+
+func TestAgentsAndKnifeIndexes(t *testing.T) {
+	if a, ok := AgentByName("'Blueberries' Buckshot | NSWC SEAL"); !ok || a.Team != "ct" || a.Model != "agents/models/ctm_st6/ctm_st6_variantj.vmdl" {
+		t.Fatalf("agent: %+v %v", a, ok)
+	}
+	if def, ok := DefIndex("weapon_knife_karambit"); !ok || def != 507 {
+		t.Fatalf("karambit: %d %v", def, ok)
+	}
+	if _, ok := DefIndex("weapon_knife"); ok {
+		t.Fatal("the default knife has no finishes to learn its index from")
+	}
+}

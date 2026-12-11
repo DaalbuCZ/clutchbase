@@ -76,4 +76,14 @@ func TestPlayerLoadoutChoices(t *testing.T) {
 	if code, inv = put(`{"revision":5,"team":"t","slot":"weapon_ak47","assetId":null}`); code != 200 || inv.Loadout[3].AssetID != "2" || inv.Loadout[3].Chosen {
 		t.Fatalf("clear: %d %+v", code, inv)
 	}
+	agent, _ := json.Marshal(append(testLoadoutItems, InventoryItem{AssetID: "4", Name: "Sir Bloody Miami Darryl | The Professionals", Kind: "agent", Team: "t", DefIndex: 4726}))
+	if _, err := a.DB.Exec(ctx, `UPDATE player_inventories SET items=$2 WHERE steam_id=$1`, player, agent); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ = put(`{"revision":6,"team":"ct","slot":"agent","assetId":"4"}`); code != 409 {
+		t.Fatalf("T agent chosen for CT: %d", code)
+	}
+	if code, inv = put(`{"revision":6,"team":"t","slot":"agent","assetId":"4"}`); code != 200 || len(inv.Loadout) != 5 || inv.Loadout[2] != (LoadoutEntry{Slot: "agent", Label: "Agent", Team: "t", AssetID: "4", Chosen: true}) {
+		t.Fatalf("agent: %d %+v", code, inv.Loadout)
+	}
 }

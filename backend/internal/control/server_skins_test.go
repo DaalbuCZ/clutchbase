@@ -29,6 +29,8 @@ func TestServerSkinsDeliverLoadoutsAndReportWhatLoaded(t *testing.T) {
 		{AssetID: "11", Name: "AK-47 | Redline (Field-Tested)", Kind: "weapon", Weapon: "weapon_ak47", Exterior: "Field-Tested", DefIndex: 7, PaintKit: 282},
 		{AssetID: "12", Name: "★ Karambit | Fade (Factory New)", Kind: "knife", Weapon: "weapon_knife_karambit", Exterior: "Factory New", DefIndex: 507, PaintKit: 38},
 		{AssetID: "13", Name: "Sticker | Unmapped", Kind: "weapon", Weapon: "weapon_m4a1"},
+		{AssetID: "14", Name: "★ Sport Gloves | Vice (Minimal Wear)", Kind: "gloves", Weapon: "sporty_gloves", Exterior: "Minimal Wear", DefIndex: 5030, PaintKit: 10048},
+		{AssetID: "15", Name: "'Blueberries' Buckshot | NSWC SEAL", Kind: "agent", Team: "ct", DefIndex: 4619},
 	})
 	for _, steam := range []string{player, stranger} {
 		if _, err := a.DB.Exec(ctx, `INSERT INTO player_inventories(steam_id,status,items) VALUES($1,'public',$2)`, steam, items); err != nil {
@@ -95,8 +97,13 @@ func TestServerSkinsDeliverLoadoutsAndReportWhatLoaded(t *testing.T) {
 	toggle(true, 204)
 	d := heartbeat(true, running)
 	want := protocol.SkinSet{Players: []protocol.PlayerSkins{{SteamID: player,
-		CT: []protocol.SkinPaint{{DefIndex: 7, Paint: 282, Wear: 0.25}, {DefIndex: 9, Paint: 838, Seed: 412, Wear: 0}},
-		T:  []protocol.SkinPaint{{DefIndex: 9, Paint: 838, Seed: 412, Wear: 0}}}}}
+		CT:       []protocol.SkinPaint{{DefIndex: 7, Paint: 282, Wear: 0.25}, {DefIndex: 9, Paint: 838, Seed: 412, Wear: 0}},
+		T:        []protocol.SkinPaint{{DefIndex: 9, Paint: 838, Seed: 412, Wear: 0}},
+		CTKnife:  &protocol.SkinPaint{DefIndex: 507, Paint: 38, Wear: 0.03},
+		TKnife:   &protocol.SkinPaint{DefIndex: 507, Paint: 38, Wear: 0.03},
+		CTGloves: &protocol.SkinPaint{DefIndex: 5030, Paint: 10048, Wear: 0.1},
+		TGloves:  &protocol.SkinPaint{DefIndex: 5030, Paint: 10048, Wear: 0.1},
+		CTAgent:  "agents/models/ctm_st6/ctm_st6_variantj.vmdl"}}}
 	if d.Skins == nil || d.Skins.Hash() != want.Hash() {
 		got, _ := json.Marshal(d.Skins)
 		t.Fatalf("skins: %s", got)
@@ -129,5 +136,26 @@ func TestServerSkinsDeliverLoadoutsAndReportWhatLoaded(t *testing.T) {
 	}
 	if h := host(); h.Skins.Status != "off" || h.SkinsDesiredHash != "" {
 		t.Fatalf("off again: %+v %q", h.Skins, h.SkinsDesiredHash)
+	}
+}
+
+func TestLoadoutSkinsKeepAgentsOnTheirSide(t *testing.T) {
+	items := []InventoryItem{
+		{AssetID: "1", Name: "★ Karambit", Kind: "knife", Weapon: "weapon_knife_karambit", DefIndex: 507},
+		{AssetID: "2", Name: "★ Karambit | Doppler (Factory New)", Kind: "knife", Weapon: "weapon_knife_karambit"},
+		{AssetID: "3", Name: "Sir Bloody Miami Darryl | The Professionals", Kind: "agent", Team: "t", DefIndex: 4726},
+		{AssetID: "4", Name: "Unknown Agent | Nobody", Kind: "agent"},
+	}
+	loadout := effectiveLoadout(loadoutItems(items, nil), []loadoutChoice{{Team: "ct", Slot: "knife", AssetID: "2"}, {Team: "ct", Slot: "agent", AssetID: "3"}})
+	got := loadoutSkins("76561198154367261", items, loadout)
+	want := protocol.PlayerSkins{SteamID: "76561198154367261", TKnife: &protocol.SkinPaint{DefIndex: 507}, TAgent: "agents/models/tm_professional/tm_professional_varf.vmdl"}
+	if a, b := (protocol.SkinSet{Players: []protocol.PlayerSkins{got}}).Hash(), (protocol.SkinSet{Players: []protocol.PlayerSkins{want}}).Hash(); a != b {
+		data, _ := json.Marshal(got)
+		t.Fatalf("skins: %s", data)
+	}
+	for _, entry := range loadout {
+		if entry.Slot == "agent" && entry.Team == "ct" {
+			t.Fatalf("a T agent offered to CT: %+v", entry)
+		}
 	}
 }

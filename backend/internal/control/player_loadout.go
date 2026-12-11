@@ -30,13 +30,18 @@ type loadoutChoice struct {
 
 var loadoutTeams = []string{"ct", "t"}
 
-// loadoutSlot is the slot an item fills: one knife, one pair of gloves and one
-// skin per weapon class.
+// loadoutSlot is the slot an item fills: one knife, one pair of gloves, one
+// agent and one skin per weapon class.
 func loadoutSlot(item InventoryItem) string {
-	if item.Kind == "knife" || item.Kind == "gloves" {
+	if item.Kind == "knife" || item.Kind == "gloves" || item.Kind == "agent" {
 		return item.Kind
 	}
 	return item.Weapon
+}
+
+// fitsTeam is false for an agent of the other side, or of an unknown one.
+func fitsTeam(item InventoryItem, team string) bool {
+	return item.Kind != "agent" || item.Team == team
 }
 
 func slotLabel(slot string, item InventoryItem) string {
@@ -45,6 +50,8 @@ func slotLabel(slot string, item InventoryItem) string {
 		return "Knife"
 	case "gloves":
 		return "Gloves"
+	case "agent":
+		return "Agent"
 	}
 	name, _, _ := strings.Cut(item.Name, " | ")
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(name, "Souvenir "), "StatTrak™ "))
@@ -60,28 +67,40 @@ func loadoutItems(items, drops []InventoryItem) []InventoryItem {
 }
 
 // effectiveLoadout lists every slot the inventory can fill, in item order, for
-// both teams. Items are already sorted knife, gloves, then weapons by name.
+// each team an item in the slot fits. Items are already sorted knife, gloves,
+// agent, then weapons by name.
 func effectiveLoadout(items []InventoryItem, choices []loadoutChoice) []LoadoutEntry {
 	chosen := map[[2]string]string{}
 	for _, c := range choices {
 		chosen[[2]string{c.Team, c.Slot}] = c.AssetID
 	}
-	owned := map[string]string{} // asset ID to slot
-	first := map[string]InventoryItem{}
+	owned := map[[2]string]string{} // team and asset ID to slot
+	first := map[[2]string]InventoryItem{}
 	slots := []string{}
 	for _, item := range items {
 		slot := loadoutSlot(item)
-		owned[item.AssetID] = slot
-		if _, ok := first[slot]; !ok {
-			first[slot] = item
+		if !slices.Contains(slots, slot) {
 			slots = append(slots, slot)
+		}
+		for _, team := range loadoutTeams {
+			if !fitsTeam(item, team) {
+				continue
+			}
+			owned[[2]string{team, item.AssetID}] = slot
+			if _, ok := first[[2]string{team, slot}]; !ok {
+				first[[2]string{team, slot}] = item
+			}
 		}
 	}
 	out := []LoadoutEntry{}
 	for _, slot := range slots {
 		for _, team := range loadoutTeams {
-			entry := LoadoutEntry{Slot: slot, Label: slotLabel(slot, first[slot]), Team: team, AssetID: first[slot].AssetID}
-			if asset, ok := chosen[[2]string{team, slot}]; ok && (asset == "" || owned[asset] == slot) {
+			item, ok := first[[2]string{team, slot}]
+			if !ok {
+				continue
+			}
+			entry := LoadoutEntry{Slot: slot, Label: slotLabel(slot, item), Team: team, AssetID: item.AssetID}
+			if asset, ok := chosen[[2]string{team, slot}]; ok && (asset == "" || owned[[2]string{team, asset}] == slot) {
 				entry.AssetID, entry.Chosen = asset, true
 			}
 			out = append(out, entry)
@@ -146,7 +165,7 @@ func (a *API) setPlayerLoadout(w http.ResponseWriter, r *http.Request) {
 	items = append(items, drops...)
 	slotOwned, assetOwned := false, in.AssetID == nil || *in.AssetID == ""
 	for _, item := range items {
-		if loadoutSlot(item) == in.Slot {
+		if loadoutSlot(item) == in.Slot && fitsTeam(item, in.Team) {
 			slotOwned = true
 			assetOwned = assetOwned || item.AssetID == *in.AssetID
 		}

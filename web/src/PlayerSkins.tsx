@@ -3,11 +3,11 @@ import { RefreshCw } from "lucide-react";
 import { APIError, request } from "./api";
 import { Button } from "./ui";
 
-export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves"; weapon?: string; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number };
+export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves" | "agent"; weapon?: string; team?: "ct" | "t"; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number };
 export type LoadoutEntry = { slot: string; label: string; team: "ct" | "t"; assetId: string; chosen: boolean };
 export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; drops?: InventoryItem[]; skinServers?: string[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number };
 
-const kindLabel = { knife: "Knife", gloves: "Gloves", weapon: "Weapon" };
+const kindLabel = { knife: "Knife", gloves: "Gloves", agent: "Agent", weapon: "Weapon" };
 
 // The skin name without the exterior suffix, which has its own column.
 function skinName(item: InventoryItem): string {
@@ -22,7 +22,12 @@ function itemLabel(item: InventoryItem): string {
   return `${skinName(item).replace(/^★ /, "")}${item.drop ? " · 0.0 float drop" : item.exterior ? ` · ${item.exterior}` : ""}`;
 }
 
-const kindRank = { knife: 0, gloves: 1, weapon: 2 };
+const kindRank = { knife: 0, gloves: 1, agent: 2, weapon: 3 };
+// Agents belong to one side; everything else fits both.
+function fitsTeam(item: InventoryItem, team: "ct" | "t"): boolean {
+  return item.kind !== "agent" || item.team === team;
+}
+
 // The order the server picks the automatic skin in: kind, name, then ID.
 function byLoadoutOrder(a: InventoryItem, b: InventoryItem): number {
   return kindRank[a.kind] - kindRank[b.kind] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.assetId < b.assetId ? -1 : a.assetId > b.assetId ? 1 : 0);
@@ -70,17 +75,17 @@ export function PlayerSkins() {
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     {!inventory ? !error && <p role="status">Loading inventory…</p> : <>
-      {inventory.status === "" && <p className="muted">Your weapon, knife and glove skins are read from your public Steam inventory.</p>}
+      {inventory.status === "" && <p className="muted">Your weapon, knife and glove skins and agents are read from your public Steam inventory.</p>}
       {inventory.status === "private" && <p className="error" role="status">Your Steam inventory is private. Set Inventory to Public in your Steam privacy settings, then refresh.</p>}
       {inventory.status === "unavailable" && <p className="error" role="status">Steam did not return your inventory.{inventory.itemsAt ? ` Showing the copy read ${when(inventory.itemsAt)}.` : ""}</p>}
       {slots.length > 0 && <div className="fleet-table-wrap"><table className="fleet-table">
         <thead><tr><th>Slot</th><th>CT</th><th>T</th></tr></thead>
         <tbody>{slots.map((slot) => {
-          const owned = choices.filter((item) => slotOf(item) === slot);
           return <tr key={slot}>
             <td>{inventory.loadout.find((entry) => entry.slot === slot)?.label}</td>
             {(["ct", "t"] as const).map((team) => {
               const entry = inventory.loadout.find((value) => value.slot === slot && value.team === team);
+              const owned = choices.filter((item) => slotOf(item) === slot && fitsTeam(item, team));
               return <td key={team}>{entry && <select aria-label={`${entry.label} skin for ${team.toUpperCase()}`} value={entry.chosen ? entry.assetId : "auto"} disabled={busy} onChange={(event) => void choose(entry, event.target.value)}>
                 <option value="auto">Automatic · {owned[0] ? itemLabel(owned[0]) : "default"}</option>
                 <option value="">Default skin</option>
@@ -99,7 +104,7 @@ export function PlayerSkins() {
           <td><span className="status"><i aria-hidden="true" style={item.rarityColor ? { background: `#${item.rarityColor}` } : undefined} />{item.rarity}</span></td>
         </tr>)}</tbody>
       </table></div></details>}
-      {inventory.itemsAt && (inventory.items.length === 0 ? <p className="muted">No weapon, knife or glove skins in your inventory.</p> : <details><summary>Inventory · {inventory.items.length} skins</summary><div className="fleet-table-wrap"><table className="fleet-table">
+      {inventory.itemsAt && (inventory.items.length === 0 ? <p className="muted">No skins or agents in your inventory.</p> : <details><summary>Inventory · {inventory.items.length} skins</summary><div className="fleet-table-wrap"><table className="fleet-table">
         <thead><tr><th>Skin</th><th>Type</th><th>Exterior</th><th>Rarity</th></tr></thead>
         <tbody>{inventory.items.map((item) => <tr key={item.assetId}>
           <td>{skinName(item)}</td>
@@ -109,7 +114,7 @@ export function PlayerSkins() {
         </tr>)}</tbody>
       </table></div></details>)}
       {inventory.itemsAt && <p className="small muted">{inventory.items.length} skins from {inventory.total} inventory items.</p>}
-      {slots.length > 0 && <p className="small muted">{inventory.skinServers?.length ? `Gun skins are applied on ${inventory.skinServers.join(", ")}. Knives and gloves are not applied yet.` : "No server you can join applies skins."}</p>}
+      {slots.length > 0 && <p className="small muted">{inventory.skinServers?.length ? `Your loadout is applied on ${inventory.skinServers.join(", ")}. A new agent shows from the next map.` : "No server you can join applies skins."}</p>}
     </>}
   </section>;
 }

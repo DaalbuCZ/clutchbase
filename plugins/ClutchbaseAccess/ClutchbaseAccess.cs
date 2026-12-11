@@ -5,6 +5,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Plugin.Host;
+using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 
@@ -15,7 +16,7 @@ namespace ClutchbaseAccess;
 public sealed class ClutchbaseAccess : BasePlugin
 {
     public override string ModuleName => "Clutchbase Access";
-    public override string ModuleVersion => "0.3.16";
+    public override string ModuleVersion => "0.3.17";
     public override string ModuleAuthor => "Clutchbase";
     public override string ModuleDescription => "Local runtime whitelist evidence; keeps password fallback.";
 
@@ -38,6 +39,13 @@ public sealed class ClutchbaseAccess : BasePlugin
     private string skinsError = "";
     private string skinsStatus = "";
     private ulong nextItemId = 65578;
+    private readonly HashSet<string> precachedAgents = new(StringComparer.Ordinal);
+    private MemoryFunctionVoid<nint, string, float>? setAttribute;
+
+    // CAttributeList::SetOrAddAttributeValueByName(list, name, value) in the
+    // Linux server library; the game's own fallback-paint code calls it.
+    private const string SetAttributeSignature =
+        "55 48 89 E5 41 57 41 56 41 55 49 89 FD 41 54 53 48 89 F3 48 83 EC ? F3 0F 11 85 ? ? ? ? E8 ? ? ? ? 48 89 DE 48 89 C7 E8 ? ? ? ? 48 85 C0 0F 84";
 
     public override void Load(bool hotReload)
     {
@@ -47,6 +55,91 @@ public sealed class ClutchbaseAccess : BasePlugin
         RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
         AddTimer(1.0f, LoadSkins, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnEntityCreated>(OnEntityCreated);
+        RegisterListener<Listeners.OnServerPrecacheResources>(PrecacheAgents);
+        RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn);
+        // A CS2 update can move the function; then gloves are unavailable.
+        try { setAttribute = new MemoryFunctionVoid<nint, string, float>(SetAttributeSignature); }
+        catch (Exception) { setAttribute = null; }
+    }
+
+    // Agent models must be precached when the map loads, so a newly chosen
+    // agent applies from the next map.
+    private void PrecacheAgents(CounterStrikeSharp.API.Modules.Utils.ResourceManifest manifest)
+    {
+        LoadSkins();
+        precachedAgents.Clear();
+        foreach (string model in skins.AgentModels) {
+            manifest.AddResource(model);
+            precachedAgents.Add(model);
+        }
+    }
+
+    private HookResult OnPlayerSpawn(EventPlayerSpawn e, GameEventInfo info)
+    {
+        var player = e.Userid;
+        if (skins.Count == 0 || player == null || !player.IsValid || player.IsBot || player.UserId is not int userId) return HookResult.Continue;
+        // The pawn's model and items settle shortly after the spawn event.
+        AddTimer(0.1f, () => DressPlayer(userId));
+        return HookResult.Continue;
+    }
+
+    private void DressPlayer(int userId)
+    {
+        try {
+            var player = Utilities.GetPlayerFromUserid(userId);
+            if (player == null || !player.IsValid || player.IsBot || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
+            var pawn = player.PlayerPawn.Value;
+            if (pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE) return;
+            bool ct = player.Team == CsTeam.CounterTerrorist;
+            if (skins.TryAgent(player.SteamID, ct, out string model) && precachedAgents.Contains(model)) pawn.SetModel(model);
+            if (!skins.TryGloves(player.SteamID, ct, out var gloves)) return;
+            if (setAttribute == null) { skinsError = "Gloves are unavailable: this CS2 build is not supported yet"; return; }
+            // A model change resets body groups; gloves follow on the next frame.
+            Server.NextFrame(() => GiveGloves(userId, gloves));
+        } catch (Exception ex) {
+            skinsError = "Could not dress a player: " + ex.Message;
+        }
+    }
+
+    private void GiveGloves(int userId, SkinPaint gloves)
+    {
+        try {
+            var player = Utilities.GetPlayerFromUserid(userId);
+            var pawn = player?.PlayerPawn.Value;
+            if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE) return;
+            var item = pawn.EconGloves;
+            item.ItemDefinitionIndex = (ushort)gloves.D;
+            SetItemId(item, player.SteamID);
+            SetPaintAttributes(item, gloves);
+            item.Initialized = true;
+            pawn.EconGlovesChanged++;
+            Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_EconGloves");
+            Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_nEconGlovesChanged");
+            // Hide the model's own gloves so the econ gloves show.
+            pawn.AcceptInput("SetBodygroup", pawn, pawn, "default_gloves,1", 0);
+        } catch (Exception ex) {
+            skinsError = "Could not apply gloves: " + ex.Message;
+        }
+    }
+
+    // A non-zero item ID makes clients render the item's paint.
+    private void SetItemId(CEconItemView item, ulong steam)
+    {
+        ulong itemId = nextItemId++;
+        item.ItemID = itemId;
+        item.ItemIDLow = (uint)(itemId & 0xFFFFFFFF);
+        item.ItemIDHigh = (uint)(itemId >> 32);
+        item.AccountID = (uint)(steam & 0xFFFFFFFF);
+    }
+
+    private void SetPaintAttributes(CEconItemView item, SkinPaint paint)
+    {
+        if (setAttribute == null || paint.P < 1) return;
+        foreach (var list in new[] { item.NetworkedDynamicAttributes, item.AttributeList }) {
+            setAttribute.Invoke(list.Handle, "set item texture prefab", paint.P);
+            setAttribute.Invoke(list.Handle, "set item texture seed", paint.S);
+            setAttribute.Invoke(list.Handle, "set item texture wear", (float)paint.W);
+        }
     }
 
     // skins.json exists only on servers an administrator enabled skins for.
@@ -107,13 +200,19 @@ public sealed class ClutchbaseAccess : BasePlugin
             var player = Utilities.GetPlayerFromSteamId(steam);
             if (player == null || !player.IsValid || player.IsBot || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
             var item = weapon.AttributeManager.Item;
-            if (!skins.TryGet(steam, player.Team == CsTeam.CounterTerrorist, item.ItemDefinitionIndex, out var paint)) return;
-            // A non-zero item ID makes clients render the fallback paint values.
-            ulong itemId = nextItemId++;
-            item.ItemID = itemId;
-            item.ItemIDLow = (uint)(itemId & 0xFFFFFFFF);
-            item.ItemIDHigh = (uint)(itemId >> 32);
-            item.AccountID = (uint)(steam & 0xFFFFFFFF);
+            bool ct = player.Team == CsTeam.CounterTerrorist;
+            SkinPaint paint;
+            if (SkinSet.IsKnife(weapon.DesignerName)) {
+                if (!skins.TryKnife(steam, ct, out paint)) return;
+                // ChangeSubclass swaps the default knife for the chosen one in place.
+                if (item.ItemDefinitionIndex != paint.D)
+                    weapon.AcceptInput("ChangeSubclass", weapon, weapon, paint.D.ToString(System.Globalization.CultureInfo.InvariantCulture), 0);
+                item.ItemDefinitionIndex = (ushort)paint.D;
+                item.EntityQuality = 3;
+            } else if (!skins.TryGet(steam, ct, item.ItemDefinitionIndex, out paint)) return;
+            SetItemId(item, steam);
+            if (paint.P < 1) return; // A plain knife.
+            SetPaintAttributes(item, paint);
             weapon.FallbackPaintKit = paint.P;
             weapon.FallbackSeed = paint.S;
             weapon.FallbackWear = (float)paint.W;

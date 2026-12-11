@@ -1720,6 +1720,30 @@ test('player skins offer match drops in the loadout', async () => {
   } finally { await ui.finish(); }
 });
 
+test('player agents are offered only to their own side', async () => {
+  const inventory = { status: 'public', total: 2, itemsAt: '2026-12-11T10:00:00Z', checkedAt: '2026-12-11T10:00:00Z', loadoutRevision: 1, skinServers: ['Friends'],
+    items: [
+      { assetId: '1', name: "'Blueberries' Buckshot | NSWC SEAL", kind: 'agent', team: 'ct', rarity: 'Exceptional' },
+      { assetId: '2', name: 'Sir Bloody Miami Darryl | The Professionals', kind: 'agent', team: 't', rarity: 'Superior' }],
+    loadout: [{ slot: 'agent', label: 'Agent', team: 'ct', assetId: '1', chosen: false }, { slot: 'agent', label: 'Agent', team: 't', assetId: '2', chosen: false }] };
+  const ui = await page('/play#skins', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/inventory') return response(inventory);
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    const ct = document.querySelector('select[aria-label="Agent skin for CT"]');
+    const t = document.querySelector('select[aria-label="Agent skin for T"]');
+    assert.deepEqual([...ct.options].map((option) => option.value), ['auto', '', '1']);
+    assert.deepEqual([...t.options].map((option) => option.value), ['auto', '', '2']);
+    assert.match(t.textContent, /Automatic · Sir Bloody Miami Darryl/);
+    assert.match(document.body.textContent, /Your loadout is applied on Friends\. A new agent shows from the next map\./);
+  } finally { await ui.finish(); }
+});
+
 test('administrators edit skin drop rules against a revision', async () => {
   const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400 }, revision: 2 };
   let saved, conflict = true;

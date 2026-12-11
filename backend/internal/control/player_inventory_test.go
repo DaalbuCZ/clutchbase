@@ -113,3 +113,28 @@ func TestPlayerInventoryRefresh(t *testing.T) {
 		t.Fatalf("private refresh must withdraw items: %d %+v", code, inv)
 	}
 }
+
+func TestParseInventoryKeepsAgentsAndPlainKnives(t *testing.T) {
+	var page steamInventoryPage
+	err := json.Unmarshal([]byte(`{"success":1,"assets":[{"assetid":"1","classid":"1","instanceid":"0"},{"assetid":"2","classid":"2","instanceid":"0"},{"assetid":"3","classid":"3","instanceid":"0"}],
+"descriptions":[
+ {"classid":"1","instanceid":"0","market_hash_name":"'Blueberries' Buckshot | NSWC SEAL","tags":[{"category":"Type","internal_name":"Type_CustomPlayer"},{"category":"Rarity","localized_tag_name":"Exceptional","color":"8847ff"}]},
+ {"classid":"2","instanceid":"0","market_hash_name":"★ Karambit","tags":[{"category":"Type","internal_name":"CSGO_Type_Knife"},{"category":"Weapon","internal_name":"weapon_knife_karambit"}]},
+ {"classid":"3","instanceid":"0","market_hash_name":"Nobody | Unknown","tags":[{"category":"Type","internal_name":"Type_CustomPlayer"}]}]}`), &page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := parseInventoryPage(page)
+	if len(items) != 3 {
+		t.Fatalf("items: %+v", items)
+	}
+	if agent := items[0]; agent.Kind != "agent" || agent.Team != "ct" || agent.DefIndex != 4619 || agent.Rarity != "Exceptional" {
+		t.Fatalf("agent: %+v", agent)
+	}
+	if knife := items[1]; knife.Kind != "knife" || knife.DefIndex != 507 || knife.PaintKit != 0 {
+		t.Fatalf("plain knife: %+v", knife)
+	}
+	if unknown := items[2]; unknown.Kind != "agent" || unknown.Team != "" || unknown.DefIndex != 0 {
+		t.Fatalf("unknown agent: %+v", unknown)
+	}
+}

@@ -33,7 +33,8 @@ const (
 // Steam rate-limits inventory reads per server address; keep few in flight.
 var inventoryFetches = make(chan struct{}, 2)
 
-// InventoryItem is one weapon, knife or glove skin from a Steam inventory.
+// InventoryItem is one weapon, knife or glove skin or agent from a Steam
+// inventory.
 type InventoryItem struct {
 	AssetID     string `json:"assetId"`
 	Name        string `json:"name"`
@@ -43,7 +44,10 @@ type InventoryItem struct {
 	Rarity      string `json:"rarity,omitempty"`
 	RarityColor string `json:"rarityColor,omitempty"`
 	StatTrak    bool   `json:"statTrak,omitempty"`
+	// Team limits an agent to "ct" or "t"; other items fit both teams.
+	Team string `json:"team,omitempty"`
 	// DefIndex and PaintKit are set when the name maps to exactly one finish.
+	// A plain knife has a DefIndex and no PaintKit.
 	DefIndex int `json:"defIndex,omitempty"`
 	PaintKit int `json:"paintKit,omitempty"`
 	// Drop marks a Clutchbase skin dropped after a match: 0.0 float with Seed.
@@ -97,8 +101,8 @@ var (
 	weaponClass       = regexp.MustCompile(`^weapon_[a-z0-9_]{1,40}$`)
 	rarityColor       = regexp.MustCompile(`^[0-9a-fA-F]{6}$`)
 	errPrivate        = errors.New("inventory is private")
-	inventoryKinds    = map[string]string{"CSGO_Type_Pistol": "weapon", "CSGO_Type_SMG": "weapon", "CSGO_Type_Rifle": "weapon", "CSGO_Type_SniperRifle": "weapon", "CSGO_Type_Shotgun": "weapon", "CSGO_Type_Machinegun": "weapon", "CSGO_Type_Knife": "knife", "Type_Hands": "gloves"}
-	inventoryKindRank = map[string]int{"knife": 0, "gloves": 1, "weapon": 2}
+	inventoryKinds    = map[string]string{"CSGO_Type_Pistol": "weapon", "CSGO_Type_SMG": "weapon", "CSGO_Type_Rifle": "weapon", "CSGO_Type_SniperRifle": "weapon", "CSGO_Type_Shotgun": "weapon", "CSGO_Type_Machinegun": "weapon", "CSGO_Type_Knife": "knife", "Type_Hands": "gloves", "Type_CustomPlayer": "agent"}
+	inventoryKindRank = map[string]int{"knife": 0, "gloves": 1, "agent": 2, "weapon": 3}
 )
 
 func inventoryText(value string) string {
@@ -109,7 +113,7 @@ func inventoryText(value string) string {
 	return value
 }
 
-// parseInventoryPage keeps weapon, knife and glove skins and drops anything it
+// parseInventoryPage keeps weapon, knife and glove skins and agents and drops anything it
 // cannot validate; the rest of the inventory is never stored.
 func parseInventoryPage(page steamInventoryPage) []InventoryItem {
 	type key struct{ class, instance string }
@@ -135,12 +139,22 @@ func parseInventoryPage(page steamInventoryPage) []InventoryItem {
 				item.StatTrak = tag.Internal == "strange"
 			}
 		}
-		if item.Kind == "" || item.Name == "" || (item.Kind != "gloves" && item.Weapon == "") {
+		if item.Kind == "" || item.Name == "" || (item.Kind != "gloves" && item.Kind != "agent" && item.Weapon == "") {
+			continue
+		}
+		if item.Kind == "agent" {
+			// Agents have no exterior; the table gives the team and model.
+			if agent, ok := skins.AgentByName(item.Name); ok {
+				item.DefIndex, item.Team = agent.DefIndex, agent.Team
+			}
+			described[key{d.ClassID, d.InstanceID}] = item
 			continue
 		}
 		// Gloves carry no weapon tag; otherwise the table must agree with Steam.
 		if kit, ok := skins.Lookup(item.Name, item.Exterior); ok && (item.Kind == "gloves" || kit.Weapon == item.Weapon) {
 			item.Weapon, item.DefIndex, item.PaintKit = kit.Weapon, kit.DefIndex, kit.Paint
+		} else if def, ok := skins.DefIndex(item.Weapon); ok && item.Kind == "knife" && !strings.Contains(item.Name, " | ") {
+			item.DefIndex = def // A plain knife such as "★ Karambit".
 		}
 		described[key{d.ClassID, d.InstanceID}] = item
 	}
