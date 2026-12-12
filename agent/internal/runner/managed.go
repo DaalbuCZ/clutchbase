@@ -123,7 +123,7 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	if desired.State == "stopped" {
 		m.installError = nil
 		if m.cancel != nil {
-			if m.installKind == "game-update" {
+			if m.installKind == "game-update" || m.installKind == "reporter" {
 				return nil
 			}
 			m.cancel()
@@ -133,18 +133,7 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 			return m.updateGame(ctx, desired.GameUpdate.ID)
 		}
 		if desired.ReporterUpdate != nil {
-			command := desired.ReporterUpdate
-			if m.reporterID == command.ID && m.reporterHash != command.Hash {
-				m.reporterStatus, m.reporterError = "failed", "Reporter update ID was reused"
-				return nil
-			}
-			m.reporterID, m.reporterHash = command.ID, command.Hash
-			if err := m.Manager.UpdateReporter(ctx, m.Name, command.Hash); err != nil {
-				m.reporterStatus, m.reporterError = "failed", err.Error()
-			} else {
-				m.reporterStatus, m.reporterError = "complete", ""
-			}
-			return nil
+			return m.updateReporter(ctx, *desired.ReporterUpdate)
 		}
 		if err := m.Manager.Stop(ctx, m.Name); err != nil {
 			return err
@@ -384,6 +373,42 @@ func (m *Managed) updateGame(ctx context.Context, id string) error {
 	}()
 	return nil
 }
+
+// updateReporter installs the plugin stack and reporter in the background,
+// since a missing stack is downloaded first. The result is reported once the
+// command finishes; an interrupted command runs again.
+func (m *Managed) updateReporter(ctx context.Context, command protocol.ReporterUpdate) error {
+	if m.reporterID == command.ID {
+		if m.reporterHash != command.Hash {
+			m.reporterStatus, m.reporterError = "failed", "Reporter update ID was reused"
+		}
+		return nil
+	}
+	job, cancel := context.WithCancel(ctx)
+	m.cancel, m.installKind, m.done = cancel, "reporter", make(chan struct{})
+	done := m.done
+	go func() {
+		err := m.Manager.UpdateReporter(job, m.Name, command.Hash)
+		cancel()
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.cancel, m.installKind = nil, ""
+		if !errors.Is(err, context.Canceled) {
+			m.reporterID, m.reporterHash = command.ID, command.Hash
+			if err != nil {
+				m.reporterStatus, m.reporterError = "failed", err.Error()
+				if len(m.reporterError) > 200 {
+					m.reporterError = m.reporterError[:200]
+				}
+			} else {
+				m.reporterStatus, m.reporterError = "complete", ""
+			}
+		}
+		close(done)
+	}()
+	return nil
+}
+
 func (m *Managed) Close() {
 	m.mu.Lock()
 	cancel, done := m.cancel, m.done

@@ -401,7 +401,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE hosts SET reporter_command_status='failed',reporter_command_error='Reporter update was not confirmed in time' WHERE machine_id=$1 AND reporter_command_status='pending' AND reporter_command_requested_at<now()-interval '2 minutes'`, r.PathValue("id")); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE hosts SET reporter_command_status='failed',reporter_command_error='Reporter update was not confirmed in time' WHERE machine_id=$1 AND reporter_command_status='pending' AND reporter_command_requested_at<now()-interval '20 minutes'`, r.PathValue("id")); err != nil {
 		internal(w, err)
 		return
 	}

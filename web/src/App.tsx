@@ -843,7 +843,7 @@ function ManagementApp() {
                       {host.gameUpdateStatus === "pending" && <p className="small muted" role="status">{host.observedState === "stopped" ? "CS2 update requested. Waiting for the machine to finish." : "Stop requested. The CS2 update will start after the agent reports the server stopped."} Server changes are unavailable until the update finishes.</p>}
                       {host.gameUpdateStatus === "pending" && host.online && host.gameUpdateSupported === false && <p className="small error" role="status">Reconnect a machine agent that supports CS2 updates to finish this request.</p>}
                       {host.gameUpdateStatus === "cancelled" && <p className="small muted" role="status">CS2 update cancelled before delivery. The server is still requested to stop.</p>}
-                      {host.reporterUpdateStatus === "pending" && <p className="small muted" role="status">Updating the Clutchbase Access plugin… Server changes are unavailable until the update finishes.</p>}
+                      {host.reporterUpdateStatus === "pending" && <p className="small muted" role="status">Installing plugins… Server changes are unavailable until this finishes.</p>}
                       {host.gameUpdateStatus === "failed" && <p className="small error" role="alert">CS2 update failed: {host.gameUpdateError}</p>}
                       {host.gameBuildStatus === "outdated" && <p className="small error" role="status">CS2 update available{host.gameBuildInstalled && host.gameBuildLatest ? ` · installed build ${host.gameBuildInstalled}, latest ${host.gameBuildLatest}` : ""}. {host.actions.updateGame ? "Update CS2 before starting the server." : "Stop the server, then update CS2 before starting it again."}</p>}
                       {host.error && <p className="error" role="alert">{host.error}</p>}
@@ -881,14 +881,14 @@ function ManagementApp() {
                           </div>
                         </div>
                         <div className="maintenance-item">
-                          <div><strong>Clutchbase Access plugin</strong>
-                            {host.reporterUpdateAvailable ? <p className="small muted">A supported plugin is staged. Install or update it while the server is stopped; runtime verification follows the next start.</p> :
-                              host.reporterUpdateStatus === "pending" ? <p className="small muted" role="status">Installation requested. Waiting for the machine to confirm.</p> :
+                          <div><strong>Plugins</strong>
+                            {host.reporterUpdateStatus === "pending" ? <p className="small muted" role="status">Installing. Downloading missing plugins can take a few minutes.</p> :
+                              host.reporterUpdateAvailable ? <p className="small muted">Installs the staged Clutchbase Access plugin while the server is stopped. Metamod, CounterStrikeSharp and MatchZy are downloaded first if missing (pinned versions checked by SHA-256), and the Metamod entry in gameinfo.gi is restored. Runtime verification follows the next start.</p> :
                               host.reporterUpdateStatus === "failed" ? <p className="small error" role="alert">Installation failed: {host.reporterUpdateError || "The machine could not install the plugin."}</p> :
                               host.reporterUpdateStatus === "complete" ? <p className="small muted" role="status">Installed. Runtime verification follows the next start.</p> :
                               <p className="small muted">No plugin update is staged.</p>}
                           </div>
-                          {host.reporterUpdateAvailable && <Button variant="secondary" disabled={!host.actions.updateReporter || busy === host.id || unavailable} onClick={() => void installReporter(host)}>Install / update plugin</Button>}
+                          {host.reporterUpdateAvailable && <Button variant="secondary" disabled={!host.actions.updateReporter || busy === host.id || unavailable} onClick={() => void installReporter(host)}>Install plugins</Button>}
                         </div>
                         <ReporterInventory inventory={host.reporterInventory ?? { status: "unknown", installedHash: "", stagedHash: "", checkedAt: null }} />
                         {!host.actions.updateGame && host.gameUpdateStatus !== "pending" && <p className="small muted">{host.reporterUpdateStatus === "pending" ? "Wait for the plugin update to finish before updating CS2." : "CS2 updates are available on stopped servers when the connected machine agent supports them."}</p>}

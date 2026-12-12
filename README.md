@@ -570,17 +570,24 @@ uses its practice startup. Save confirmation comes from the owning agent before
 Start is enabled. Changing a mode requires stopping the game. Host default clears
 the managed startup mode; existing local settings remain untouched until the first save.
 
-Install the pinned third-party stack described in [access setup](docs/ACCESS.md)
-first. Build `plugins/ClutchbaseAccess` with .NET 10 and the pinned
+The pinned third-party stack described in [access setup](docs/ACCESS.md) is
+installed by **Install plugins** (below) or by hand. Build `plugins/ClutchbaseAccess` with .NET 10 and the pinned
 CounterStrikeSharp API, then place `ClutchbaseAccess.dll`, `presets.version` and
 `mode-control.version` inside `ClutchbaseAccess/` beside both host/agent executables. Selecting a mode
 copies this first-party reporter into the stopped instance. It never updates an
 active game's plugin. No third-party stack is downloaded by this control.
 
-When the connected agent reports a different staged reporter, management shows
-**Install staged reporter**. Stop the server first, then use this action to
-install the staged first-party build. Start remains blocked until the agent
-confirms the requested file; runtime verification occurs after the next start.
+When the connected agent reports a different staged reporter, the server's
+Updates section shows **Install plugins**. Stop the server first. The agent then
+downloads whichever of Metamod, CounterStrikeSharp (with its runtime) and MatchZy
+is missing from the release URLs pinned in `docs/ACCESS.md`, refuses any archive
+whose SHA-256 differs, extracts only regular files inside `game/csgo` (existing
+`cfg/`, `configs/` and `metaplugins.ini` files are kept), restores the Metamod
+entry in `gameinfo.gi`, creates CounterStrikeSharp's `core.json` from its example
+if missing (`FollowCS2ServerGuidelines` false only when the server applies
+player skins) and installs the staged first-party build. Start remains blocked
+until the agent confirms; runtime verification occurs after the next start. A
+private CS2 update keeps the Metamod entry of a server that had it.
 
 Reporter 0.3.6 sizes MatchZy's in-game ready threshold to the smaller side of a
 room, allowing small matches in a larger room. For uneven sides, wait until the
@@ -591,8 +598,8 @@ The standalone equivalent is `clutchbase-host preset --mode practice NAME`
 (or `match` / `default`). Stop the linked agent before using mutating CLI commands.
 For an unlinked instance, `clutchbase-host reporter NAME` reports the staged and
 installed reporter fingerprints and whether an update is available. With the
-game stopped, `clutchbase-host reporter --install NAME` installs the staged build;
-it can also restore a missing reporter when the remaining plugin stack is ready.
+game stopped, `clutchbase-host reporter --install NAME` installs the staged build
+and the missing parts of the plugin stack the same way.
 This checks on-disk files. The next game start still needs runtime verification.
 Runtime verification reads the loaded MatchZy fields through fresh whitelist
 watchdog evidence; password-only servers without that evidence show an unknown

@@ -616,6 +616,32 @@ test('management updates CS2 only when the stopped server action is offered', as
   } finally { await ui.finish(); }
 });
 
+test('management installs plugins on a stopped server and follows the canonical status', async () => {
+  const host = { id: 'server', name: 'Friends', address: '100.89.5.109', port: 27015, map: 'de_mirage', activeMap: '', desiredState: 'stopped', observedState: 'stopped', status: 'stopped', online: true, driver: 'managed', machineId: 'machine', revision: 3, whitelist: null, reporterUpdateAvailable: true, reporterUpdateStatus: '', actions: { start: true, updateReporter: true } };
+  const state = { capturedAt: '2026-12-12T10:00:00Z', hosts: [host], machines: [], matches: [], players: [], maps: [], presets: [] };
+  let body;
+  const ui = await page('/manage#servers?server=server', async (url, options = {}) => {
+    if (url === '/api/hosts/server/reporter-update') { body = JSON.parse(options.body); return response({}, 202); }
+    if (url === '/api/state') return response(state);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const socket = ui.sockets[0];
+    await act(async () => { socket.open(); socket.snapshot(state); });
+    await act(async () => button('Updates · Available').click());
+    assert.match(document.body.textContent, /Metamod, CounterStrikeSharp and MatchZy are downloaded first if missing/);
+    await act(async () => button('Install plugins').click());
+    assert.deepEqual(body, { revision: 3 });
+    await act(async () => socket.snapshot({ ...state, capturedAt: '2026-12-12T10:00:01Z', hosts: [{ ...host, revision: 4, reporterUpdateStatus: 'pending', actions: {} }] }));
+    assert.match(document.body.textContent, /Installing plugins… Server changes are unavailable/);
+    assert.match(document.body.textContent, /Downloading missing plugins can take a few minutes/);
+    await act(async () => socket.snapshot({ ...state, capturedAt: '2026-12-12T10:00:02Z', hosts: [{ ...host, revision: 5, reporterUpdateAvailable: false, reporterUpdateStatus: 'failed', reporterUpdateError: 'could not download MatchZy 0.9.2: the server answered 503' }] }));
+    assert.match(document.body.textContent, /Installation failed: could not download MatchZy 0\.9\.2/);
+  } finally { await ui.finish(); }
+});
+
 test('page selection follows URL fragments for direct links and history navigation', async () => {
   const ui = await page('/play#profile', async () => response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }));
   try {

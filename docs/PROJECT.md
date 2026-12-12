@@ -487,6 +487,28 @@ carry, which are repainted in place. The player gets a "Loadout updated" chat
 line. Whether clients redraw a gun repainted in place is not yet verified; a
 newly bought or picked-up gun gets the finish in any case.
 
+Plugin stack installation (implemented 2026-12-12): the existing
+revision-checked reporter command, shown as **Install plugins** on stopped
+servers, now first installs whatever part of the pinned stack is missing:
+Metamod 2.0 build 1494, CounterStrikeSharp 1.0.381 with runtime and MatchZy
+0.9.2, from the release URLs and SHA-256 values in `docs/ACCESS.md` (a test
+keeps the agent's list and the document in step). Each archive is downloaded
+(at most 256 MiB, 15-minute timeout) beside the instance, deleted after
+extraction, and extracted only while one of its marker files is missing.
+Extraction goes through `os.Root` on `game/csgo`, accepts only regular files and
+directories (no links, absolute or parent paths; at most 4096 files and 512 MiB),
+strips setuid bits, writes each file as a new inode so hardlinked shared files
+stay untouched, and keeps existing `cfg/`, `configs/` and `metaplugins.ini`
+files. It then adds the Metamod search path to `gameinfo.gi` and creates
+`core.json` from `core.example.json` if missing, with
+`FollowCS2ServerGuidelines` false only when the server applies player skins.
+Error messages name the archive but no host path. The browser sends only the
+revision; URLs and hashes are compiled into the agent. The command now runs in
+the background like a CS2 update, and the API waits 20 minutes (was 2) for its
+result. A private CS2 update re-adds the Metamod search path when the server had
+it (shared installs already did). Not yet run against the real GitHub downloads
+on a fresh server.
+
 Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
 byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
 migrations ran and the existing servers, players and admin credential were

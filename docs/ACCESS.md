@@ -41,6 +41,15 @@ Ready Up dependency is involved.
 
 ## Configure a stopped instance
 
+**Install plugins** in a server's Updates section, or
+`clutchbase-host reporter --install NAME`, performs steps 3 and 5 and the copy in step 4 below on a
+stopped instance: it downloads only the missing archives from the URLs above,
+checks their SHA-256, extracts regular files into `server/game/csgo/` (keeping
+existing `cfg/`, `configs/` and `metaplugins.ini` files), adds the Metamod
+search path and creates `core.json` from CounterStrikeSharp's example, with
+`FollowCS2ServerGuidelines` false only when the server applies player skins. An
+existing `core.json` is not changed. The steps below are the manual equivalent.
+
 1. Stop the game through its current controller, wait until it is stopped, then
    stop the linked agent. The CLI refuses changes while an agent holds its lease.
 2. Back up the private instance configuration. Install CS2 with

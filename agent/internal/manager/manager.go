@@ -31,6 +31,7 @@ type Manager struct {
 	PresetPlugin string
 	Guard        string
 	agentName    string
+	pluginStack  []pluginArchive // tests replace the pinned downloads
 }
 
 // Instance is private on-disk configuration; never return it through the API.
@@ -547,8 +548,18 @@ func (m *Manager) Install(ctx context.Context, name string, update bool) error {
 		if err = m.linkShared(name); err != nil {
 			return err
 		}
-	} else if err = m.runSteamCMD(ctx, serverDir, !update, logFile); err != nil {
-		return err
+	} else {
+		// SteamCMD replaces gameinfo.gi; keep the Metamod search path it had.
+		csgo := filepath.Join(serverDir, "game", "csgo")
+		old, _ := os.ReadFile(filepath.Join(csgo, "gameinfo.gi"))
+		if err = m.runSteamCMD(ctx, serverDir, !update, logFile); err != nil {
+			return err
+		}
+		if hasMetamod(old) {
+			if err = repairGameinfo(csgo); err != nil {
+				return err
+			}
+		}
 	}
 	if err = m.writeConfig(in, in.Map); err != nil {
 		return err
