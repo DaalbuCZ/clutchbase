@@ -154,7 +154,17 @@ and the unified rules at the end of `style.css` rather than per-feature styles. 
 secondary action uses `Button`; the legacy `.primary`/`.secondary` classes are
 gone, and context rules target `.btn-primary`/`.btn-secondary`. Quiet inline
 actions use `Button variant="ghost"`; `.text-button` is gone too. Plain
-`<button>` remains only for navigation items and map tiles.
+`<button>` remains only for navigation items, map tiles and card-like links
+(overview metrics, item pickers).
+
+`ui.tsx` also holds the other shared components, styled only in `ui.css`:
+`PageHeading` (title, optional live status line, actions), `Tabs` (filters and
+page sections as toggle buttons with optional counts), `StatusBadge` (coloured
+dot plus label), `Table` and `RowLink` for data tables, `Checkbox`, `ErrorText`
+(renders nothing without a message), `Confirmation` (the inline confirm panel
+with its stale-revision warning, error, waiting status and actions) and the
+modal `Dialog`. Pages use these instead of repeating the markup; a confirmation
+box appears only once its action is chosen, never around the lone trigger.
 
 Implemented (2026-12-07): token palette, compact typography, grouped sidebar
 that becomes a scrolling bar on phones, a server table with server-supplied

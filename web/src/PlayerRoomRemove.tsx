@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "./ui";
+import { Button, Confirmation } from "./ui";
 import { request } from "./api";
 import type { MatchParticipant, PlayerMatch } from "./api";
 
@@ -19,12 +19,9 @@ export function PlayerRoomRemove({ match, participant, connected }: { match: Pla
     finally { setBusy(false); }
   }
   if (!participant.removalToken && !confirmation) return null;
-  return <div className="team-confirmation">
-    {!confirmation ? <Button variant="ghost" disabled={!connected || busy || !match.settingsRevision || !match.rosterFingerprint} aria-label={`Remove ${participant.gameName} from the room`} onClick={() => setConfirmation({ settingsRevision: match.settingsRevision!, rosterFingerprint: match.rosterFingerprint!, removalToken: participant.removalToken!, name: participant.gameName })}>Remove</Button> : <>
+  return <>
+    {!confirmation ? <Button variant="ghost" disabled={!connected || busy || !match.settingsRevision || !match.rosterFingerprint} aria-label={`Remove ${participant.gameName} from the room`} onClick={() => setConfirmation({ settingsRevision: match.settingsRevision!, rosterFingerprint: match.rosterFingerprint!, removalToken: participant.removalToken!, name: participant.gameName })}>Remove</Button> : <Confirmation label={`Remove ${confirmation.name} from the room`} stale={stale && "The room or roster changed. Cancel and review the current players."} error={error} actions={<><Button variant="secondary" disabled={!connected || busy || stale} onClick={() => void submit()}>{busy ? "Removing…" : "Confirm removal"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Cancel</Button></>}>
       <p>Remove {confirmation.name} from this room? Remaining players must ready up again. They can rejoin.</p>
-      {stale && <p className="error" role="alert">The room or roster changed. Cancel and review the current players.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <Button variant="secondary" disabled={!connected || busy || stale} onClick={() => void submit()}>{busy ? "Removing…" : "Confirm removal"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Cancel</Button>
-    </>}
-  </div>;
+    </Confirmation>}
+  </>;
 }

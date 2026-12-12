@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from "react";
+import { Tabs } from "./ui";
 import "./ItemImage.css";
 
 export type ItemKind = "weapon" | "knife" | "gloves" | "agent";
@@ -23,10 +24,9 @@ export function ItemGrid({ items, label }: { items: ItemTile[]; label: string })
   const [tab, setTab] = useState<ItemKind | "all">("all");
   const count = (kind: ItemKind | "all") => kind === "all" ? items.length : items.filter((item) => item.kind === kind).length;
   const shown = tab === "all" ? items : items.filter((item) => item.kind === tab);
+  const options = tabs.filter(([kind]) => kind === "all" || count(kind) > 0).map(([kind, name]) => ({ value: kind, label: name, count: count(kind) }));
   return <div className="item-grid-wrap">
-    {tabs.filter(([kind]) => kind === "all" || count(kind) > 0).length > 2 && <div className="match-filter" role="group" aria-label={`${label} type`}>
-      {tabs.filter(([kind]) => kind === "all" || count(kind) > 0).map(([kind, name]) => <button key={kind} type="button" aria-pressed={tab === kind} onClick={() => setTab(kind)}>{name}<span>{count(kind)}</span></button>)}
-    </div>}
+    {options.length > 2 && <Tabs label={`${label} type`} options={options} value={tab} onChange={setTab} />}
     <ul className="item-grid" aria-label={label}>
       {shown.map((item) => <li key={item.key} className="item-tile" style={item.rarityColor ? { "--rarity": `#${item.rarityColor}` } as CSSProperties : undefined}>
         <ItemImage item={item} />

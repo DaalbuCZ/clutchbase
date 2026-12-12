@@ -1,7 +1,7 @@
 import type { Host, Machine } from "./api";
 import { connection } from "./api";
 import "./AdminOperations.css";
-import { Button } from "./ui";
+import { Button, RowLink, StatusBadge, Table } from "./ui";
 import { Play, Square } from "lucide-react";
 
 export const statusNames: Record<string, string> = {
@@ -53,8 +53,7 @@ type Props = {
 export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, onToggle }: Props) {
   const machineNames = new Map(machines.map((machine) => [machine.id, machine.name]));
   return (
-    <div className="fleet-table-wrap">
-      <table className="fleet-table">
+    <Table>
         <thead>
           <tr><th>Server</th><th>Status</th><th>Map</th><th>Mode</th><th className="num">Players</th><th>Address</th><th>Machine</th><th aria-label="Actions" /></tr>
         </thead>
@@ -65,11 +64,11 @@ export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, on
             return (
               <tr key={host.id} className={attention.length ? "has-attention" : undefined}>
                 <td>
-                  <button className="fleet-name" id={`view-server-${host.id}`} aria-label={`Manage ${host.name}`} onClick={() => onSelect(host.id)}>{host.name}</button>
+                  <RowLink id={`view-server-${host.id}`} aria-label={`Manage ${host.name}`} onClick={() => onSelect(host.id)}>{host.name}</RowLink>
                   {host.driver === "simulated" && <span className="tag">Simulated</span>}
                   {attention.length > 0 && <div className="fleet-attention">{attention.join(" · ")}</div>}
                 </td>
-                <td><span className={`status status-${host.status}`}><i aria-hidden="true" />{statusNames[host.status] || host.status}</span></td>
+                <td><StatusBadge state={host.status}>{statusNames[host.status] || host.status}</StatusBadge></td>
                 <td>{serverMapLabel(host)}</td>
                 <td>{host.mode || "—"}</td>
                 {(() => { const count = host.status === "running" && host.players != null && host.maxPlayers != null ? `${host.players}/${host.maxPlayers}` : ""; return <td className={count ? "num has-value" : "num"}>{count || "—"}</td>; })()}
@@ -82,7 +81,6 @@ export function AdminServerFleet({ hosts, machines, disabled, busy, onSelect, on
             );
           })}
         </tbody>
-      </table>
-    </div>
+      </Table>
   );
 }

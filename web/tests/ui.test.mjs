@@ -2158,8 +2158,10 @@ test('shuffle confirms the current roster and waits for committed lineups', asyn
   try {
     sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await ui.render(); const socket=ui.sockets[0];
     await act(async () => { socket.open(); socket.snapshot(state); });
+    assert.equal(document.querySelector('.team-confirmation'), null);
     await act(async () => button('Shuffle sides').click());
     assert.match(document.querySelector('.team-confirmation').textContent, /ready up again/);
+    assert.equal(document.querySelector('.team-confirmation').getAttribute('aria-label'), 'Shuffle sides in Friday');
     await act(async () => socket.snapshot({ ...state, capturedAt: '2026-11-17T10:00:01Z', matches: [{ ...room, participants: [{ ...first, ready: false }, second], ready: 1 }] }));
     assert.equal(button('Confirm shuffle').disabled, true);
     await act(async () => button('Cancel').click());

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
-import { Button } from "./ui";
+import { Button, ErrorText, PageHeading } from "./ui";
 import { connectLive } from "./live";
 import type { MatchParticipant } from "./api";
 import { request } from "./api";
@@ -91,9 +91,9 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
     finally { setSavingSeriesMap(false); }
   }
   return <section className="match-rooms" aria-labelledby="history-heading">
-    {player ? <h2 id="history-heading" className="visually-hidden">Match history</h2> : <div className="page-heading"><h1 id="history-heading">Match history</h1></div>}
+    {player ? <h2 id="history-heading" className="visually-hidden">Match history</h2> : <PageHeading id="history-heading" title="Match history" />}
         <form className="history-search" onSubmit={(event) => { event.preventDefault(); const next = search.trim(); if (next !== query || cursor) { navigate([""]); setQuery(next); } }}><label>Search match history<input type="search" maxLength={40} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Match, server, map or player" /></label><Button variant="secondary" type="submit">Search</Button></form>
-    {expired ? <p className="error" role="alert">Session expired. Sign in again.</p> : !online ? <p role="status">{page ? "Reconnecting to match history…" : "Connecting to match history…"}</p> : null}
+    {expired ? <ErrorText>Session expired. Sign in again.</ErrorText> : !online ? <p role="status">{page ? "Reconnecting to match history…" : "Connecting to match history…"}</p> : null}
     {page && <p className="small muted history-snapshot" role="status">{!online ? "Last received snapshot" : "Updated"} · <time dateTime={page.capturedAt}>{new Date(page.capturedAt).toLocaleString()}</time> · Page {page.pageNumber}{page.query ? ` · Search: ${page.query}` : ""}{!online ? " · Editing and paging unavailable until connected." : ""}</p>}
     {page && (page.matches.length === 0 ? <p className="small muted" role="status">{page.query ? "No matches found." : "No matches on this page."}</p> : <div className="history-cards">{page.matches.map((match) => <article className="history-card" key={match.id}>
       <header className="history-card-heading"><div><h3>{match.title}</h3><p className="small muted">{match.hostName}{match.removedHost ? " · removed server" : ""} · {match.seriesMatch ? "First map: " : ""}{mapLabel(match.map)} · <time dateTime={match.createdAt}>{new Date(match.createdAt).toLocaleDateString()}</time></p></div></header>
@@ -106,8 +106,8 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
           <p className="small muted">Manual record only; this does not end or change the game.</p>
           <label>Team that started CT<input type="number" name="ct" min="0" max="99" step="1" required defaultValue={match.resultCT ?? ""} /></label>
           <label>Team that started T<input type="number" name="t" min="0" max="99" step="1" required defaultValue={match.resultT ?? ""} /></label>
-          {editing.revision !== match.resultRevision && <p className="error" role="alert">The result changed. Cancel and reopen to edit it.</p>}
-          {error && <p className="error" role="alert">{error}</p>}
+          {editing.revision !== match.resultRevision && <ErrorText>The result changed. Cancel and reopen to edit it.</ErrorText>}
+          <ErrorText>{error}</ErrorText>
           <div className="heading-actions"><Button variant="primary" type="submit" disabled={!online || saving || editing.revision !== match.resultRevision}>Save</Button>{match.resultCT != null && <Button type="button" variant="secondary" disabled={!online || saving || editing.revision !== match.resultRevision} onClick={() => void saveResult(null)}>Clear</Button>}<Button type="button" variant="secondary" disabled={saving} onClick={() => setEditing(null)}>Cancel</Button></div>
         </form>}
       </div>
@@ -129,8 +129,8 @@ export function MatchHistory({ token, player }: { token?: string; player?: boole
                 <p className="small muted">Manual record only; this does not change the tournament result.</p>
                 <label>Team 1 (started CT on map 1)<input type="number" name="team1" min="0" max="99" step="1" required defaultValue={seriesMap.team1 ?? ""} /></label>
                 <label>Team 2 (started T on map 1)<input type="number" name="team2" min="0" max="99" step="1" required defaultValue={seriesMap.team2 ?? ""} /></label>
-                {stale && <p className="error" role="alert">The series changed. Cancel and reopen to edit it.</p>}
-                {error && <p className="error" role="alert">{error}</p>}
+                {stale && <ErrorText>The series changed. Cancel and reopen to edit it.</ErrorText>}
+                <ErrorText>{error}</ErrorText>
                 <div className="heading-actions"><Button variant="primary" type="submit" disabled={!online || savingSeriesMap || stale}>Save</Button>{hasScore && <Button type="button" variant="secondary" disabled={!online || savingSeriesMap || stale} onClick={() => void saveSeriesMapResult(match.id, seriesMap.number, editingSeriesMap.revision, null)}>Clear</Button>}<Button type="button" variant="secondary" disabled={savingSeriesMap} onClick={() => setEditingSeriesMap(null)}>Cancel</Button></div>
               </form>}
             </div>;

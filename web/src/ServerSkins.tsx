@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Host } from "./api";
-import { Button } from "./ui";
+import { Button, Checkbox, Confirmation } from "./ui";
 
 type Props = {
   host: Host;
@@ -25,17 +25,15 @@ export function ServerSkins({ host, disabled, onSave }: Props) {
   const stale = confirm !== null && (confirm !== host.revision || !host.actions.changeSkins || skins.enabled);
   return <section className="settings-form" aria-label={`Skins for ${host.name}`}>
     <div className="settings-row">
-      <label className="overtime-choice"><input type="checkbox" checked={skins.enabled} disabled={!canChange || confirm !== null}
-        onChange={() => { if (skins.enabled) void onSave(false, host.revision); else setConfirm(host.revision); }} /> Apply player skins</label>
+      <Checkbox checked={skins.enabled} disabled={!canChange || confirm !== null}
+        onChange={() => { if (skins.enabled) void onSave(false, host.revision); else setConfirm(host.revision); }}>Apply player skins</Checkbox>
     </div>
-    {confirm !== null && <div className="team-confirmation" role="group" aria-label={`Turn on skins for ${host.name}`}>
+    {confirm !== null && <Confirmation label={`Turn on skins for ${host.name}`} stale={stale && "The server changed. Close this confirmation and review its current state."} actions={<>
+      <Button variant="secondary" disabled={stale || disabled} onClick={async () => { if (await onSave(true, confirm)) setConfirm(null); }}>Turn on skins</Button>
+      <Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
+    </>}>
       <p>Valve's server rules forbid giving players items they do not own. Steam can ban this server's game server login token (GSLT) for it. Only use skins on a private server for friends.</p>
-      {stale && <p className="error" role="alert">The server changed. Close this confirmation and review its current state.</p>}
-      <div className="heading-actions">
-        <Button variant="secondary" disabled={stale || disabled} onClick={async () => { if (await onSave(true, confirm)) setConfirm(null); }}>Turn on skins</Button>
-        <Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
-      </div>
-    </div>}
+    </Confirmation>}
     <p className={`small ${skins.status === "error" ? "error" : "muted"}`} role="status">
       {skins.status === "error" ? `On, but the server plugin reported: ${skins.error}` : statusText[skins.status] ?? ""}
       {skins.enabled && " Each player's loadout applies while they play: gun and knife skins, gloves, and agents from the next map. New drops are announced in chat. CounterStrikeSharp must have FollowCS2ServerGuidelines set to false."}

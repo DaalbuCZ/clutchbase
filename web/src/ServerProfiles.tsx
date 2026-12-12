@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { GameMode, ServerProfile, ServerSettings } from "./api";
-import { Button } from "./ui";
+import { Button, Table } from "./ui";
 import "./AdminOperations.css";
 
 type Draft = { id: string | null; revision: number; name: string; settings: ServerSettings };
@@ -73,8 +73,7 @@ export function ServerProfiles({ profiles, gameModes, disabled, onCreate, onUpda
         <Button size="sm" icon={Plus} disabled={busy || !!draft || gameModes.length === 0} onClick={() => setDraft({ id: null, revision: 0, name: "", settings: { gameMode: gameModes[0].name, maxPlayers: gameModes[0].maxPlayers } })}>New profile</Button>
       </div>
       {profiles.length === 0 && !draft ? <p className="small muted">Save game mode, slots and a Workshop map under a name, then apply it to any stopped server.</p> : (
-        <div className="fleet-table-wrap">
-          <table className="fleet-table">
+        <Table>
             <thead><tr><th>Profile</th><th>Game mode</th><th className="num">Slots</th><th>Workshop map</th><th className="fleet-actions"><span className="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
               {profiles.map((profile) => draft?.id === profile.id ? <Fragment key={profile.id}>{form}</Fragment> : (
@@ -98,8 +97,7 @@ export function ServerProfiles({ profiles, gameModes, disabled, onCreate, onUpda
               {draft && !draft.id && form}
               {draft?.id && !editing && form}
             </tbody>
-          </table>
-        </div>
+          </Table>
       )}
     </section>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { APIError, request } from "./api";
-import { Button } from "./ui";
+import { Button, ErrorText, Table } from "./ui";
 import { ItemGrid, type ItemTile } from "./ItemImage";
 
 export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves" | "agent"; weapon?: string; team?: "ct" | "t"; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number; droppedAt?: string; image?: string };
@@ -92,12 +92,12 @@ export function PlayerSkins({ onDropsSeen }: { onDropsSeen?: () => void }) {
       <Button icon={RefreshCw} disabled={busy || !inventory} onClick={() => void refresh()}>{busy ? "Reading Steam inventory…" : inventory?.checkedAt ? "Refresh from Steam" : "Read Steam inventory"}</Button>
       {inventory?.checkedAt && <span className="small muted">Checked {when(inventory.checkedAt)}</span>}
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <ErrorText>{error}</ErrorText>
     {!inventory ? !error && <p role="status">Loading inventory…</p> : <>
       {inventory.status === "" && <p className="muted">Your weapon, knife and glove skins and agents are read from your public Steam inventory.</p>}
       {inventory.status === "private" && <p className="error" role="status">Your Steam inventory is private. Set Inventory to Public in your Steam privacy settings, then refresh.</p>}
       {inventory.status === "unavailable" && <p className="error" role="status">Steam did not return your inventory.{inventory.itemsAt ? ` Showing the copy read ${when(inventory.itemsAt)}.` : ""}</p>}
-      {slots.length > 0 && <div className="fleet-table-wrap"><table className="fleet-table">
+      {slots.length > 0 && <Table>
         <thead><tr><th>Slot</th><th>CT</th><th>T</th></tr></thead>
         <tbody>{slots.map((slot) => {
           return <tr key={slot}>
@@ -113,7 +113,7 @@ export function PlayerSkins({ onDropsSeen }: { onDropsSeen?: () => void }) {
             })}
           </tr>;
         })}</tbody>
-      </table></div>}
+      </Table>}
       {slots.length > 0 && <p className="small muted">{inventory.skinServers?.length ? `Your loadout is applied on ${inventory.skinServers.join(", ")}, also while you play. A new agent shows from the next map.` : "No server you can join applies skins."}</p>}
       {drops.length + inventory.items.length > 0 && <ItemGrid label="Your items" items={[...drops.map((item) => itemTile(item, seenAt.current)), ...inventory.items.map((item) => itemTile(item))]} />}
       {inventory.itemsAt && inventory.items.length === 0 && <p className="muted">No skins or agents in your inventory.</p>}

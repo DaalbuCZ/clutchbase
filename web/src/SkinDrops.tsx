@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { APIError, request } from "./api";
-import { Button } from "./ui";
+import { Button, Checkbox, ErrorText, PageHeading, StatusBadge, Table, Tabs } from "./ui";
 import { ItemImage } from "./ItemImage";
 import "./ServerDetail.css";
 
@@ -56,26 +56,26 @@ export function SkinDrops({ token, players }: { token: string; players: { steamI
     } finally { setBusy(false); }
   }
   return <section className="match-rooms" aria-label="Skin drops">
-    <div className="page-heading"><h1>Skin drops</h1></div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <PageHeading title="Skin drops" />
+    <ErrorText>{error}</ErrorText>
     {!rules || !snapshot ? !error && <p role="status">Loading skin drops…</p> : <>
       <form className="settings-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div className="settings-row">
-          <label className="overtime-choice"><input type="checkbox" checked={rules.enabled} disabled={busy} onChange={(event) => edit({ enabled: event.target.checked })} /> Drop skins after matches</label>
+          <Checkbox checked={rules.enabled} disabled={busy} onChange={(event) => edit({ enabled: event.target.checked })}>Drop skins after matches</Checkbox>
         </div>
         <div className="settings-row">
           <label>Chance per match (%)<input type="number" min={0} max={100} value={rules.chance} disabled={busy} onChange={(event) => edit({ chance: number(event.target.value, 100) })} /></label>
           <label>Guaranteed after matches without a drop<input type="number" min={0} max={50} value={rules.guaranteeAfter} disabled={busy} onChange={(event) => edit({ guaranteeAfter: number(event.target.value, 50) })} /></label>
           <label>Weekly limit per player<input type="number" min={0} max={50} value={rules.weeklyLimit} disabled={busy} onChange={(event) => edit({ weeklyLimit: number(event.target.value, 50) })} /></label>
         </div>
-        <div className="fleet-table-wrap"><table className="fleet-table">
+        <Table>
           <thead><tr><th>Rarity</th><th>Weight</th><th>Odds</th></tr></thead>
           <tbody>{rarities.map((rarity) => <tr key={rarity}>
-            <td><span className="status"><i aria-hidden="true" style={{ background: `#${rarityColor[rarity]}` }} />{rarityLabel[rarity]}</span></td>
+            <td><StatusBadge color={`#${rarityColor[rarity]}`}>{rarityLabel[rarity]}</StatusBadge></td>
             <td><input type="number" aria-label={`${rarityLabel[rarity]} weight`} min={0} max={10000} value={rules.weights[rarity]} disabled={busy} onChange={(event) => edit({ weights: { ...rules.weights, [rarity]: number(event.target.value, 10000) } })} /></td>
             <td>{percent(rules.weights[rarity], total)}</td>
           </tr>)}</tbody>
-        </table></div>
+        </Table>
         <div className="settings-row">
           <div className="settings-actions">
             {draft && <Button variant="secondary" disabled={busy} onClick={() => { setDraft(null); setStale(false); }}>Discard</Button>}
@@ -85,15 +85,15 @@ export function SkinDrops({ token, players }: { token: string; players: { steamI
         <p className="small muted" role="status">{stale ? "The rules changed while you were editing. Discard to see the current rules." : gunTotal === 0 ? "Give at least one gun rarity a weight." : dropRulesSummary(rules)} A weight of 0 turns a row off. Odds apply to a player who can still receive everything; what they already have is left out of the roll. A weapon without the rolled rarity gets the nearest one it has.</p>
       </form>
       <GiveSkin token={token} players={players} onGiven={setSnapshot} />
-      {snapshot.recent.length === 0 ? <p className="muted">No skins have dropped yet.</p> : <div className="fleet-table-wrap"><table className="fleet-table">
+      {snapshot.recent.length === 0 ? <p className="muted">No skins have dropped yet.</p> : <Table>
         <thead><tr><th>Player</th><th>Skin</th><th>Rarity</th><th>Received</th></tr></thead>
         <tbody>{snapshot.recent.map((drop) => <tr key={drop.id}>
           <td>{drop.player}</td>
           <td><span className="item-cell"><ItemImage item={drop} size="sm" /><span>{drop.name}{drop.gifted && <span className="muted"> · gift</span>}</span></span></td>
-          <td><span className="status"><i aria-hidden="true" style={{ background: `#${rarityColor[drop.rarity]}` }} />{rarityLabel[drop.rarity]}</span></td>
+          <td><StatusBadge color={`#${rarityColor[drop.rarity]}`}>{rarityLabel[drop.rarity]}</StatusBadge></td>
           <td><time dateTime={drop.droppedAt}>{new Date(drop.droppedAt).toLocaleString()}</time></td>
         </tr>)}</tbody>
-      </table></div>}
+      </Table>}
     </>}
   </section>;
 }
@@ -134,9 +134,8 @@ function GiveSkin({ token, players, onGiven }: { token: string; players: { steam
       <label>Search<input type="search" value={search} disabled={busy || !catalogue} placeholder={catalogue ? "Name or finish" : "Loading…"} onChange={(event) => setSearch(event.target.value)} /></label>
       <div className="settings-actions"><Button variant="primary" type="submit" disabled={busy || !player || !name}>{name ? `Give ${name}` : "Give"}</Button></div>
     </div>
-    <div className="match-filter" role="group" aria-label="Item type">
-      {giftKinds.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value} disabled={busy} onClick={() => { setKind(value); setName(""); }}>{label}<span>{catalogue?.[value]?.length ?? 0}</span></button>)}
-    </div>
+    <Tabs label="Item type" disabled={busy} value={kind} onChange={(value) => { setKind(value); setName(""); }}
+      options={giftKinds.map(([value, label]) => ({ value, label, count: catalogue?.[value]?.length ?? 0 }))} />
     {catalogue && (matches.length === 0 ? <p className="muted">No items match the search.</p> : <ul className="item-picker" aria-label="Items">
       {matches.slice(0, pickerLimit).map((option) => <li key={option}><button type="button" aria-pressed={name === option} disabled={busy} onClick={() => setName(option)}>
         <ItemImage item={{ name: option }} />{option}

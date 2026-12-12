@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Copy, Package } from "lucide-react";
 import { request } from "./api";
-import { Button } from "./ui";
+import { Button, ErrorText, Table } from "./ui";
 import { ItemGrid } from "./ItemImage";
 import { itemTile, type InventoryItem } from "./PlayerSkins";
 import "./AdminOperations.css";
@@ -20,7 +20,7 @@ function PlayerItemsPanel({ token, player }: { token: string; player: Player }) 
     request<PlayerItems>(token, `/players/${player.steamId}/items`).then((value) => { if (active) setItems(value); }, (err) => { if (active) setError(err instanceof Error ? err.message : "Items unavailable"); });
     return () => { active = false; };
   }, [token, player.steamId]);
-  if (error) return <p className="error" role="alert">{error}</p>;
+  if (error) return <ErrorText>{error}</ErrorText>;
   if (!items) return <p role="status">Loading items…</p>;
   const tiles = [...items.drops.map((item) => ({ ...itemTile(item), badges: ["Drop"] })), ...items.items.map((item) => itemTile(item))];
   return <>
@@ -45,7 +45,7 @@ export function PlayerDirectory({ players, servers = [], token }: { players: Pla
       <span className="fleet-count" role="status">{shown.length} of {players.length} players</span>
     </div>
     {notice && <p role="status" className="small muted">{notice}</p>}
-    {players.length === 0 ? <p className="muted">No players yet. Players appear here after signing in with Steam.</p> : shown.length === 0 ? <p className="muted">No players match your search.</p> : <div className="fleet-table-wrap"><table className="fleet-table">
+    {players.length === 0 ? <p className="muted">No players yet. Players appear here after signing in with Steam.</p> : shown.length === 0 ? <p className="muted">No players match your search.</p> : <Table>
       <thead><tr><th>Player</th><th>SteamID</th><th>Whitelisted on</th><th className="fleet-actions"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{shown.map((player) => {
         const access = servers.filter((server) => server.whitelist?.includes(player.steamId)).map((server) => server.name);
@@ -63,6 +63,6 @@ export function PlayerDirectory({ players, servers = [], token }: { players: Pla
           {token && open === player.steamId && <tr><td colSpan={4}><PlayerItemsPanel token={token} player={player} /></td></tr>}
         </Fragment>;
       })}</tbody>
-    </table></div>}
+    </Table>}
   </>;
 }

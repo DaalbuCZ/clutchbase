@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GameMode, Host, ServerProfile, ServerSettings as Settings } from "./api";
 import { sameSettings } from "./api";
-import { Button } from "./ui";
+import { Button, ErrorText } from "./ui";
 import { KeyRound, Shuffle } from "lucide-react";
 
 type Draft = Settings & { revision: number };
@@ -88,8 +88,8 @@ export function ServerSettings({ host, gameModes, profiles = [], disabled, onSav
         <input aria-label={`Workshop map for ${host.name}`} type="text" inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="File ID or steamcommunity.com link · empty for the startup map" value={shown.workshopMap || ""} disabled={!canEdit || !host.canWorkshop}
           onChange={(event) => edit({ workshopMap: workshopID(event.target.value) })} />
       </label>}
-      {workshopUnsupported && <p className="small error" role="alert">This machine's agent cannot load Workshop maps. Update it or pick a profile without one.</p>}
-      {workshopInvalid && <p className="small error" role="alert">Use the numeric file ID from the Workshop page link (…?id=123456).</p>}
+      {workshopUnsupported && <ErrorText small>This machine's agent cannot load Workshop maps. Update it or pick a profile without one.</ErrorText>}
+      {workshopInvalid && <ErrorText small>Use the numeric file ID from the Workshop page link (…?id=123456).</ErrorText>}
       <div className="settings-actions settings-save">
         {onCreateProfile && profileName === null && !matchingProfile && <Button variant="ghost" disabled={disabled || saving || stale || workshopInvalid} onClick={() => setProfileName("")}>Save as profile</Button>}
         {onCreateProfile && profileName !== null && <>

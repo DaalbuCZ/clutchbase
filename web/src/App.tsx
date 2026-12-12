@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, LinkButton, ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, X } from "./ui";
+import { Button, LinkButton, ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, Checkbox, Confirmation, Dialog, ErrorText, PageHeading, StatusBadge, Tabs } from "./ui";
 import { ChevronRight, Download, Play, RotateCw, Square } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { APIError, connection, steamConnect, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
@@ -54,6 +54,8 @@ import { useView } from "./view";
 const managementViews = ["overview", "servers", "matches", "tournaments", "schedule", "history", "players", "teams", "stats", "leaderboard", "reports", "access-requests", "skin-drops"] as const;
 
 const Mark = BrandMark;
+const serverSections = [["setup", "Setup"], ["access", "Player access"], ["updates", "Updates"], ["logs", "Logs"]] as const;
+type ServerSection = (typeof serverSections)[number][0];
 function mapName(map: string) {
   return map.replace(/^de_/, "").replace(/^./, (s) => s.toUpperCase());
 }
@@ -141,7 +143,7 @@ function ManagementApp() {
   const selectedRoomID = view === "matches" ? selectedEntityID : "";
   const selectedServerID = view === "servers" ? selectedEntityID : "";
   const selectedServer = hosts.find((host) => host.id === selectedServerID);
-  const [serverSection, setServerSection] = useState("setup");
+  const [serverSection, setServerSection] = useState<ServerSection>("setup");
   const previousServer = useRef("");
   useEffect(() => {
     setServerSection("setup");
@@ -641,11 +643,7 @@ function ManagementApp() {
             </Button>
           </form>
           <p className="small muted">Find <code>CLUTCHBASE_ADMIN_TOKEN</code> in the Komodo stack’s Environment settings. The machine-agent token is different. This token stays in this browser until you sign out.</p>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
+          <ErrorText>{error}</ErrorText>
         </div>
       </main>
     );
@@ -712,12 +710,11 @@ function ManagementApp() {
       </aside>
       <div className="workspace">
         <main className="content" id="servers">
-          {error && <div className="error banner" role="alert">{error}</div>}
+          <ErrorText banner>{error}</ErrorText>
           {view === "overview" && <section className="control-overview" aria-labelledby="overview-heading">
-            <div className="page-heading">
-              <div><h1 id="overview-heading">Overview</h1><p className="small muted">{live ? "Live status from the server" : "Reconnecting to server state…"}{snapshot && ` · Updated ${new Date(snapshot.capturedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p></div>
+            <PageHeading id="overview-heading" title="Overview" status={<>{live ? "Live status from the server" : "Reconnecting to server state…"}{snapshot && ` · Updated ${new Date(snapshot.capturedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</>}>
               <div className="heading-actions"><Button variant="secondary" disabled={loading || unavailable} onClick={() => setAdding("machine")}>Connect machine</Button><Button variant="primary" disabled={loading || unavailable || !machines.some((machine) => machine.createServer)} onClick={() => setAdding("server")}><Plus aria-hidden="true" className="icon" />Create server</Button></div>
-            </div>
+            </PageHeading>
             <div className="overview-metrics" aria-label="Current server state">
               <button className="overview-metric" onClick={() => setView("servers")}><span>Servers running</span><strong>{running}<small> / {hosts.length}</small></strong><em>View server fleet <ArrowRight aria-hidden="true" className="icon" /></em></button>
               <button className="overview-metric" onClick={() => { setMatchFilter("open"); setView("matches"); }}><span>Live matches</span><strong>{activeMatches.length}</strong><em>{matches.filter((match) => match.status === "open").length} open rooms · View matches <ArrowRight aria-hidden="true" className="icon" /></em></button>
@@ -744,16 +741,12 @@ function ManagementApp() {
             </div>
           </section>}
           {view === "servers" && <>
-          <div className="page-heading">
-            <div>
-              <h1>{selectedServerID ? selectedServer?.name || "Server" : "Servers"}</h1>
-              <p className="small muted" role="status">{!live ? (loading ? "Connecting…" : "Reconnecting · showing the last received state") : selectedServerID ? "" : `${running} of ${hosts.length} online`}</p>
-            </div>
+          <PageHeading title={selectedServerID ? selectedServer?.name || "Server" : "Servers"} status={!live ? (loading ? "Connecting…" : "Reconnecting · showing the last received state") : selectedServerID ? "" : `${running} of ${hosts.length} online`}>
             <div className="heading-actions">
               <Button variant="secondary" disabled={loading || unavailable} onClick={() => setAdding("machine")}>Connect machine</Button>
               <Button variant="primary" disabled={loading || unavailable || !machines.some((m) => m.createServer)} onClick={() => setAdding("server")}><Plus aria-hidden="true" className="icon" />Create server</Button>
             </div>
-          </div>
+          </PageHeading>
           {selectedServerID && <div className="server-detail-nav"><Button variant="secondary" onClick={() => setView("servers")}><ArrowLeft aria-hidden="true" className="icon" />Back to servers</Button></div>}
           {!selectedServerID && <>
           {(attentionHosts.length > 0 || disconnectedMachines.length > 0) && <section className="attention-panel" aria-labelledby="attention-heading">
@@ -823,7 +816,7 @@ function ManagementApp() {
                     <div className="server-body">
                       <div className="detail-head">
                         <div className="detail-facts">
-                          <span className={`status status-${state}`}><i aria-hidden="true" />{stateName[state] || state}</span>
+                          <StatusBadge state={state}>{stateName[state] || state}</StatusBadge>
                           <span>{host.settings?.workshopMap ? serverMapLabel(host) : displayMap ? mapName(displayMap) : "Map unknown"}</span>
                           {host.players != null && host.maxPlayers != null && state === "running" && <span>{host.players}/{host.maxPlayers} players</span>}
                           <span className="muted">{machines.find((machine) => machine.id === host.machineId)?.name || "Server"}</span>
@@ -853,27 +846,22 @@ function ManagementApp() {
                       {host.gameUpdateStatus === "pending" && host.online && host.gameUpdateSupported === false && <p className="small error" role="status">Reconnect a machine agent that supports CS2 updates to finish this request.</p>}
                       {host.gameUpdateStatus === "cancelled" && <p className="small muted" role="status">CS2 update cancelled before delivery. The server is still requested to stop.</p>}
                       {host.reporterUpdateStatus === "pending" && <p className="small muted" role="status">Installing plugins… Server changes are unavailable until this finishes.</p>}
-                      {host.gameUpdateStatus === "failed" && <p className="small error" role="alert">CS2 update failed: {host.gameUpdateError}</p>}
+                      {host.gameUpdateStatus === "failed" && <ErrorText small>CS2 update failed: {host.gameUpdateError}</ErrorText>}
                       {host.gameBuildStatus === "outdated" && <p className="small error" role="status">CS2 update available{host.gameBuildInstalled && host.gameBuildLatest ? ` · installed build ${host.gameBuildInstalled}, latest ${host.gameBuildLatest}` : ""}. {host.actions.updateGame ? "Update CS2 before starting the server." : "Stop the server, then update CS2 before starting it again."}</p>}
-                      {host.error && <p className="error" role="alert">{host.error}</p>}
+                      <ErrorText>{host.error}</ErrorText>
                       {host.removing && <p className="small muted">Removal pending. Installation files will be retained on the machine.</p>}
                       {host.restartPhase && <p className="small muted" role="status">{{ stopping: "Restart requested · waiting for the server to stop", starting: "Restarting · waiting for the server to start", cancelling: "Cancelling restart · waiting for the server to stop", complete: "Restart completed", cancelled: "Restart cancelled", failed: "Restart failed · stop requested" }[host.restartPhase]}</p>}
                       {(host.restartPhase === "stopping" || host.restartPhase === "starting" || host.restartPhase === "cancelling") && !host.restartSupported && <p className="small muted" role="status">Restart is paused. Reconnect a restart-capable machine agent to finish or cancel it.</p>}
                       {openRoom && <button className="server-room-link" onClick={() => setView("matches", openRoom.id)}><span><strong>{openRoom.title}</strong><small>{matchRoomStatus(openRoom).label} · {openRoom.players} joined · {openRoom.ready} ready</small></span><ArrowRight aria-hidden="true" className="icon" /></button>}
-                      {confirmRestart?.id === host.id && <section className="team-confirmation" aria-label={`Restart ${host.name}`}>
+                      {confirmRestart?.id === host.id && <Confirmation label={`Restart ${host.name}`} as="section" stale={(confirmRestart.revision !== host.revision || !host.actions.restart) && "The server changed. Close this confirmation and review its current state."} actions={<><Button variant="secondary" disabled={unavailable || busy === host.id || confirmRestart.revision !== host.revision || !host.actions.restart} onClick={() => void restart(host, confirmRestart.revision, confirmRestart.map)}>{confirmRestart.map ? `Restart on ${mapName(confirmRestart.map)}` : "Confirm restart"}</Button><Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmRestart(null)}>Keep running</Button></>}>
                         <p>{confirmRestart.map ? `Restart ${host.name} on ${mapName(confirmRestart.map)}?` : `Restart ${host.name}?`} Connected players will be disconnected.</p>
-                        {(confirmRestart.revision !== host.revision || !host.actions.restart) && <p className="error" role="alert">The server changed. Close this confirmation and review its current state.</p>}
-                        <div className="heading-actions"><Button variant="secondary" disabled={unavailable || busy === host.id || confirmRestart.revision !== host.revision || !host.actions.restart} onClick={() => void restart(host, confirmRestart.revision, confirmRestart.map)}>{confirmRestart.map ? `Restart on ${mapName(confirmRestart.map)}` : "Confirm restart"}</Button><Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmRestart(null)}>Keep running</Button></div>
-                      </section>}
-                      {confirmUpdate?.id === host.id && <section className="team-confirmation" aria-label={`Stop and update ${host.name}`}>
+                      </Confirmation>}
+                      {confirmUpdate?.id === host.id && <Confirmation label={`Stop and update ${host.name}`} as="section" stale={(confirmUpdate.revision !== host.revision || !host.actions.stopAndUpdate) && "The server changed. Close this confirmation and review its current state."} actions={<><Button variant="secondary" disabled={unavailable || busy === host.id || confirmUpdate.revision !== host.revision || !host.actions.stopAndUpdate} onClick={() => void updateGame(host, true, confirmUpdate.revision)}>Confirm stop &amp; update</Button><Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmUpdate(null)}>Keep running</Button></>}>
                         <p>Stop {host.name} and update CS2? Connected players will be disconnected. The server remains stopped afterward. You can cancel the update until it is sent to the agent.</p>
-                        {(confirmUpdate.revision !== host.revision || !host.actions.stopAndUpdate) && <p className="error" role="alert">The server changed. Close this confirmation and review its current state.</p>}
-                        <div className="heading-actions"><Button variant="secondary" disabled={unavailable || busy === host.id || confirmUpdate.revision !== host.revision || !host.actions.stopAndUpdate} onClick={() => void updateGame(host, true, confirmUpdate.revision)}>Confirm stop &amp; update</Button><Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmUpdate(null)}>Keep running</Button></div>
-                      </section>}
-                      <div className="server-section-picker" role="group" aria-label="Server sections">
-                        {[["setup", "Setup"], ["access", "Player access"], ["updates", "Updates"], ["logs", "Logs"]].map(([id, label]) => <button key={id} type="button" aria-pressed={serverSection === id} onClick={() => setServerSection(id)}>{label}{id === "updates" && host.reporterUpdateAvailable ? " · Available" : ""}</button>)}
-                      </div>
-                      <section className="server-section settings-content" aria-label={`${{ setup: "Setup", access: "Player access", updates: "Updates", logs: "Logs" }[serverSection]} for ${host.name}`}>
+                      </Confirmation>}
+                      <Tabs className="server-section-picker" label="Server sections" value={serverSection} onChange={setServerSection}
+                        options={serverSections.map(([value, label]) => ({ value, label: value === "updates" && host.reporterUpdateAvailable ? `${label} · Available` : label }))} />
+                      <section className="server-section settings-content" aria-label={`${serverSections.find(([value]) => value === serverSection)?.[1]} for ${host.name}`}>
                       {serverSection === "updates" && <>
                       {host.machineId && host.driver === "managed" && <RestartSchedule host={host} disabled={unavailable || busy === host.id} onSave={(minute, revision) => hostCommand(host, "/restart-schedule", "PUT", { minute, revision })} />}
                       {host.machineId && host.driver === "managed" ? <section className="maintenance-panel" aria-label={`Updates for ${host.name}`}>
@@ -882,10 +870,10 @@ function ManagementApp() {
                           {host.gameUpdateStatus === "pending" ? <p className="small muted" role="status">{host.observedState === "stopped" ? "Update requested. Waiting for the machine to finish." : "Waiting for the machine to stop the server before updating."} {host.gameUpdateRestart ? "Automatic update: the server starts again when it finishes." : "Starting stays disabled until it finishes."}</p> :
                               host.gameUpdateStatus === "complete" ? <p className="small muted" role="status">Last update completed.</p> :
                               host.gameUpdateStatus === "cancelled" ? <p className="small muted" role="status">Update cancelled before delivery. The server is still requested to stop.</p> :
-                              host.gameUpdateStatus === "failed" ? <p className="small error" role="alert">Update failed: {host.gameUpdateError}</p> :
+                              host.gameUpdateStatus === "failed" ? <ErrorText small>Update failed: {host.gameUpdateError}</ErrorText> :
                               <p className="small muted">Runs while the server is stopped.</p>}
-                            <label className="overtime-choice"><input type="checkbox" checked={!!host.autoUpdate} disabled={!host.actions.changeAutoUpdate || busy === host.id || unavailable}
-                              onChange={() => void hostCommand(host, "/auto-update", "PUT", { enabled: !host.autoUpdate, revision: host.revision })} /> Update automatically</label>
+                            <Checkbox checked={!!host.autoUpdate} disabled={!host.actions.changeAutoUpdate || busy === host.id || unavailable}
+                              onChange={() => void hostCommand(host, "/auto-update", "PUT", { enabled: !host.autoUpdate, revision: host.revision })}>Update automatically</Checkbox>
                             {host.autoUpdate && <p className="small muted">When an update is available, a stopped server updates at once. A running server is stopped, updated and started again after 5 minutes without players or a match room. At most one automatic attempt per hour.</p>}
                           </div>
                         </div>
@@ -893,7 +881,7 @@ function ManagementApp() {
                           <div><strong>Plugins</strong>
                             {host.reporterUpdateStatus === "pending" ? <p className="small muted" role="status">Installing. Downloading missing plugins can take a few minutes.</p> :
                               host.reporterUpdateAvailable ? <p className="small muted">Installs the staged Clutchbase Access plugin while the server is stopped. Metamod, CounterStrikeSharp and MatchZy are downloaded first if missing (pinned versions checked by SHA-256), and the Metamod entry in gameinfo.gi is restored. Runtime verification follows the next start.</p> :
-                              host.reporterUpdateStatus === "failed" ? <p className="small error" role="alert">Installation failed: {host.reporterUpdateError || "The machine could not install the plugin."}</p> :
+                              host.reporterUpdateStatus === "failed" ? <ErrorText small>Installation failed: {host.reporterUpdateError || "The machine could not install the plugin."}</ErrorText> :
                               host.reporterUpdateStatus === "complete" ? <p className="small muted" role="status">Installed. Runtime verification follows the next start.</p> :
                               <p className="small muted">No plugin update is staged.</p>}
                           </div>
@@ -1047,7 +1035,7 @@ function ManagementApp() {
                       {host.actions.remove && confirmRemoval?.id === host.id && (
                         <div role="group" aria-label={`Remove ${host.name}`}>
                           <p className="small muted">Remove {host.name}? Its installation will be retained on the machine.</p>
-                          {confirmRemoval.revision !== host.revision && <p className="error" role="alert">The server changed. Cancel and review its current state.</p>}
+                          {confirmRemoval.revision !== host.revision && <ErrorText>The server changed. Cancel and review its current state.</ErrorText>}
                           <div className="heading-actions">
                             <Button variant="secondary" disabled={busy === host.id} onClick={() => setConfirmRemoval(null)}>Cancel</Button>
                             <Button variant="secondary" disabled={busy === host.id || unavailable || confirmRemoval.revision !== host.revision} onClick={() => void update(host, {}, true)}>Confirm removal</Button>
@@ -1068,7 +1056,7 @@ function ManagementApp() {
             onDelete={(id, revision) => profileCommand(`/${id}`, "DELETE", { revision })} />}
           </>}
           {view === "matches" && <section className="match-rooms" id="matches" aria-labelledby="matches-heading">
-            <div className="page-heading"><h1 id="matches-heading">Matches</h1><Button variant="primary" title="Requires a running Match server, verified roster and an updated agent" disabled={loading || unavailable || matchHosts.length === 0} onClick={() => setAdding("match")}><Plus aria-hidden="true" className="icon" />Open match</Button></div>
+            <PageHeading id="matches-heading" title="Matches"><Button variant="primary" title="Requires a running Match server, verified roster and an updated agent" disabled={loading || unavailable || matchHosts.length === 0} onClick={() => setAdding("match")}><Plus aria-hidden="true" className="icon" />Open match</Button></PageHeading>
             {!loading && matches.length === 0 && !selectedRoomID && <p className="muted">No matches available.</p>}
             {snapshot && selectedRoomID && !selectedRoom && <div className="empty" role="status"><p>This match room is not in the current snapshot. It may be outside the recent rooms.</p><Button variant="secondary" onClick={() => setView("history")}>View match history</Button></div>}
             {matches.length > 0 && !selectedRoomID && <><MatchFilter value={matchFilter} onChange={(filter) => { setMatchFilter(filter); if (selectedRoomID) setView("matches"); }} openCount={openMatches.length} closedCount={closedMatches.length} label="Filter match rooms" /><label>Search match rooms<input aria-label="Search match rooms" type="search" value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} /></label>{matchSearch && <Button type="button" variant="secondary" onClick={() => setMatchSearch("")}>Clear search</Button>}</>}
@@ -1081,7 +1069,7 @@ function ManagementApp() {
               const loadBlockers = matchLoadBlockers(match, matchHost);
               const roomStatus = matchRoomStatus(match);
               return <article className="server-card match-card" id={`match-room-${match.id}`} tabIndex={-1} key={match.id}>
-              <div className="server-body"><div className="server-card-head"><div><div className="server-title"><h2>{match.title}</h2></div><p className="server-meta">{match.hostName} · {mapName(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"}</p></div><span className={`status status-${roomStatus.state}`}><i aria-hidden="true" />{roomStatus.label}</span></div>
+              <div className="server-body"><div className="server-card-head"><div><div className="server-title"><h2>{match.title}</h2></div><p className="server-meta">{match.hostName} · {mapName(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"}</p></div><StatusBadge state={roomStatus.state}>{roomStatus.label}</StatusBadge></div>
                 <p className="match-summary">{match.players} joined <span aria-hidden="true">·</span> {match.ready} ready</p>
                 <ShareRoom id={match.id} title={match.title} />
                 <RoomLiveScore score={match.liveScore} connected={live} active={match.status === "open" && match.loadStatus === "complete" && !match.setupUnloaded && (matchHost?.matchPhase === "live" || matchHost?.matchPhase === "paused")} />
@@ -1139,12 +1127,12 @@ function ManagementApp() {
           {view === "stats" && <Statistics token={token} />}
           {view === "leaderboard" && <Leaderboard token={token} />}
           {view === "reports" && <Reports token={token} />}
-          {view === "schedule" && <><div className="page-heading"><h1>Schedule</h1></div><FixtureSchedule tournaments={snapshot?.tournaments || []} connected={live} loading={!snapshot} onOpen={(id) => setView("tournaments", id)} /></>}
+          {view === "schedule" && <><PageHeading title="Schedule" /><FixtureSchedule tournaments={snapshot?.tournaments || []} connected={live} loading={!snapshot} onOpen={(id) => setView("tournaments", id)} /></>}
           {view === "tournaments" && <section className="match-rooms" aria-labelledby="tournaments-heading">
-            <div className="page-heading"><h1 id="tournaments-heading">Tournaments</h1><Button variant="primary" disabled={!live} onClick={() => setAdding("tournament")}><Plus aria-hidden="true" className="icon" />Create tournament</Button></div>
+            <PageHeading id="tournaments-heading" title="Tournaments"><Button variant="primary" disabled={!live} onClick={() => setAdding("tournament")}><Plus aria-hidden="true" className="icon" />Create tournament</Button></PageHeading>
             <TournamentPicker tournaments={snapshot?.tournaments || []} loading={!snapshot} selectedID={selectedTournamentID} onSelect={(id) => setView("tournaments", id)} onBack={() => setView("tournaments")} />
             <div className="server-grid">{(selectedTournament ? [selectedTournament] : []).map((tournament) => <article className="server-card match-card tournament-card" id={`tournament-${tournament.id}`} tabIndex={-1} key={tournament.id}><div className="server-body">
-              <div className="room-head"><div><h2>{tournament.name}</h2><p className="server-meta">{formatLabel(tournament.format)} · Best of {tournament.bestOf} · {tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.mapPool.map(mapName).join(", ")}</p></div><span className={`status status-${tournamentStatusState(tournament.status)}`}><i aria-hidden="true" />{tournamentStatusLabel(tournament.status)}</span></div>
+              <div className="room-head"><div><h2>{tournament.name}</h2><p className="server-meta">{formatLabel(tournament.format)} · Best of {tournament.bestOf} · {tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.mapPool.map(mapName).join(", ")}</p></div><StatusBadge state={tournamentStatusState(tournament.status)}>{tournamentStatusLabel(tournament.status)}</StatusBadge></div>
               <TournamentProgress tournament={tournament} />
               <TournamentStandings tournament={tournament} />
               {tournament.canCheckIn && <Button variant="secondary" disabled={!live || busy.includes(tournament.id)} onClick={() => void tournamentAction(`/tournaments/${tournament.id}/checkin`, { method: "POST" })}>Close registration and start check-in</Button>}
@@ -1197,10 +1185,10 @@ function ManagementApp() {
             </div></article>)}</div>
           </section>}
           {view === "players" && <section className="match-rooms" id="players" aria-labelledby="players-heading">
-            <div className="page-heading"><h1 id="players-heading">Players</h1></div>
+            <PageHeading id="players-heading" title="Players" />
             <PlayerDirectory players={players} servers={hosts} token={token} />
           </section>}
-          {view === "teams" && <section className="match-rooms" aria-labelledby="teams-heading"><div className="page-heading"><h1 id="teams-heading">Teams</h1></div><p className="small muted">Captains manage their own teams from the public page. Invite codes expire after 24 hours; roster size is capped at five.</p>{snapshot ? <TeamDirectory teams={snapshot.teams || []} /> : <p role="status">Loading teams…</p>}</section>}
+          {view === "teams" && <section className="match-rooms" aria-labelledby="teams-heading"><PageHeading id="teams-heading" title="Teams" /><p className="small muted">Captains manage their own teams from the public page. Invite codes expire after 24 hours; roster size is capped at five.</p>{snapshot ? <TeamDirectory teams={snapshot.teams || []} /> : <p role="status">Loading teams…</p>}</section>}
           {view === "access-requests" && <AccessRequests token={token} />}
           {view === "skin-drops" && <SkinDrops token={token} players={players} />}
         </main>
@@ -1216,12 +1204,12 @@ function ManagementApp() {
           <label>Match name<input autoFocus name="title" required maxLength={80} defaultValue={currentEditedMatch?.title} /></label>
           <label>Match map<select name="map" required defaultValue={currentEditedMatch?.map}>{maps.map((map) => <option key={map} value={map}>{mapName(map)}</option>)}</select></label>
           <label>Room size<select name="playersPerSide" defaultValue={currentEditedMatch?.playersPerSide}>{[1, 2, 3, 4, 5].map((size) => <option key={size} value={size}>{size}v{size}</option>)}</select></label>
-          <label className="overtime-choice"><input type="checkbox" name="overtime" defaultChecked={currentEditedMatch?.overtime} /> Enable overtime</label>
-          <label className="overtime-choice"><input type="checkbox" name="manualReady" defaultChecked={!!currentEditedMatch?.manualReady} /> Require in-game ready</label>
+          <Checkbox name="overtime" defaultChecked={currentEditedMatch?.overtime}>Enable overtime</Checkbox>
+          <Checkbox name="manualReady" defaultChecked={!!currentEditedMatch?.manualReady}>Require in-game ready</Checkbox>
           <p className="small muted">Players use .ready in CS2 before starting. This requires an updated host agent and reporter; uneven teams always use in-game ready.</p>
           <p className="small muted">Changing the map, room size, overtime or in-game ready setting clears everyone's ready checks. The room must still have space for all joined players. The server changes map when you load the setup.</p>
-          {!canSaveMatch && <p className="error" role="alert">The room changed. Close and reopen the editor to use its current settings.</p>}
-          {matchEditError && <p className="error" role="alert">{matchEditError}</p>}
+          {!canSaveMatch && <ErrorText>The room changed. Close and reopen the editor to use its current settings.</ErrorText>}
+          <ErrorText>{matchEditError}</ErrorText>
           <Button variant="primary" type="submit" disabled={busy === editingMatch.id || !live || !canSaveMatch}>{busy === editingMatch.id ? "Saving…" : "Save room settings"}</Button>
         </form>
       </Dialog>}
@@ -1231,8 +1219,8 @@ function ManagementApp() {
         <form onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); void saveResult(editingResult, { ct: Number(data.get("ct")), t: Number(data.get("t")) }); }}>
           <label>Team that started CT<input autoFocus name="ct" type="number" min="0" max="99" step="1" required defaultValue={currentResultMatch?.resultCT ?? ""} /></label>
           <label>Team that started T<input name="t" type="number" min="0" max="99" step="1" required defaultValue={currentResultMatch?.resultT ?? ""} /></label>
-          {!canSaveResult && <p className="error" role="alert">The result changed. Close and reopen the editor to use its current state.</p>}
-          {resultError && <p className="error" role="alert">{resultError}</p>}
+          {!canSaveResult && <ErrorText>The result changed. Close and reopen the editor to use its current state.</ErrorText>}
+          <ErrorText>{resultError}</ErrorText>
           <div className="heading-actions"><Button variant="primary" type="submit" disabled={busy === editingResult.id || !live || !canSaveResult}>{busy === editingResult.id ? "Saving…" : "Save result"}</Button>{currentResultMatch?.resultCT != null && <Button type="button" variant="secondary" disabled={busy === editingResult.id || !live || !canSaveResult} onClick={() => void saveResult(editingResult, null)}>Clear result</Button>}</div>
         </form>
       </Dialog>}
@@ -1245,7 +1233,7 @@ function ManagementApp() {
         <h2 id="modal-title">Replace agent token for {rotationTarget.name}?</h2>
         <p className="muted">The current token stops working immediately. This machine and its servers will show offline until you restart its agent with the new token. Running CS2 processes will keep running.</p>
         <p className="small muted">Save the new token when it appears. It will only be shown once.</p>
-        {rotationError && <p className="error" role="alert">{rotationError}</p>}
+        <ErrorText>{rotationError}</ErrorText>
         <div className="heading-actions"><Button variant="primary" disabled={!live || !!busy} onClick={() => void rotateMachineToken(rotationTarget)}>{busy ? "Replacing…" : "Replace token"}</Button><Button variant="secondary" disabled={!!busy} onClick={() => setRotationTarget(null)}>Cancel</Button></div>
       </Dialog>}
       {(adding || credentials) && (
@@ -1286,11 +1274,11 @@ function ManagementApp() {
                 <label>Match map<select key={selectedMatchHost?.id} name="map" defaultValue="" disabled={!selectedMatchHost?.canObserveMap}><option value="">Current server map{selectedMatchHost ? ` · ${mapName(selectedMatchHost.activeMap)}` : ""}</option>{maps.map((map) => <option key={map} value={map}>{mapName(map)}</option>)}</select></label>
                 {selectedMatchHost?.canObserveMap ? <p className="small muted">Loading the match switches the live server to the selected map.</p> : <p className="small muted">Update the machine agent to choose a different match map.</p>}
                 <label>Room size<select name="playersPerSide" defaultValue="5">{[1, 2, 3, 4, 5].map((size) => <option key={size} value={size}>{size}v{size}</option>)}</select></label>
-                <label className="overtime-choice"><input type="checkbox" name="overtime" /> Enable overtime</label>
-                <label className="overtime-choice"><input type="checkbox" name="manualReady" /> Require in-game ready</label>
+                <Checkbox name="overtime">Enable overtime</Checkbox>
+                <Checkbox name="manualReady">Require in-game ready</Checkbox>
                 <p className="small muted">Players use .ready in CS2 before starting. This requires an updated host agent and reporter; uneven teams always use in-game ready.</p>
                 <p className="small muted">Each CT/T side can hold up to the selected number of players.</p>
-                {error && <p className="error" role="alert">{error}</p>}
+                <ErrorText>{error}</ErrorText>
                 <Button variant="primary" type="submit" disabled={busy === "create" || matchHosts.length === 0}>{busy === "create" ? "Opening…" : <>Open match room <ArrowRight aria-hidden="true" className="icon" /></>}</Button>
               </form>
             </>
@@ -1304,7 +1292,7 @@ function ManagementApp() {
                 <label>Tournament format<select name="format" defaultValue="single_elimination"><option value="single_elimination">Single elimination</option><option value="double_elimination">Double elimination · two losses to be eliminated</option><option value="round_robin">Round robin · every team plays every other team</option></select></label>
                 <label>Series format<select name="bestOf" defaultValue="1"><option value="1">Best of 1</option><option value="3">Best of 3</option><option value="5">Best of 5</option></select></label>
                 <fieldset className="map-pool-field"><legend>Map veto pool · choose exactly 7 maps</legend><div className="map-choice-grid">{maps.map((map, index) => <label key={map}><input type="checkbox" name="mapPool" value={map} defaultChecked={index < 7} />{mapName(map)}</label>)}</div></fieldset>
-                {error && <p className="error" role="alert">{error}</p>}
+                <ErrorText>{error}</ErrorText>
                 <Button variant="primary" type="submit" disabled={busy === "create" || unavailable}>{busy === "create" ? "Creating…" : <>Create tournament <ArrowRight aria-hidden="true" className="icon" /></>}</Button>
               </form>
             </>
@@ -1327,7 +1315,7 @@ function ManagementApp() {
                 </select></label>}
                 <label>Game port<input name="port" type="number" min={1024} max={65533} placeholder="Automatic" /></label>
                 <p className="small muted">Leave the port blank to allocate it automatically. The next two ports are reserved for client and TV traffic.</p>
-                {error && <p className="error" role="alert">{error}</p>}
+                <ErrorText>{error}</ErrorText>
                 <Button variant="primary" type="submit" disabled={busy === "create" || unavailable || !machines.some((m) => m.createServer)}>{busy === "create" ? "Creating…" : <>Create server <ArrowRight aria-hidden="true" className="icon" /></>}</Button>
               </form>
             </>
@@ -1357,11 +1345,7 @@ function ManagementApp() {
                     placeholder="play.example.com"
                   />
                 </label>
-                {error && (
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
-                )}
+                <ErrorText>{error}</ErrorText>
                 <Button
                   variant="primary"
                   type="submit"
@@ -1378,37 +1362,3 @@ function ManagementApp() {
   );
 }
 
-function Dialog({
-  children,
-  onClose,
-}: {
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="modal"
-      aria-labelledby="modal-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <Button
-        variant="ghost" className="close"
-        aria-label="Close dialog"
-        onClick={onClose}
-      >
-        <X aria-hidden="true" className="icon" />
-      </Button>
-      {children}
-    </dialog>
-  );
-}

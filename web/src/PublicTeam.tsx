@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "./ui";
+import { Button, Confirmation } from "./ui";
 import type { Team, TeamMember } from "./api";
 import "./PublicTeam.css";
 
@@ -41,11 +41,8 @@ export function PublicTeam({ team, steamId, live, busy, invite, onAction }: { te
     </div>
     {invite && actions?.invite && <div className="team-invite small muted"><p>Invite code: <code>{invite}</code></p><Button variant="secondary" onClick={() => void copyInviteLink()}>Copy invite link</Button>{copyError && <p role="alert">Clipboard unavailable. Copy this link: <code>{`${window.location.origin}/play#teams?invite=${encodeURIComponent(invite)}`}</code></p>}</div>}
     {team.registered && !team.rosterLocked && <p className="small muted">The team can be disbanded after its tournament registrations finish.</p>}
-    {confirmation && <section className="team-confirmation" aria-label="Confirm team change">
+    {confirmation && <Confirmation label="Confirm team change" as="section" stale={stale && "The team changed. Cancel and choose the action again."} status={submitted && "Request accepted. Waiting for the updated team."} actions={<><Button variant="primary" disabled={!live || busy || stale || submitted || !allowed} onClick={() => void submit()}>{confirmation.kind === "remove" ? "Confirm removal" : confirmation.kind === "transfer" ? "Confirm captain transfer" : "Confirm disband"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setSubmitted(false); }}>Cancel</Button></>}>
       <p>{confirmation.kind === "remove" ? `Remove ${confirmation.member?.gameName || confirmation.member?.steamId} from ${team.name}?` : confirmation.kind === "transfer" ? `Make ${confirmation.member?.gameName || confirmation.member?.steamId} captain of ${team.name}? You will become a regular member.` : `Disband ${team.name}? All members will leave; completed tournament records will be retained.`}</p>
-      {stale && <p className="error" role="alert">The team changed. Cancel and choose the action again.</p>}
-      {submitted && <p className="small muted" role="status">Request accepted. Waiting for the updated team.</p>}
-      <div className="heading-actions"><Button variant="primary" disabled={!live || busy || stale || submitted || !allowed} onClick={() => void submit()}>{confirmation.kind === "remove" ? "Confirm removal" : confirmation.kind === "transfer" ? "Confirm captain transfer" : "Confirm disband"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setSubmitted(false); }}>Cancel</Button></div>
-    </section>}
+    </Confirmation>}
   </div></article>;
 }

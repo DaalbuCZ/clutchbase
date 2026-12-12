@@ -1,3 +1,4 @@
+import { Table } from "./ui";
 import { useState } from "react";
 import type { Team } from "./api";
 import "./AdminOperations.css";
@@ -14,7 +15,7 @@ export function TeamDirectory({ teams }: { teams: Team[] }) {
       <label>Search teams or members<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Team, player, or SteamID" /></label>
       <p className="small muted" role="status">{shown.length} of {teams.length} teams · {memberCount} {memberCount === 1 ? "member" : "members"}</p>
     </div>
-    {teams.length === 0 ? <div className="empty"><p>No teams yet.</p><p className="small muted">Teams appear here when players create them.</p></div> : shown.length === 0 ? <div className="empty"><p>No teams or members match “{search.trim()}”.</p></div> : <div className="fleet-table-wrap"><table className="fleet-table team-table">
+    {teams.length === 0 ? <div className="empty"><p>No teams yet.</p><p className="small muted">Teams appear here when players create them.</p></div> : shown.length === 0 ? <div className="empty"><p>No teams or members match “{search.trim()}”.</p></div> : <Table className="team-table">
       <thead><tr><th>Team</th><th>Captain</th><th className="num">Players</th><th>Members</th></tr></thead>
       <tbody>{shown.map((team) => {
         const captain = team.members.find((member) => member.steamId === team.captainSteamId);
@@ -26,6 +27,6 @@ export function TeamDirectory({ teams }: { teams: Team[] }) {
           <td className="team-members-cell">{others.length ? others.map((member) => member.gameName || "Unnamed player").join(", ") : <span className="muted">—</span>}</td>
         </tr>;
       })}</tbody>
-    </table></div>}
+    </Table>}
   </div>;
 }

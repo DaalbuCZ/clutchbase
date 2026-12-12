@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BrandMark, Check, Copy, ExternalLink, LogOut, Sequence } from "./ui";
+import { BrandMark, Check, Copy, ExternalLink, LogOut, Sequence, Checkbox, Confirmation, ErrorText, PageHeading, StatusBadge } from "./ui";
 import type { FormEvent } from "react";
 import { connection, newerSnapshot, request, steamConnect, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
 import type { PlayerMatch, PlayerServer, PlayerWorkspace, Tournament } from "./api";
@@ -77,7 +77,7 @@ function PlayerTournamentCard({ tournament, live, busy, teamName, onAction, onWi
     <div className="server-body public-tournament-body">
       <div className="room-head">
         <div><h2>{tournament.name}</h2><p className="server-meta">{formatLabel(tournament.format)} · Best of {tournament.bestOf} · {tournament.playersPerSide}v{tournament.playersPerSide} · {tournament.entries.length} {tournament.entries.length === 1 ? "team" : "teams"}</p></div>
-        <span className={`status status-${tournamentStatusState(tournament.status)}`}><i aria-hidden="true" />{tournamentStatusLabel(tournament.status)}</span>
+        <StatusBadge state={tournamentStatusState(tournament.status)}>{tournamentStatusLabel(tournament.status)}</StatusBadge>
       </div>
       <TournamentProgress tournament={tournament} />
       <div className="public-tournament-actions">
@@ -361,8 +361,8 @@ export function PlayerApp() {
       </aside>
       <div className="workspace">
         <main className="content" id="play">
-          <div className="page-heading"><h1>{navLabel(playerNav, shownView)}</h1>{identity?.steamId && <span className="small muted">SteamID {identity.steamId}</span>}</div>
-          {error && <p className="error banner" role="alert">{error}</p>}
+          <PageHeading title={navLabel(playerNav, shownView)}>{identity?.steamId && <span className="small muted">SteamID {identity.steamId}</span>}</PageHeading>
+          <ErrorText banner>{error}</ErrorText>
           {notice && <p className="small muted" role="status">{notice}</p>}
           {profileNotice && <p className="small muted" role="status">{profileNotice}</p>}
           {identity?.steamId && shownView === "profile" && <form id="profile" className="profile-form" onSubmit={(event) => void saveProfile(event)}>
@@ -398,8 +398,8 @@ export function PlayerApp() {
               <label>Map<select name="map" defaultValue=""><option value="">Current server map</option>{(snapshot.maps || []).map((map) => <option key={map} value={map}>{mapLabel(map)}</option>)}</select></label>
               <label>Room size<select name="playersPerSide" defaultValue="5">{[1, 2, 3, 4, 5].map((size) => <option key={size} value={size}>{size}v{size}</option>)}</select></label>
               <label>Your side<select name="side" defaultValue="ct"><option value="ct">CT</option><option value="t">T</option></select></label>
-              <label className="overtime-choice"><input type="checkbox" name="overtime" /> Enable overtime</label>
-              <label className="overtime-choice"><input type="checkbox" name="manualReady" /> Require in-game ready</label>
+              <Checkbox name="overtime">Enable overtime</Checkbox>
+              <Checkbox name="manualReady">Require in-game ready</Checkbox>
               <p className="small muted">Players use .ready in CS2 before starting. This requires an updated host agent and reporter; uneven teams always use in-game ready.</p>
               <p className="small muted">You join this room automatically. You can load the match when both sides are ready.</p>
               <Button variant="primary" type="submit" disabled={!live || creatingRoom}>{creatingRoom ? "Opening…" : "Open match room"}</Button>
@@ -416,7 +416,7 @@ export function PlayerApp() {
               const matchServer = snapshot?.servers.find((server) => server.id === match.hostId);
               const roomStatus = matchRoomStatus(match);
               return <article className="server-card match-card public-room-card" id={`match-room-${match.id}`} tabIndex={-1} key={match.id}>
-              <div className="server-body"><div className="room-head"><div><h2>{match.title}</h2><p className="server-meta">{match.hostName} · {mapLabel(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"} · {match.players} joined · {match.ready} ready</p></div><span className={`status status-${roomStatus.state}`}><i aria-hidden="true" />{roomStatus.label}</span></div>
+              <div className="server-body"><div className="room-head"><div><h2>{match.title}</h2><p className="server-meta">{match.hostName} · {mapLabel(match.map)} · {match.overtime ? "Overtime on" : "Overtime off"}{match.manualReady && " · In-game ready required"} · {match.players} joined · {match.ready} ready</p></div><StatusBadge state={roomStatus.state}>{roomStatus.label}</StatusBadge></div>
                                 {match.status === "open" ? <JoinSteps steps={joinSteps(match, matchServer)} nextStep={matchNextStep(match, matchServer, live)}>
                   {match.actions.load && <Button variant="primary" disabled={!live || busyMatch === match.id} onClick={() => void manageOwnRoom(match, "load")}>Load match</Button>}
                   {(match.actions.ready || match.actions.unready) && <Button variant={match.myReady ? "secondary" : "primary"} disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "ready")}>{busyMatch === match.id ? "Saving…" : match.myReady ? "Unready" : "Ready up"}</Button>}
@@ -428,7 +428,7 @@ export function PlayerApp() {
                 {match.manualReady && match.loadStatus === "" && matchServer && !matchServer.supportsManualReady && <p className="small error" role="status">The host must update the agent and reporter before loading this match with in-game ready.</p>}
                 {matchServer?.gameBuildStatus === "outdated" && <p className="small error" role="status">{!live && "Last reported: "}CS2 server update available. Connections may fail until the host updates it.</p>}
                 <RoomLiveScore score={match.liveScore} connected={live} active={match.matchPhase === "live" || match.matchPhase === "paused"} />
-                {match.actions.close && (confirmPlayerClose?.id !== match.id ? <Button variant="secondary" disabled={!live || busyMatch === match.id} onClick={() => setConfirmPlayerClose({ id: match.id, key: roomKey(match) })}>Close room</Button> : <div className="team-confirmation">{confirmPlayerClose.key !== roomKey(match) ? <p className="error" role="alert">The room changed. Keep it and review before closing.</p> : <p>Close this unstarted room?</p>}<Button variant="secondary" disabled={!live || busyMatch === match.id || confirmPlayerClose.key !== roomKey(match)} onClick={() => void manageOwnRoom(match, "close")}>Confirm close room</Button><Button variant="secondary" disabled={busyMatch === match.id} onClick={() => setConfirmPlayerClose(null)}>Keep room</Button></div>)}
+                {match.actions.close && (confirmPlayerClose?.id !== match.id ? <Button variant="secondary" disabled={!live || busyMatch === match.id} onClick={() => setConfirmPlayerClose({ id: match.id, key: roomKey(match) })}>Close room</Button> : <Confirmation label={`Close ${match.title}`} stale={confirmPlayerClose.key !== roomKey(match) && "The room changed. Keep it and review before closing."} actions={<><Button variant="secondary" disabled={!live || busyMatch === match.id || confirmPlayerClose.key !== roomKey(match)} onClick={() => void manageOwnRoom(match, "close")}>Confirm close room</Button><Button variant="secondary" disabled={busyMatch === match.id} onClick={() => setConfirmPlayerClose(null)}>Keep room</Button></>}>Close this unstarted room?</Confirmation>)}
 
                 <MatchLineups participants={match.participants} playersPerSide={match.playersPerSide} ctPlayers={match.ctPlayers} tPlayers={match.tPlayers}
                   renderPlayer={(participant, index) => <div className="match-player" key={`${participant.side}-${index}`}><PlayerScore participant={participant} matchId={match.id} online={live} showReady={match.status === "open"} compact /><PlayerRoomRemove match={match} participant={participant} connected={live} /></div>}

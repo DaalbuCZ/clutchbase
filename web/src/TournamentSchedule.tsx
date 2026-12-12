@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "./ui";
+import { Button, Confirmation } from "./ui";
 
 type FixtureSchedule = { id: string; scheduledAt?: string | null; scheduleRevision?: number; canSchedule?: boolean };
 
@@ -29,12 +29,8 @@ export function TournamentSchedule({ match, admin = false, connected, busy = fal
   return <div className="fixture-schedule">
     {validDate ? <p className="small muted">Scheduled: <time dateTime={match.scheduledAt!}>{date.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}</time></p> : <p className="small muted">Not scheduled</p>}
     {admin && match.canSchedule && !edit && <Button type="button" variant="secondary" disabled={!connected || busy} onClick={() => setEdit({ revision: match.scheduleRevision ?? 0, value: localInput(match.scheduledAt) })}>Schedule fixture</Button>}
-    {admin && edit && <div className="team-confirmation">
+    {admin && edit && <Confirmation label="Schedule fixture" stale={stale && "The fixture changed. Cancel and review the latest schedule."} error={error} status={pendingRevision !== null && "Waiting for the updated schedule…"} actions={<><Button type="button" variant="primary" disabled={!connected || busy || stale || pendingRevision !== null} onClick={() => void save(false)}>Save time</Button>{match.scheduledAt && <Button type="button" variant="secondary" disabled={!connected || busy || stale || pendingRevision !== null} onClick={() => void save(true)}>Clear time</Button>}<Button type="button" variant="secondary" disabled={busy || pendingRevision !== null} onClick={() => setEdit(null)}>Cancel</Button></>}>
       <label>Local date and time<input type="datetime-local" value={edit.value} onChange={(event) => setEdit({ ...edit, value: event.target.value })} disabled={pendingRevision !== null} /></label>
-      {stale && <p className="error" role="alert">The fixture changed. Cancel and review the latest schedule.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {pendingRevision !== null && <p className="small muted" role="status">Waiting for the updated schedule…</p>}
-      <div className="heading-actions"><Button type="button" variant="primary" disabled={!connected || busy || stale || pendingRevision !== null} onClick={() => void save(false)}>Save time</Button>{match.scheduledAt && <Button type="button" variant="secondary" disabled={!connected || busy || stale || pendingRevision !== null} onClick={() => void save(true)}>Clear time</Button>}<Button type="button" variant="secondary" disabled={busy || pendingRevision !== null} onClick={() => setEdit(null)}>Cancel</Button></div>
-    </div>}
+    </Confirmation>}
   </div>;
 }

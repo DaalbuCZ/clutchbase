@@ -1,3 +1,4 @@
+import { RowLink, Table } from "./ui";
 import type { Tournament } from "./api";
 import "./AdminOperations.css";
 import "./FixtureSchedule.css";
@@ -7,14 +8,14 @@ export function FixtureSchedule({ tournaments, connected, loading, onOpen }: { t
   if (loading) return <p role="status">Loading schedule…</p>;
   return <section className="fixture-list" aria-label="Scheduled tournament fixtures">
     {!connected && <p role="status" className="small muted">Connection lost · showing the last received schedule.</p>}
-    {fixtures.length === 0 ? <p className="muted">No scheduled fixtures.</p> : <div className="fleet-table-wrap"><table className="fleet-table">
+    {fixtures.length === 0 ? <p className="muted">No scheduled fixtures.</p> : <Table>
       <thead><tr><th>Fixture</th><th>When</th><th>Tournament</th><th>Round</th></tr></thead>
       <tbody>{fixtures.map(({ tournament, match }) => <tr className="fixture-list-row" key={`${tournament.id}-${match.id}`}>
-        <td><button type="button" className="fleet-name" onClick={() => onOpen(tournament.id)}>{match.teamA?.teamName || "To be decided"} vs {match.teamB?.teamName || "To be decided"}</button></td>
+        <td><RowLink onClick={() => onOpen(tournament.id)}>{match.teamA?.teamName || "To be decided"} vs {match.teamB?.teamName || "To be decided"}</RowLink></td>
         <td><time dateTime={match.scheduledAt!}>{new Date(match.scheduledAt!).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}</time></td>
         <td className="fleet-machine">{tournament.name}</td>
         <td>Round {match.round}, match {match.number}</td>
       </tr>)}</tbody>
-    </table></div>}
+    </Table>}
   </section>;
 }

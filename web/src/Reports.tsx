@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { connectLive } from "./live";
 import { request } from "./api";
-import { Button } from "./ui";
+import { Button, ErrorText, PageHeading, StatusBadge } from "./ui";
 import "./AdminOperations.css";
 import "./MatchHistory.css";
 
@@ -23,10 +23,10 @@ export function Reports({ token, player = false }: { token?: string; player?: bo
     finally { setBusy(""); }
   }
   return <section className="match-rooms" aria-label={player ? "My reports" : "Reports"}>
-    {!player && <div className="page-heading"><h1>Match reports</h1></div>}
-    {expired ? <p className="error" role="alert">Session expired. Sign in again.</p> : !snapshot ? <p role="status">Connecting to reports…</p> : <>
+    {!player && <PageHeading title="Match reports" />}
+    {expired ? <ErrorText>Session expired. Sign in again.</ErrorText> : !snapshot ? <p role="status">Connecting to reports…</p> : <>
       {!online && <p role="status">Reconnecting… Showing the last received reports.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      <ErrorText>{error}</ErrorText>
       {snapshot.reports.length === 0 && <p className="muted">No reports yet.</p>}
       {snapshot.reports.length > 0 && <div className="history-cards">{snapshot.reports.map((report) => <article className="history-card report-row" key={report.id}>
         <header className="history-card-heading">
@@ -34,7 +34,7 @@ export function Reports({ token, player = false }: { token?: string; player?: bo
           <p className="small muted">{report.hostName} · <time dateTime={report.createdAt}>{new Date(report.createdAt).toLocaleString()}</time>{!player && ` · ${report.reporterName} (${report.reporterSteamId})`}</p>
         </header>
         <div className="report-state">
-          <span className={`status status-${report.status}`}><i aria-hidden="true" />{report.status === "open" ? "Open" : "Resolved"}</span>
+          <StatusBadge state={report.status}>{report.status === "open" ? "Open" : "Resolved"}</StatusBadge>
           {!player && <Button size="sm" disabled={!online || !!busy} onClick={() => void review(report)}>{busy === report.id ? "Saving…" : report.status === "open" ? "Mark resolved" : "Reopen"}</Button>}
         </div>
         <p className="report-description">{report.description}</p>

@@ -3,7 +3,7 @@ import { Check, Copy, Play } from "lucide-react";
 import type { PlayerMatch, PlayerServer } from "./api";
 import { connection, matchRoomStatus, steamConnect } from "./api";
 import { mapLabel } from "./AdminServerFleet";
-import { Button, LinkButton } from "./ui";
+import { Button, LinkButton, RowLink, StatusBadge, Table } from "./ui";
 import "./AdminOperations.css";
 import "./PlayerJoin.css";
 
@@ -18,8 +18,7 @@ type ServerTableProps = {
 // Servers shared with the player. The copy button is the whole join flow for casual play.
 export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: ServerTableProps) {
   return (
-    <div className="fleet-table-wrap">
-      <table className="fleet-table player-server-table">
+    <Table className="player-server-table">
         <thead>
           <tr><th>Server</th><th>Status</th><th>Map</th><th>Mode</th><th className="num">Players</th><th>Room</th><th className="fleet-actions"><span className="visually-hidden">Join</span></th></tr>
         </thead>
@@ -40,11 +39,11 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
                   {server.status === "running" && !!server.playerNames?.length && <div className="small muted">In game: {server.playerNames.join(", ")}</div>}
                   {notes.map((note) => <div className="fleet-attention" key={note}>{note}</div>)}
                 </td>
-                <td><span className={`status status-${state}`}><i aria-hidden="true" />{!live ? "Last reported: " : ""}{server.canJoin ? "Ready to join" : server.status}</span></td>
+                <td><StatusBadge state={state}>{!live ? "Last reported: " : ""}{server.canJoin ? "Ready to join" : server.status}</StatusBadge></td>
                 <td>{server.workshopMap ? `Workshop ${server.workshopMap}` : server.map ? mapLabel(server.map) : "—"}</td>
                 <td>{server.mode || "—"}</td>
                 <td className="num has-value">{server.status === "running" && server.players != null && server.maxPlayers != null ? `${server.players}/${server.maxPlayers}` : "—"}</td>
-                <td>{room ? <button className="fleet-name" onClick={() => onRoom(room.id)}>{room.title}</button> : <span className="muted">—</span>}</td>
+                <td>{room ? <RowLink onClick={() => onRoom(room.id)}>{room.title}</RowLink> : <span className="muted">—</span>}</td>
                 <td className="fleet-actions">
                   {live && server.canJoin && <LinkButton variant="primary" size="sm" icon={Play} href={steamConnect(server)} aria-label={`Join ${server.name} in CS2`}>Join</LinkButton>}
                   <Button variant="secondary" size="sm" icon={Copy} disabled={!live || !server.canJoin} onClick={() => onCopy(server)}>Copy join command</Button>
@@ -53,8 +52,7 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
             );
           })}
         </tbody>
-      </table>
-    </div>
+      </Table>
   );
 }
 
@@ -62,8 +60,7 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
 export function PlayerMatchTable({ matches, onSelect }: { matches: PlayerMatch[]; onSelect: (id: string) => void }) {
   const ordered = [...matches].sort((a, b) => Number(b.joined) - Number(a.joined));
   return (
-    <div className="fleet-table-wrap">
-      <table className="fleet-table">
+    <Table>
         <thead>
           <tr><th>Room</th><th>Status</th><th>Server</th><th>Map</th><th className="num">CT</th><th className="num">T</th><th>You</th></tr>
         </thead>
@@ -72,8 +69,8 @@ export function PlayerMatchTable({ matches, onSelect }: { matches: PlayerMatch[]
             const status = matchRoomStatus(match);
             return (
               <tr key={match.id} id={`match-room-${match.id}`} className={match.joined && match.status === "open" ? "is-mine" : undefined}>
-                <td><button className="fleet-name" aria-label={`Open ${match.title}`} onClick={() => onSelect(match.id)}>{match.title}</button></td>
-                <td><span className={`status status-${status.state}`}><i aria-hidden="true" />{status.label}</span></td>
+                <td><RowLink aria-label={`Open ${match.title}`} onClick={() => onSelect(match.id)}>{match.title}</RowLink></td>
+                <td><StatusBadge state={status.state}>{status.label}</StatusBadge></td>
                 <td className="fleet-machine">{match.hostName}</td>
                 <td>{mapLabel(match.map)}</td>
                 <td className="num">{match.ctPlayers}/{match.playersPerSide}</td>
@@ -83,8 +80,7 @@ export function PlayerMatchTable({ matches, onSelect }: { matches: PlayerMatch[]
             );
           })}
         </tbody>
-      </table>
-    </div>
+      </Table>
   );
 }
 

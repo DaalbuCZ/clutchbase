@@ -781,11 +781,6 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
 .bracket-match-live { border-color: var(--ok-line); box-shadow: inset 3px 0 var(--ok); }
 .bracket-match-decision { border-color: var(--warn-line); }
 .bracket-match label { margin-top: 4px; }
-.match-filter { display: inline-flex; flex-wrap: wrap; gap: 3px; width: fit-content; margin: 0 0 14px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.match-filter button { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 10px; border: 1px solid transparent; border-radius: var(--radius-lg); background: transparent; color: var(--text-muted); font-size: 12px; cursor: pointer; }
-.match-filter button[aria-pressed="true"] { border-color: var(--accent-bg); background: var(--surface-3); color: var(--text); }
-.match-filter button span { min-width: 18px; padding: 2px 5px; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); text-align: center; font-size: 10px; }
-.match-filter button[aria-pressed="true"] span { background: var(--accent-bg); color: var(--accent); }
 .tournament-room-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 5px; }
 .tournament-room-form button, .tournament-room-form > span { grid-column: 1 / -1; }
 .tournament-room-form > p { grid-column: 1 / -1; }
@@ -796,8 +791,6 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; 
 .map-pool-field legend { padding: 0 6px; color: var(--text); font-size: 13px; }
 .map-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .map-choice-grid label { display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 0; }
-.overtime-choice { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; }
-.overtime-choice input { display: inline-block; width: auto; margin: 0; padding: 0; accent-color: var(--accent); }
 .map-choice-grid input { accent-color: var(--accent); }
 .veto-panel { display: grid; gap: 10px; margin-top: 4px; padding: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg); }
 .veto-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1012,10 +1005,6 @@ dialog::backdrop { background: var(--scrim); }
 .attention-panel h2 { font-size: 13px; }
 .status-badge, .simulation, .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .simulation { color: var(--text-muted); }
-.server-section-picker, .match-filter { display: flex; flex-wrap: wrap; gap: 2px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
-.server-section-picker button, .match-filter button { margin-bottom: -1px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 500; }
-.server-section-picker button[aria-pressed="true"], .match-filter button[aria-pressed="true"] { border-bottom-color: var(--accent); background: none; color: var(--text); }
-.server-section-picker button:hover, .match-filter button:hover { background: none; color: var(--text); }
 .mark { background: var(--surface-3); border: 1px solid var(--border-strong); color: var(--text); }
 .mark .icon { width: 15px; height: 15px; }
 .nav-item.selected, .selected.nav-item { box-shadow: inset 2px 0 var(--accent); }
