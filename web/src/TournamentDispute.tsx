@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "./ui";
 
 export type FixtureDispute = { reason: string; resolution?: string; revision: number };
 export function TournamentDispute({ dispute, canDispute = false, admin = false, connected, busy = false, onSubmit, onResolve }: {
@@ -24,7 +25,7 @@ export function TournamentDispute({ dispute, canDispute = false, admin = false, 
     {dispute && <><p><strong>Dispute:</strong> {dispute.reason}</p><p role="status">{dispute.resolution ? `Resolved: ${dispute.resolution}` : "Awaiting administrator review"}</p></>}
     {((canDispute && !dispute) || (admin && dispute && !dispute.resolution)) && <>
       <label>{admin ? "Review decision" : "Reason for dispute"}<textarea maxLength={2000} value={text} disabled={!connected || busy || pending} onChange={(event) => { setText(event.target.value); if (admin && revision === null) setRevision(dispute?.revision ?? null); }} /></label>
-      {stale && <p role="alert">The dispute changed. <button type="button" className="text-button" onClick={() => { setText(""); setRevision(null); }}>Discard draft and review the latest version</button></p>}
+      {stale && <p role="alert">The dispute changed. <Button type="button" variant="ghost" onClick={() => { setText(""); setRevision(null); }}>Discard draft and review the latest version</Button></p>}
       {tooLong && <p role="alert">The text is too long. Shorten it before submitting.</p>}
       {admin && <p className="small muted">The review records a decision; it does not change the result or bracket.</p>}
       <button type="button" disabled={!connected || busy || pending || stale || tooLong || !text.trim()} onClick={() => void submit()}>{admin ? "Resolve dispute" : "Submit dispute"}</button>

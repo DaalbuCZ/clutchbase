@@ -125,7 +125,7 @@ test('public and management rooms share a public link with a manual-copy fallbac
   Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
   const room = { id: 'room-with-id', hostId: 'server', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 0, playersPerSide: 1, ctPlayers: 0, tPlayers: 0, ready: 0, participants: [], joined: false, actions: {}, resultCT: null, resultT: null, reportedCT: null, reportedT: null };
   try {
-    const publicUI = await page('/play#matches', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
+    const publicUI = await page('/play#matches?room=room-with-id', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
     try {
       await publicUI.render();
       await act(async () => { publicUI.sockets[0].open(); publicUI.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', servers: [], matches: [room], tournaments: [] }); });
@@ -134,7 +134,7 @@ test('public and management rooms share a public link with a manual-copy fallbac
       assert.match(document.body.textContent, /Friends must have access/);
     } finally { await publicUI.finish(); }
     Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied'); } } });
-    const adminUI = await page('/manage#matches', async () => response({}));
+    const adminUI = await page('/manage#matches?room=room-with-id', async () => response({}));
     try {
       sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await adminUI.render();
       await act(async () => { adminUI.sockets[0].open(); adminUI.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', hosts: [], machines: [], players: [], matches: [room], tournaments: [], teams: [], maps: [] }); });
@@ -157,8 +157,9 @@ test('public server shows the canonical join blocker', async () => {
   });
   try {
     await ui.render();
-    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', matches: [], tournaments: [], servers: [{ id: 'server', name: 'Friends', address: '127.0.0.1', port: 27015, map: 'de_mirage', status: 'running', players: 0, maxPlayers: 10, canJoin: false, joinBlocker: 'SteamID access verification is pending.', preset: null, activePreset: '', matchPhase: 'idle', simulated: false }] }); });
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-14T10:00:00Z', matches: [], tournaments: [], servers: [{ id: 'server', name: 'Friends', address: '127.0.0.1', port: 27015, map: 'de_mirage', status: 'running', players: 2, maxPlayers: 10, playerNames: ['Alpha', 'Bravo'], canJoin: false, joinBlocker: 'SteamID access verification is pending.', preset: null, activePreset: '', matchPhase: 'idle', simulated: false }] }); });
     assert.match(document.body.textContent, /SteamID access verification is pending/);
+    assert.match(document.body.textContent, /In game: Alpha, Bravo/);
     assert.equal(button('Copy join command').disabled, true);
   } finally { await ui.finish(); }
 });
@@ -184,8 +185,10 @@ test('public server filters follow the current snapshot without losing the searc
     assert.equal(search.value, 'nuke');
     assert.match(document.body.textContent, /Friday/);
     assert.equal(button('Copy join command').disabled, false);
+    assert.equal(document.querySelector('a[href^="steam://connect/"]').getAttribute('href'), 'steam://connect/127.0.0.1:27015');
     await act(async () => ui.sockets[0].onclose());
     assert.equal(button('Copy join command').disabled, true);
+    assert.equal(document.querySelector('a[href^="steam://connect/"]'), null);
   } finally { await ui.finish(); }
 });
 
@@ -202,6 +205,7 @@ test('a public server links to its open room without overriding room filters on 
     await act(async () => button('Friday match').click());
     assert.equal(ui.window.location.hash, '#matches?room=room');
     assert.equal(document.activeElement?.id, 'match-room-room');
+    await act(async () => button('Back to matches').click());
     await act(async () => button('Closed').click());
     assert.equal(ui.window.location.hash, '#matches');
     await act(async () => ui.sockets[0].snapshot({ ...state, capturedAt: '2026-11-14T10:00:01Z', matches: [{ ...room }] }));
@@ -276,14 +280,14 @@ test('team check-in shows the server stage and waits for the next snapshot', asy
     assert.match(document.body.textContent, /0 of 1 teams checked in/);
     await act(async () => button('Check in Alpha').click());
     assert.equal(checkinRequested, true);
-    assert.match(document.body.textContent, /Your team: registered/);
+    assert.match(document.body.textContent, /Your team: Registered/);
     await act(async () => socket.snapshot({
       capturedAt: '2026-11-14T10:00:01Z', servers: [], matches: [],
       team: { id: 'alpha', name: 'Alpha', captainSteamId: '76561198154367261', members: [{ steamId: '76561198154367261', gameName: 'Friend' }] },
       tournaments: [{ id: 'cup', name: 'Saturday cup', playersPerSide: 1, bestOf: 1, mapPool: [], status: 'checkin', winnerTeamId: '', entries: [{ teamId: 'alpha', teamName: 'Alpha', status: 'checked_in', members: 1 }], matches: [], myEntryStatus: 'checked_in', canRegisterTeam: false, canCheckInTeam: false }],
     }));
     assert.match(document.body.textContent, /1 teams checked in/);
-    assert.match(document.body.textContent, /Your team: checked_in/);
+    assert.match(document.body.textContent, /Your team: Checked in/);
   } finally { await ui.finish(); }
 });
 
@@ -376,7 +380,7 @@ test('joining a match waits for the server snapshot', async () => {
     await ui.render();
     const socket = ui.sockets[0];
     await act(async () => { socket.open(); socket.snapshot({ capturedAt: '2026-11-12T10:00:00Z', servers: [], matches: [match] }); });
-    await act(async () => button('Matches').click());
+    await act(async () => button('Matches').click()); await act(async () => button('Open Friday').click());
     await act(async () => button('Join CT').click());
     assert.equal(requests, 1);
     assert.ok(button('Join CT'), 'successful request must not optimistically join');
@@ -384,7 +388,9 @@ test('joining a match waits for the server snapshot', async () => {
     assert.ok(button('Ready up'));
     assert.match(document.body.textContent, /Your side: CT/);
     await act(async () => socket.snapshot({ capturedAt: '2026-11-12T10:00:02Z', servers: [], matches: [{ ...match, status: 'closed', joined: true, mySide: 'ct', players: 1, ctPlayers: 1, actions: {} }] }));
+    await act(async () => button('Back to matches').click());
     await act(async () => button('Closed').click());
+    await act(async () => button('Open Friday').click());
     assert.match(document.body.textContent, /Your side: CT/);
     assert.doesNotMatch(document.body.textContent, /Leave room/);
   } finally { await ui.finish(); }
@@ -400,7 +406,7 @@ test('loaded rooms explain balanced auto-ready and uneven manual-ready behavior'
     await ui.render();
     const socket = ui.sockets[0];
     await act(async () => { socket.open(); socket.snapshot({ capturedAt: '2026-11-12T10:00:00Z', servers: [], matches: [match] }); });
-    await act(async () => button('Matches').click());
+    await act(async () => button('Matches').click()); await act(async () => button('Open Friday').click());
     assert.match(document.body.textContent, /Balanced rosters auto-ready in MatchZy/);
     await act(async () => socket.snapshot({ capturedAt: '2026-11-12T10:00:01Z', servers: [], matches: [{ ...match, ctPlayers: 2, tPlayers: 1 }] }));
     assert.match(document.body.textContent, /Uneven rosters use MatchZy’s in-game \.ready command/);
@@ -429,7 +435,7 @@ test('loaded rooms explain balanced auto-ready and uneven manual-ready behavior'
 });
 
 test('ready participants see who must load the match', async () => {
-  const ui = await page('/play#matches', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
+  const ui = await page('/play#matches?room=room', async (url) => url === '/api/player/session' ? response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' }) : response({}));
   const match = { id: 'room', hostId: 'server', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', loadStatus: '', players: 2, playersPerSide: 1, ctPlayers: 1, tPlayers: 1, ready: 1, participants: [], joined: true, myReady: true, mySide: 'ct', actions: { unready: true } };
   try {
     await ui.render();
@@ -489,6 +495,31 @@ test('management navigation shows the selected view, including empty views', asy
     assert.equal(button('Players').getAttribute('aria-current'), 'page');
     await act(async () => button('Servers').click());
     assert.ok(button('Connect machine'));
+  } finally { await ui.finish(); }
+});
+
+test('management shows a player\'s drops and Steam items with pictures', async () => {
+  const requested = [];
+  const ui = await page('/manage#players', async (url) => {
+    requested.push(url);
+    if (url === '/api/players/76561198154367261/items') return response({ status: 'public', itemsAt: '2026-12-12T09:00:00Z',
+      drops: [{ assetId: 'd1', name: '★ Karambit | Fade', kind: 'knife', weapon: 'weapon_knife_karambit', drop: true, seed: 7, rarityColor: 'e4ae39', image: 'fade-image-path-from-the-catalogue' }],
+      items: [{ assetId: '9', name: "'Blueberries' Buckshot | NSWC SEAL", kind: 'agent', team: 'ct', rarity: 'Exceptional' }] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-12T10:00:00Z', hosts: [], machines: [], matches: [], maps: [], players: [{ steamId: '76561198154367261', gameName: 'Alice' }] }); });
+    assert.equal(requested.length, 0, 'items load only when opened');
+    await act(async () => button('Items of Alice').click());
+    await act(async () => {});
+    assert.equal(button('Items of Alice').getAttribute('aria-expanded'), 'true');
+    const tiles = [...document.querySelectorAll('.item-grid li')].map((tile) => tile.textContent);
+    assert.deepEqual(tiles, ['★ Karambit | Fade0.0 float · pattern 7Drop', "'Blueberries' Buckshot | NSWC SEALExceptional"]);
+    assert.equal(document.querySelector('.item-grid img').getAttribute('src'), '/api/skin-images/fade-image-path-from-the-catalogue');
+    assert.match(document.body.textContent, /1 drop · 1 Steam skins read/);
+    await act(async () => button('Items of Alice').click());
+    assert.equal(document.querySelector('.item-grid'), null);
   } finally { await ui.finish(); }
 });
 
@@ -607,6 +638,32 @@ test('management updates CS2 only when the stopped server action is offered', as
     assert.match(document.body.textContent, /Wait for the plugin update to finish before updating CS2/);
     assert.match(document.body.textContent, /Differs from staged bundle/);
     assert.ok(document.body.textContent.includes('Installed SHA-256: ' + 'a'.repeat(12) + '…'));
+  } finally { await ui.finish(); }
+});
+
+test('management installs plugins on a stopped server and follows the canonical status', async () => {
+  const host = { id: 'server', name: 'Friends', address: '100.89.5.109', port: 27015, map: 'de_mirage', activeMap: '', desiredState: 'stopped', observedState: 'stopped', status: 'stopped', online: true, driver: 'managed', machineId: 'machine', revision: 3, whitelist: null, reporterUpdateAvailable: true, reporterUpdateStatus: '', actions: { start: true, updateReporter: true } };
+  const state = { capturedAt: '2026-12-12T10:00:00Z', hosts: [host], machines: [], matches: [], players: [], maps: [], presets: [] };
+  let body;
+  const ui = await page('/manage#servers?server=server', async (url, options = {}) => {
+    if (url === '/api/hosts/server/reporter-update') { body = JSON.parse(options.body); return response({}, 202); }
+    if (url === '/api/state') return response(state);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const socket = ui.sockets[0];
+    await act(async () => { socket.open(); socket.snapshot(state); });
+    await act(async () => button('Updates · Available').click());
+    assert.match(document.body.textContent, /Metamod, CounterStrikeSharp and MatchZy are downloaded first if missing/);
+    await act(async () => button('Install plugins').click());
+    assert.deepEqual(body, { revision: 3 });
+    await act(async () => socket.snapshot({ ...state, capturedAt: '2026-12-12T10:00:01Z', hosts: [{ ...host, revision: 4, reporterUpdateStatus: 'pending', actions: {} }] }));
+    assert.match(document.body.textContent, /Installing plugins… Server changes are unavailable/);
+    assert.match(document.body.textContent, /Downloading missing plugins can take a few minutes/);
+    await act(async () => socket.snapshot({ ...state, capturedAt: '2026-12-12T10:00:02Z', hosts: [{ ...host, revision: 5, reporterUpdateAvailable: false, reporterUpdateStatus: 'failed', reporterUpdateError: 'could not download MatchZy 0.9.2: the server answered 503' }] }));
+    assert.match(document.body.textContent, /Installation failed: could not download MatchZy 0\.9\.2/);
   } finally { await ui.finish(); }
 });
 
@@ -791,7 +848,7 @@ test('history presents reported and manual stats separately and keeps player vie
   const { MatchHistory } = await vite.ssrLoadModule('/src/MatchHistory.tsx');
   const ui = await page('/play#history', async () => { throw new Error('History rendering must use its live snapshot'); });
   try {
-    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true, onClose() {} })));
+    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true })));
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', nextCursor: '', matches: [{ id: 'match', title: 'Friday match', hostName: 'Friends', map: 'de_mirage', createdAt: '2026-11-15T09:00:00Z', resultCT: 13, resultT: 11, reportedCT: 13, reportedT: 9, resultRevision: 1, canEditResult: false, seriesMatch: false, participants: [{ steamId: '76561198154367261', gameName: 'Friend', side: 'ct', reportedStats: { kills: 20, deaths: 10, assists: 3 }, stats: { kills: 21, deaths: 10, assists: 3 } }] }] }); });
     assert.equal(document.querySelectorAll('.history-card').length, 1);
     const row = document.querySelector('.history-scoreboard tbody tr');
@@ -806,7 +863,7 @@ test('history search and pagination use the server query', async () => {
   const { MatchHistory } = await vite.ssrLoadModule('/src/MatchHistory.tsx');
   const ui = await page('/play#history', async () => { throw new Error('History uses live snapshots'); });
   try {
-    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true, onClose() {} })));
+    await act(async () => ui.root.render(React.createElement(MatchHistory, { player: true })));
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', nextCursor: '', matches: [] }); });
     const input = document.querySelector('input[type="search"]');
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, 'nuke');
@@ -852,7 +909,7 @@ test('series history orders configured maps, separates reported totals and edits
     const maps = [...document.querySelectorAll('.history-series-map-heading strong')].map((node) => node.textContent);
     assert.deepEqual(maps, ['Map 1 · mirage', 'Map 2 · nuke', 'Map 3 · inferno']);
     assert.match(document.body.textContent, /Score not recorded/);
-    assert.match(document.body.textContent, /Reported series result/);
+    assert.match(document.body.textContent, /Series/);
     assert.match(document.body.textContent, /Team 1 2 – 1 Team 2/);
     assert.match(document.body.textContent, /Reported final map · CT 11 – 8 T/);
     assert.ok(button('Record map score'));
@@ -871,7 +928,7 @@ test('series history orders configured maps, separates reported totals and edits
 
 test('player pause requests wait for canonical state and disable controls on disconnect', async () => {
   let requested;
-  const ui = await page('/play#matches', async (url, options) => {
+  const ui = await page('/play#matches?room=room', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/matches/room/control') { requested = JSON.parse(options.body); return response({ status: 'pending' }, 202); }
     throw new Error(`Unexpected fetch ${url}`);
@@ -901,7 +958,7 @@ test('management configures pause voting with the room control revision', async 
   let submitted;
   const match = { id: 'room', hostId: 'host', title: 'Friday match', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 2, ready: 2, playersPerSide: 1, ctPlayers: 1, tPlayers: 1, participants: [], pauseVoteThreshold: 1, pauseVotes: 0, controlRevision: 9, canConfigurePauseVoting: true, canLoad: false, loadStatus: '', endedAt: null, setupUnloaded: false, resultCT: null, resultT: null, reportedCT: null, reportedT: null, actions: {} };
   const state = { capturedAt: '2026-11-15T10:00:00Z', hosts: [], machines: [], players: [], matches: [match], tournaments: [], teams: [], maps: [] };
-  const ui = await page('/manage#matches', async (url, options = {}) => {
+  const ui = await page('/manage#matches?room=room', async (url, options = {}) => {
     if (url === '/api/matches/room/pause-voting') { submitted = JSON.parse(options.body); return response({ status: 'updated' }); }
     if (url === '/api/state') return response(state);
     throw new Error(`Unexpected fetch ${url}`);
@@ -909,7 +966,6 @@ test('management configures pause voting with the room control revision', async 
   try {
     sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await ui.render();
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(state); });
-    await act(async () => button('Matches').click());
     const input = document.querySelector('[aria-label="Pause voting"] input');
     Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(input, '2');
     await act(async () => input.dispatchEvent(new ui.window.Event('input', { bubbles: true })));
@@ -1060,10 +1116,10 @@ test('tournament withdrawal confirms the current registration and waits for the 
     assert.match(document.body.textContent, /Registration is closed, so the team cannot rejoin/);
     await act(async () => button('Confirm withdrawal').click());
     assert.deepEqual(selection, { teamRevision: 0, teamId: 'team', entryStatus: 'checked_in', phase: 'checkin' });
-    assert.match(document.body.textContent, /Your team: checked_in/);
+    assert.match(document.body.textContent, /Your team: Checked in/);
     assert.match(document.body.textContent, /Waiting for the updated tournament/);
     await act(async () => ui.sockets[0].snapshot(snapshot({ ...tournament, entries: [], myEntryStatus: '', canWithdrawTeam: false }, '2026-11-15T10:00:01Z')));
-    assert.doesNotMatch(document.body.textContent, /Your team: checked_in/);
+    assert.doesNotMatch(document.body.textContent, /Your team: Checked in/);
     assert.equal(document.querySelector('.tournament-withdrawal'), null);
   } finally { await ui.finish(); }
 });
@@ -1130,7 +1186,7 @@ test('server creation displays the selected machine resources and disables submi
 });
 
 test('live room score updates from snapshots and expires without becoming a final result', async () => {
-  const ui = await page('/play#matches', async (url) => {
+  const ui = await page('/play#matches?room=room', async (url) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     throw new Error(`Unexpected fetch ${url}`);
   });
@@ -1172,11 +1228,11 @@ test('admin cancellation confirms and waits for the canonical cancelled tourname
     assert.match(document.body.textContent, /cannot be undone/);
     await act(async () => button('Confirm cancellation').click());
     assert.deepEqual(cancelled, { phase: 'checkin' });
-    assert.match(document.querySelector('.tournament-card .state-pill').textContent, /checkin/);
+    assert.match(document.querySelector('.tournament-card .room-head .status').textContent, /Team check-in/);
     assert.match(document.body.textContent, /Waiting for the updated tournament/);
     current = { ...current, capturedAt: '2026-11-15T10:00:01Z', tournaments: [{ ...cup, status: 'cancelled', canCancel: false }] };
     await act(async () => ui.sockets[0].snapshot(current));
-    assert.match(document.querySelector('.tournament-card .state-pill').textContent, /cancelled/);
+    assert.match(document.querySelector('.tournament-card .room-head .status').textContent, /Cancelled/);
     assert.match(document.body.textContent, /Tournament cancelled. No fixtures were started/);
     assert.equal(document.querySelector('.team-confirmation'), null);
   } finally { await ui.finish(); }
@@ -1304,26 +1360,26 @@ test('fleet navigation keeps filters, opens direct server links and never invent
     const host = { id: 'one', name: 'Friends', address: '10.0.0.2', port: 27015, map: 'de_mirage', activeMap: '', desiredState: 'running', observedState: 'running', status: 'running', online: true, canObserveMap: true, driver: 'managed', machineId: 'machine', revision: 1, players: 0, maxPlayers: 10, whitelist: [], actions: {} };
     const second = { ...host, id: 'two', name: 'Practice', port: 27025, desiredState: 'stopped', observedState: 'stopped', status: 'stopped', gameBuildStatus: 'outdated' };
     await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', hosts: [host, second], machines: [{ id: 'machine', name: 'Byttorrent', online: true }], matches: [], players: [], maps: ['de_mirage'], presets: [] }); });
-    assert.equal(document.querySelectorAll('.server-fleet-row').length, 2);
+    assert.equal(document.querySelectorAll('.fleet-table tbody tr').length, 2);
     assert.equal(document.querySelectorAll('.server-card').length, 0);
-    assert.match(button('Manage Friends').textContent, /Current map unavailable/);
-    assert.doesNotMatch(button('Manage Friends').textContent, /Mirage/);
-    assert.match(button('Manage Friends').textContent, /0\/10 players/);
-    const status = document.querySelector('.fleet-filters select');
+    assert.match(button('Manage Friends').closest('tr').textContent, /—/);
+    assert.doesNotMatch(button('Manage Friends').closest('tr').textContent, /Mirage/);
+    assert.match(button('Manage Friends').closest('tr').textContent, /0\/10/);
+    const status = document.querySelector('.fleet-toolbar select');
     await act(async () => { status.value = 'attention'; status.dispatchEvent(new ui.window.Event('change', { bubbles: true })); });
-    assert.equal(document.querySelectorAll('.server-fleet-row').length, 1);
+    assert.equal(document.querySelectorAll('.fleet-table tbody tr').length, 1);
     await act(async () => ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:01Z', hosts: [{ ...host, restartPhase: 'failed' }, second], machines: [{ id: 'machine', name: 'Byttorrent', online: true }], matches: [], players: [], maps: ['de_mirage'], presets: [] }));
-    assert.equal(document.querySelectorAll('.server-fleet-row').length, 2);
-    assert.match(button('Manage Friends').textContent, /Restart failed/);
+    assert.equal(document.querySelectorAll('.fleet-table tbody tr').length, 2);
+    assert.match(button('Manage Friends').closest('tr').textContent, /Restart failed/);
     await act(async () => ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:02Z', hosts: [host, second], machines: [{ id: 'machine', name: 'Byttorrent', online: true }], matches: [], players: [], maps: ['de_mirage'], presets: [] }));
-    assert.equal(document.querySelectorAll('.server-fleet-row').length, 1);
+    assert.equal(document.querySelectorAll('.fleet-table tbody tr').length, 1);
     await act(async () => button('Manage Practice').click());
     assert.equal(ui.window.location.hash, '#servers?server=two');
     assert.equal(document.querySelector('h1').textContent, 'Practice');
     assert.equal(document.querySelectorAll('.server-detail-grid .server-card').length, 1);
     assert.equal(document.activeElement.id, 'server-detail-two');
     await act(async () => button('Back to servers').click());
-    assert.equal(document.querySelector('.fleet-filters select').value, 'attention');
+    assert.equal(document.querySelector('.fleet-toolbar select').value, 'attention');
     assert.equal(document.activeElement.id, 'view-server-two');
     await act(async () => { ui.window.location.hash = '#servers?server=one'; ui.window.dispatchEvent(new ui.window.HashChangeEvent('hashchange')); });
     assert.equal(document.querySelector('h1').textContent, 'Friends');
@@ -1430,8 +1486,10 @@ for (const player of [true, false]) test(`${player ? 'public' : 'admin'} match s
     assert.equal(input.value, 'nuke');
     await act(async () => { ui.window.location.hash = '#matches?room=one'; ui.window.dispatchEvent(new ui.window.HashChangeEvent('hashchange')); });
     assert.ok(document.querySelector('#match-room-one'));
-    await act(async () => button('Clear search').click());
-    assert.equal(input.value, '');
+    await act(async () => button('Back to matches').click());
+    const search = document.querySelector('input[aria-label="Search match rooms"]');
+    assert.equal(search.value, 'nuke');
+    assert.equal(document.querySelector('#match-room-one'), null);
   } finally { await ui.finish(); }
 });
 
@@ -1484,7 +1542,7 @@ for (const player of [true, false]) test(`${player ? 'public' : 'admin'} schedul
     await act(async () => ui.sockets[0].snapshot(snapshot([cup], '2026-11-15T10:00:02Z')));
     await act(async () => ui.sockets[0].onclose());
     assert.match(document.querySelector('.fixture-list').textContent, /last received schedule/);
-    await act(async () => document.querySelector('.fixture-list-row').click());
+    await act(async () => document.querySelector('.fixture-list-row button').click());
     assert.equal(ui.window.location.hash, '#tournaments?tournament=cup');
   } finally { await ui.finish(); }
 });
@@ -1526,6 +1584,142 @@ test('restart confirmation follows canonical status and cancellation', async () 
   } finally { await ui.finish(); }
 });
 
+test('changing the map of a running server confirms a restart on that map', async () => {
+  let restartBody;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/restart') { restartBody = JSON.parse(options.body); return response({ status: 'stopping' }, 202); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  let current;
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:null, maxPlayers:null, playerNames:['Alpha'], availableMaps:['de_mirage', 'de_inferno'], actions:{ restart:true, stop:true, start:false, changeMap:false } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage', 'de_inferno'], presets:[] });
+    current = snapshot(host, '2026-11-15T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    const select = document.querySelector('select[aria-label="Startup map for Friends"]');
+    assert.equal(select.disabled, false);
+    assert.match(select.closest('label').textContent, /changing it restarts the server/);
+    assert.match(document.body.textContent, /In game: Alpha/);
+    await act(async () => { select.value = 'de_inferno'; select.dispatchEvent(new ui.window.Event('change', { bubbles: true })); });
+    assert.equal(restartBody, undefined);
+    assert.equal(document.querySelector('select[aria-label="Startup map for Friends"]').value, 'de_mirage');
+    assert.match(document.body.textContent, /Restart Friends on Inferno\?/);
+    await act(async () => button('Restart on Inferno').click());
+    assert.deepEqual(restartBody, { revision:4, map:'de_inferno' });
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:5, settings:{ gameMode:'competitive', maxPlayers:10, workshopMap:'123' } }, '2026-11-15T10:00:01Z')));
+    assert.equal(document.querySelector('select[aria-label="Startup map for Friends"]').disabled, true);
+  } finally { await ui.finish(); }
+});
+
+test('turning on server skins requires confirming the GSLT risk', async () => {
+  const bodies = [];
+  let current;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/skins') { bodies.push(JSON.parse(options.body)); return response({}); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:0, maxPlayers:10, skins:{ enabled:false, status:'off', error:'' }, actions:{ stop:true, changeSkins:true } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage'], presets:[] });
+    current = snapshot(host, '2026-12-11T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    await act(async () => button('Player access').click());
+    const box = () => [...document.querySelectorAll('label')].find((label) => label.textContent.includes('Apply player skins')).querySelector('input');
+    await act(async () => box().click());
+    assert.equal(bodies.length, 0);
+    assert.match(document.body.textContent, /Steam can ban this server's game server login token/);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:5 }, '2026-12-11T10:00:01Z')));
+    assert.equal(button('Turn on skins').disabled, true);
+    await act(async () => button('Cancel').click());
+    await act(async () => box().click());
+    await act(async () => button('Turn on skins').click());
+    assert.deepEqual(bodies, [{ enabled: true, revision: 5 }]);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:6, skins:{ enabled:true, status:'applied', error:'' } }, '2026-12-11T10:00:02Z')));
+    assert.match(document.body.textContent, /The server has the current loadouts/);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:7, skins:{ enabled:true, status:'error', error:'Could not apply a skin: blocked' } }, '2026-12-11T10:00:03Z')));
+    assert.match(document.body.textContent, /the server plugin reported: Could not apply a skin: blocked/);
+    await act(async () => box().click());
+    assert.deepEqual(bodies.at(-1), { enabled: false, revision: 7 });
+  } finally { await ui.finish(); }
+});
+
+test('management sets the connect address and offers a Join link while running', async () => {
+  let body;
+  let current;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/address') { assert.equal(options.method, 'PUT'); body = JSON.parse(options.body); return new Response(null, { status: 204 }); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:0, maxPlayers:10, actions:{ stop:true } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage'], presets:[] });
+    current = snapshot(host, '2026-12-12T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    assert.equal(document.querySelector('a[href^="steam://connect/"]').getAttribute('href'), 'steam://connect/127.0.0.1:27015');
+    const input = () => document.querySelector('input[aria-label="Connect address for Friends"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(input(), ' play.example.net '); input().dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    assert.match(document.body.textContent, /Players see connect play\.example\.net:27015/);
+    await act(async () => button('Save address').click());
+    assert.deepEqual(body, { address: 'play.example.net', revision: 4 });
+    current = snapshot({ ...host, address:'play.example.net', revision:5 }, '2026-12-12T10:00:01Z');
+    await act(async () => ui.sockets[0].snapshot(current));
+    assert.equal(input().value, 'play.example.net');
+    assert.equal(document.querySelector('a[href^="steam://connect/"]').getAttribute('href'), 'steam://connect/play.example.net:27015');
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, address:'play.example.net', revision:6, desiredState:'stopped', observedState:'stopped', status:'stopped' }, '2026-12-12T10:00:02Z')));
+    assert.equal(document.querySelector('a[href^="steam://connect/"]'), null);
+  } finally { await ui.finish(); }
+});
+
+test('automatic CS2 updates follow the canonical setting', async () => {
+  let body;
+  let current;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/auto-update' || url === '/api/hosts/server/restart-schedule') { body = JSON.parse(options.body); return response({}); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:0, maxPlayers:10, autoUpdate:false, actions:{ stop:true, changeAutoUpdate:true } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage'], presets:[] });
+    current = snapshot(host, '2026-12-07T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    await act(async () => button('Updates').click());
+    const box = () => [...document.querySelectorAll('label')].find((label) => label.textContent.includes('Update automatically')).querySelector('input');
+    assert.equal(box().checked, false);
+    await act(async () => box().click());
+    assert.deepEqual(body, { enabled: true, revision: 4 });
+    assert.equal(box().checked, false);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:5, autoUpdate:true }, '2026-12-07T10:00:01Z')));
+    assert.equal(box().checked, true);
+    assert.match(document.body.textContent, /started again after 5 minutes without players/);
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:6, autoUpdate:true, desiredState:'stopped', status:'stopping', gameUpdateStatus:'pending', gameUpdateRestart:true, actions:{ changeAutoUpdate:true } }, '2026-12-07T10:00:02Z')));
+    assert.match(document.body.textContent, /Automatic update: the server starts again when it finishes/);
+    // The daily restart is entered in local time and sent as minutes after midnight UTC.
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:7, actions:{ stop:true, changeRestartSchedule:true } }, '2026-12-07T10:00:03Z')));
+    const time = document.querySelector('input[aria-label="Daily restart time for Friends"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(time, '03:30'); time.dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    await act(async () => button('Save').click());
+    const utc = (((210 + new Date().getTimezoneOffset()) % 1440) + 1440) % 1440;
+    assert.deepEqual(body, { minute: utc, revision: 7 });
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, revision:8, restartDailyMinute: utc, actions:{ stop:true, changeRestartSchedule:true } }, '2026-12-07T10:00:04Z')));
+    assert.equal(document.querySelector('input[aria-label="Daily restart time for Friends"]').value, '03:30');
+    assert.match(document.body.textContent, /Restarts once a day after 03:30 your time/);
+    await act(async () => button('Turn off').click());
+    assert.deepEqual(body, { minute: null, revision: 8 });
+  } finally { await ui.finish(); }
+});
+
 test('leaderboard uses server ranks and stays in the public sidebar', async () => {
   const ui = await page('/play#leaderboard', async (url) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
@@ -1548,6 +1742,193 @@ test('leaderboard uses server ranks and stays in the public sidebar', async () =
   } finally { await ui.finish(); }
 });
 
+test('player skins read the Steam inventory only on request', async () => {
+  let chosen, refreshes = 0, refreshed = { status: 'public', total: 7, itemsAt: '2026-12-07T10:00:00Z', checkedAt: '2026-12-07T10:00:00Z', loadoutRevision: 1, loadout: [
+    { slot: 'knife', label: 'Knife', team: 'ct', assetId: '2', chosen: false }, { slot: 'knife', label: 'Knife', team: 't', assetId: '2', chosen: false },
+    { slot: 'weapon_ak47', label: 'AK-47', team: 'ct', assetId: '1', chosen: false }, { slot: 'weapon_ak47', label: 'AK-47', team: 't', assetId: '1', chosen: false }], items: [
+    { assetId: '2', name: '★ Karambit | Doppler (Factory New)', kind: 'knife', weapon: 'weapon_knife_karambit', exterior: 'Factory New', rarity: 'Covert', rarityColor: 'eb4b4b' },
+    { assetId: '1', name: 'AK-47 | Redline (Field-Tested)', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Field-Tested', image: 'redline-image-path-from-steam' }] };
+  const ui = await page('/play#skins', async (url, options) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/inventory') return response({ status: '', items: [], total: 0, itemsAt: null, checkedAt: null, loadout: [], loadoutRevision: 0 });
+    if (url === '/api/player/loadout' && options.method === 'PUT') { chosen = JSON.parse(options.body); return response({ ...refreshed, loadoutRevision: 2, loadout: refreshed.loadout.map((entry) => entry.team === 't' && entry.slot === 'weapon_ak47' ? { ...entry, assetId: '', chosen: true } : entry) }); }
+    if (url === '/api/player/inventory/refresh' && options.method === 'POST') { refreshes++; return response(refreshed); }
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    assert.ok(document.querySelector('aside').contains(button('Skins')));
+    assert.equal(refreshes, 0);
+    assert.match(document.body.textContent, /read from your public Steam inventory/);
+    await act(async () => button('Read Steam inventory').click());
+    assert.equal(refreshes, 1);
+    const tiles = () => [...document.querySelectorAll('.item-grid li')].map((tile) => tile.textContent);
+    assert.deepEqual(tiles(), ['★ Karambit | DopplerFactory New · Covert', 'AK-47 | RedlineField-Tested']);
+    const images = [...document.querySelectorAll('.item-grid img')].map((image) => image.getAttribute('src'));
+    assert.deepEqual(images, ['/api/skin-images?name=%E2%98%85%20Karambit%20%7C%20Doppler', '/api/skin-images/redline-image-path-from-steam']);
+    await act(async () => button('Knives').click());
+    assert.deepEqual(tiles(), ['★ Karambit | DopplerFactory New · Covert']);
+    await act(async () => button('All').click());
+    assert.equal(tiles().length, 2);
+    assert.match(document.body.textContent, /2 skins from 7 inventory items\./);
+    const ak = document.querySelector('select[aria-label="AK-47 skin for T"]');
+    assert.equal(ak.value, 'auto');
+    assert.match(ak.textContent, /Automatic · AK-47 \| Redline · Field-Tested/);
+    await act(async () => { ak.value = ''; ak.dispatchEvent(new ui.window.Event('change', { bubbles: true })); });
+    assert.deepEqual(chosen, { revision: 1, team: 't', slot: 'weapon_ak47', assetId: '' });
+    assert.equal(document.querySelector('select[aria-label="AK-47 skin for T"]').value, '');
+    assert.equal(document.querySelector('select[aria-label="AK-47 skin for CT"]').value, 'auto');
+    refreshed = { status: 'private', total: 0, itemsAt: null, checkedAt: '2026-12-07T10:01:00Z', items: [], loadout: [], loadoutRevision: 3 };
+    await act(async () => button('Refresh from Steam').click());
+    assert.match(document.body.textContent, /Your Steam inventory is private/);
+    assert.equal(document.querySelector('.fleet-table'), null);
+    assert.equal(document.querySelector('.item-grid'), null);
+  } finally { await ui.finish(); }
+});
+
+test('player skins offer match drops in the loadout and mark new drops seen', async () => {
+  let seen = 0, newCount = 1;
+  const inventory = { status: '', total: 0, itemsAt: null, checkedAt: null, items: [], loadoutRevision: 1, dropsSeenAt: '2026-12-12T08:00:00Z',
+    drops: [{ assetId: 'd4', name: 'AWP | Atheris', kind: 'weapon', weapon: 'weapon_awp', exterior: 'Factory New', rarity: 'Restricted', rarityColor: '8847ff', drop: true, seed: 412, droppedAt: '2026-12-12T09:00:00Z' },
+      { assetId: 'd5', name: 'AK-47 | Slate', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Factory New', rarity: 'Mil-Spec Grade', drop: true, seed: 3, droppedAt: '2026-12-11T09:00:00Z' }],
+    loadout: [{ slot: 'weapon_awp', label: 'AWP', team: 'ct', assetId: 'd4', chosen: false }, { slot: 'weapon_awp', label: 'AWP', team: 't', assetId: 'd4', chosen: false }] };
+  const ui = await page('/play#skins', async (url, options = {}) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/inventory') return response(inventory);
+    if (url === '/api/player/drops/new') return response({ count: newCount });
+    if (url === '/api/player/drops/seen' && options.method === 'POST') { seen++; newCount = 0; return new Response(null, { status: 204 }); }
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    await act(async () => {});
+    assert.equal(seen, 1);
+    assert.equal(button('Skins').textContent, 'Skins');
+    const awp = document.querySelector('select[aria-label="AWP skin for CT"]');
+    assert.match(awp.textContent, /Automatic · AWP \| Atheris · 0\.0 float drop/);
+    assert.ok([...awp.options].some((option) => option.value === 'd4'));
+    const tiles = [...document.querySelectorAll('.item-grid li')].map((tile) => tile.textContent);
+    assert.deepEqual(tiles, ['AWP | Atheris0.0 float · pattern 412New', 'AK-47 | Slate0.0 float · pattern 3']);
+    assert.match(document.body.textContent, /No server you can join applies skins/);
+  } finally { await ui.finish(); }
+});
+
+test('the Skins navigation shows how many drops are new', async () => {
+  const ui = await page('/play#servers', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/drops/new') return response({ count: 2 });
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    assert.equal(button('Skins').textContent, 'Skins2 new');
+  } finally { await ui.finish(); }
+});
+
+test('player agents are offered only to their own side', async () => {
+  const inventory = { status: 'public', total: 2, itemsAt: '2026-12-11T10:00:00Z', checkedAt: '2026-12-11T10:00:00Z', loadoutRevision: 1, skinServers: ['Friends'],
+    items: [
+      { assetId: '1', name: "'Blueberries' Buckshot | NSWC SEAL", kind: 'agent', team: 'ct', rarity: 'Exceptional' },
+      { assetId: '2', name: 'Sir Bloody Miami Darryl | The Professionals', kind: 'agent', team: 't', rarity: 'Superior' }],
+    loadout: [{ slot: 'agent', label: 'Agent', team: 'ct', assetId: '1', chosen: false }, { slot: 'agent', label: 'Agent', team: 't', assetId: '2', chosen: false }] };
+  const ui = await page('/play#skins', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/inventory') return response(inventory);
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    const ct = document.querySelector('select[aria-label="Agent skin for CT"]');
+    const t = document.querySelector('select[aria-label="Agent skin for T"]');
+    assert.deepEqual([...ct.options].map((option) => option.value), ['auto', '', '1']);
+    assert.deepEqual([...t.options].map((option) => option.value), ['auto', '', '2']);
+    assert.match(t.textContent, /Automatic · Sir Bloody Miami Darryl/);
+    assert.match(document.body.textContent, /Your loadout is applied on Friends, also while you play\. A new agent shows from the next map\./);
+  } finally { await ui.finish(); }
+});
+
+test('administrators edit skin drop rules against a revision', async () => {
+  const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400, knife: 300, gloves: 200, agent: 500 }, revision: 2 };
+  let saved, conflict = true;
+  const ui = await page('/manage#skin-drops', async (url, options = {}) => {
+    if (url === '/api/skin-drops') return response({ rules, recent: [{ id: 'd1', steamId: '76561198154367261', player: 'Ace', name: 'AK-47 | Slate', rarity: 'milspec', matchId: 'room', droppedAt: '2026-12-11T10:00:00Z' }] });
+    if (url === '/api/skin-drops/rules' && options.method === 'PUT') {
+      saved = JSON.parse(options.body);
+      if (conflict) { conflict = false; return response({ error: 'The drop rules changed; review them and try again' }, 409); }
+      return response({ rules: { ...saved, revision: 3 }, recent: [] });
+    }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-11T10:00:00Z', hosts: [], machines: [], matches: [], players: [], maps: [], tournaments: [], teams: [] }); });
+    await act(async () => {});
+    assert.match(document.body.textContent, /35% chance at a drop: a 0\.0 float skin/);
+    assert.match(document.body.textContent, /AceAK-47 \| SlateMil-Spec Grade/);
+    assert.match(document.querySelector('.fleet-table').textContent, /Mil-Spec Grade54\.5%.*Covert3\.6%.*★ Knife2\.7%.*★ Gloves1\.8%.*Agent4\.5%/);
+    assert.equal(document.querySelector('input[aria-label="Covert weight"]').value, '400');
+    const chance = document.querySelector('input[type="number"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(chance, '50'); chance.dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    await act(async () => button('Save').click());
+    assert.equal(saved.chance, 50);
+    assert.equal(saved.revision, 2);
+    assert.match(document.body.textContent, /rules changed while you were editing/);
+    assert.equal(button('Save').disabled, true);
+    await act(async () => button('Discard').click());
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(document.querySelector('input[type="number"]'), '40'); document.querySelector('input[type="number"]').dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    await act(async () => button('Save').click());
+    assert.equal(saved.chance, 40);
+    assert.match(document.body.textContent, /40% chance/);
+  } finally { await ui.finish(); }
+});
+
+test('administrators give a player a knife from the catalogue', async () => {
+  const rules = { enabled: true, chance: 35, guaranteeAfter: 4, weeklyLimit: 3, weights: { consumer: 0, industrial: 0, milspec: 6000, restricted: 2500, classified: 1100, covert: 400, knife: 300, gloves: 200, agent: 500 }, revision: 2 };
+  let gift;
+  const ui = await page('/manage#skin-drops', async (url, options = {}) => {
+    if (url === '/api/skin-drops') return response({ rules, recent: [] });
+    if (url === '/api/skin-drops/catalogue') return response({ knife: ['★ Karambit', '★ Karambit | Fade'], gloves: ['★ Sport Gloves | Vice'], agent: [], weapon: [] });
+    if (url === '/api/skin-drops/gifts' && options.method === 'POST') {
+      gift = JSON.parse(options.body);
+      return response({ rules, recent: [{ id: 'd9', steamId: gift.steamId, player: 'Ace', name: gift.name, rarity: 'knife', matchId: null, gifted: true, droppedAt: '2026-12-11T10:00:00Z' }] });
+    }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-11T10:00:00Z', hosts: [], machines: [], matches: [], players: [{ steamId: '76561198154367261', gameName: 'Ace' }], maps: [], tournaments: [], teams: [] }); });
+    await act(async () => {});
+    const form = document.querySelector('form[aria-label="Give a skin"]');
+    const setValue = (element, value, event) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, value); element.dispatchEvent(new ui.window.Event(event, { bubbles: true })); };
+    await act(async () => setValue(form.querySelector('select'), '76561198154367261', 'change'));
+    const picks = () => [...form.querySelectorAll('.item-picker button')].map((pick) => pick.textContent);
+    assert.equal(button('Give').disabled, true, 'only catalogue items can be given');
+    assert.deepEqual(picks(), ['★ Karambit', '★ Karambit | Fade']);
+    assert.equal(form.querySelector('.item-picker img').getAttribute('src'), '/api/skin-images?name=%E2%98%85%20Karambit');
+    await act(async () => setValue(form.querySelector('input[type="search"]'), 'kara fa', 'input'));
+    assert.deepEqual(picks(), ['★ Karambit | Fade']);
+    await act(async () => button('Gloves').click());
+    assert.deepEqual(picks(), []);
+    assert.match(form.textContent, /No items match the search/);
+    await act(async () => button('Knives').click());
+    await act(async () => form.querySelector('.item-picker button').click());
+    await act(async () => button('Give ★ Karambit | Fade').click());
+    assert.deepEqual(gift, { steamId: '76561198154367261', kind: 'knife', name: '★ Karambit | Fade' });
+    assert.match(document.body.textContent, /Gave ★ Karambit \| Fade to Ace\./);
+    assert.match(document.body.textContent, /Ace★ Karambit \| Fade · gift★ Knife/);
+  } finally { await ui.finish(); }
+});
+
 test('management opens the leaderboard using its administrator stream', async () => {
   const ui = await page('/manage', async () => response({}));
   try {
@@ -1565,7 +1946,7 @@ test('management opens the leaderboard using its administrator stream', async ()
 
 test('participants can report a match and follow the private review status', async () => {
   const calls = [];
-  const ui = await page('/play#matches', async (url, options) => {
+  const ui = await page('/play#matches?room=room', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/matches/room/report') { calls.push(JSON.parse(options.body)); return new Response(null, { status: 201 }); }
     throw new Error(`Unexpected fetch ${url}`);
@@ -1614,7 +1995,7 @@ test('report review waits for the canonical administrator snapshot', async () =>
 
 test('standalone map votes follow player snapshots and disable on disconnect', async () => {
   const calls = [];
-  const ui = await page('/play#matches', async (url, options) => {
+  const ui = await page('/play#matches?room=room', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/matches/room/map-vote') { calls.push({ method: options.method, body: options.body && JSON.parse(options.body) }); return new Response(null, { status: 204 }); }
     throw new Error(`Unexpected fetch ${url}`);
@@ -1637,7 +2018,7 @@ test('standalone map votes follow player snapshots and disable on disconnect', a
 
 test('management applies a voted map through revision-checked room settings', async () => {
   const calls = [];
-  const ui = await page('/manage#matches', async (url, options) => {
+  const ui = await page('/manage#matches?room=room', async (url, options) => {
     if (url === '/api/matches/room/settings') { calls.push(JSON.parse(options.body)); return response({ readinessReset: true }); }
     throw new Error(`Unexpected fetch ${url}`);
   });
@@ -1664,7 +2045,7 @@ test('players see server update guidance without being blocked from trying to co
     await act(async () => { main.open(); main.snapshot(state); });
     assert.match(document.body.textContent, /CS2 server update available/);
     assert.equal(button('Copy join command').disabled, false);
-    await act(async () => button('Matches').click());
+    await act(async () => button('Matches').click()); await act(async () => button('Open Friday').click());
     assert.match(document.querySelector('.match-card').textContent, /Connections may fail/);
     await act(async () => main.onclose());
     assert.match(document.querySelector('.match-card').textContent, /Last reported: CS2 server update available/);
@@ -1732,7 +2113,7 @@ test('shuffle confirms the current roster and waits for committed lineups', asyn
   const second = { steamId: '76561198154367262', gameName: 'Bravo', side: 't', ready: true, stats: null, reportedStats: null };
   const room = { id: 'room', hostId: 'host', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 2, playersPerSide: 1, ctPlayers: 1, tPlayers: 1, ready: 2, participants: [first, second], canShuffle: true, canEdit: true, canRemovePlayer: true, settingsRevision: 4, canLoad: false };
   const state = { capturedAt: '2026-11-17T10:00:00Z', hosts: [], machines: [], players: [], teams: [], maps: [], tournaments: [], matches: [room] };
-  const ui = await page('/manage#matches', async (url, options) => {
+  const ui = await page('/manage#matches?room=room', async (url, options) => {
     if (url === '/api/matches/room/shuffle') { calls.push(JSON.parse(options.body)); return new Response(null, { status: 204 }); }
     throw new Error(`Unexpected fetch ${url}`);
   });
@@ -1796,7 +2177,7 @@ test('management changes player room permission using the server revision',async
 
 test('player-created room controls follow the canonical load and close actions', async () => {
   const calls=[];
-  const ui=await page('/play#matches',async(url,options)=>{
+  const ui=await page('/play#matches?room=room',async(url,options)=>{
     if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});
     if(url==='/api/player/matches/room/load'||url==='/api/player/matches/room/close'){calls.push({url,method:options.method});return response({status:'pending'},202)}
     throw new Error(`Unexpected fetch ${url}`);
@@ -1825,20 +2206,20 @@ test('player-created room controls follow the canonical load and close actions',
 });
 
 test('room creator edits follow server revision and wait for snapshots', async () => {
-  const calls=[]; const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',overtime:false,status:'open',players:1,playersPerSide:2,ctPlayers:1,tPlayers:0,ready:1,participants:[],joined:true,mySide:'ct',myReady:true,settingsRevision:1,actions:{edit:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
   const state={capturedAt:'2026-11-17T10:00:00Z',servers:[],matches:[room],tournaments:[],maps:['de_mirage','de_nuke']};
   try{await ui.render();const socket=ui.sockets[0];await act(async()=>{socket.open();socket.snapshot(state)});await act(async()=>button('Edit room').click());const form=document.querySelector('section[aria-label="Room settings for Friday"] form');form.elements.map.value='de_nuke';form.elements.manualReady.checked=true;await act(async()=>form.dispatchEvent(new ui.window.Event('submit',{bubbles:true,cancelable:true})));assert.equal(calls[0].settingsRevision,1);assert.equal(calls[0].map,'de_nuke');assert.equal(calls[0].manualReady,true);assert.match(document.body.textContent,/Everyone must ready up again/)}finally{await ui.finish()}
 });
 
 test('room creator applies a voted map using the current revision', async () => {
-  const calls=[];const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[];const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/settings'){calls.push(JSON.parse(options.body));return response({readinessReset:true})}throw new Error(`Unexpected fetch ${url}`)});
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',mapVotes:[{map:'de_nuke',votes:2}],overtime:false,manualReady:true,status:'open',players:1,playersPerSide:2,ctPlayers:1,tPlayers:0,ready:1,participants:[],joined:true,mySide:'ct',myReady:true,settingsRevision:4,actions:{edit:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
-  try{await ui.render();const socket=ui.sockets[0];await act(async()=>{socket.open();socket.snapshot({capturedAt:'2026-11-22T10:00:00Z',servers:[],matches:[room],tournaments:[],maps:['de_mirage','de_nuke']})});await act(async()=>button('Use nuke').click());assert.deepEqual(calls,[{title:'Friday',map:'de_nuke',playersPerSide:2,overtime:false,manualReady:true,settingsRevision:4}]);assert.match(document.querySelector('.match-card').textContent,/mirage/);assert.match(document.body.textContent,/Everyone must ready up again/)}finally{await ui.finish()}
+  try{await ui.render();const socket=ui.sockets[0];await act(async()=>{socket.open();socket.snapshot({capturedAt:'2026-11-22T10:00:00Z',servers:[],matches:[room],tournaments:[],maps:['de_mirage','de_nuke']})});await act(async()=>button('Use nuke').click());assert.deepEqual(calls,[{title:'Friday',map:'de_nuke',playersPerSide:2,overtime:false,manualReady:true,settingsRevision:4}]);assert.match(document.querySelector('.match-card').textContent,/Mirage/);assert.match(document.body.textContent,/Everyone must ready up again/)}finally{await ui.finish()}
 });
 
 test('room creator shuffle requires current roster confirmation and waits for the snapshot', async () => {
-  const calls=[]; const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/shuffle'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Friend'});if(url==='/api/player/matches/room/shuffle'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',status:'open',players:2,playersPerSide:2,ctPlayers:2,tPlayers:0,ready:2,participants:[],joined:true,mySide:'ct',myReady:true,settingsRevision:1,rosterFingerprint:'first',actions:{shuffle:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
   const state={capturedAt:'2026-11-17T10:00:00Z',servers:[],matches:[room],tournaments:[]};
   try {
@@ -1860,7 +2241,7 @@ test('room creator shuffle requires current roster confirmation and waits for th
 });
 
 test('room creator removes a participant only after confirming the current roster', async () => {
-  const calls=[]; const ui=await page('/play#matches',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Owner'});if(url==='/api/player/matches/room/remove-player'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url,options)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Owner'});if(url==='/api/player/matches/room/remove-player'){calls.push(JSON.parse(options.body));return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
   const owner={gameName:'Owner',side:'ct',ready:true,stats:null,reportedStats:null};
   const friend={gameName:'Friend',side:'t',ready:true,removalToken:'target',stats:null,reportedStats:null};
   const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',status:'open',players:2,playersPerSide:2,ctPlayers:1,tPlayers:1,ready:2,participants:[owner,friend],joined:true,mySide:'ct',myReady:true,settingsRevision:1,rosterFingerprint:'first',actions:{shuffle:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
@@ -1878,5 +2259,148 @@ test('room creator removes a participant only after confirming the current roste
     assert.match(document.body.textContent,/Friend/);
     await act(async()=>socket.snapshot({...state,matches:[{...room,players:1,tPlayers:0,ready:0,participants:[{...owner,ready:false}],rosterFingerprint:undefined,actions:{}}]}));
     assert.doesNotMatch(document.body.textContent,/Remove Friend/);
+  } finally { await ui.finish(); }
+});
+
+test('room creator cannot confirm closing a room that changed after the confirmation opened', async () => {
+  const calls=[]; const ui=await page('/play#matches?room=room',async(url)=>{if(url==='/api/player/session')return response({steamId:'76561198154367261',steamEnabled:true,gameName:'Owner'});if(url==='/api/player/matches/room/close'){calls.push(url);return new Response(null,{status:204})}throw new Error(`Unexpected fetch ${url}`)});
+  const owner={gameName:'Owner',side:'ct',ready:false,stats:null,reportedStats:null};
+  const room={id:'room',hostId:'server',title:'Friday',hostName:'Friends',map:'de_mirage',status:'open',players:1,playersPerSide:2,ctPlayers:1,tPlayers:0,ready:0,participants:[owner],joined:true,mySide:'ct',myReady:false,settingsRevision:1,rosterFingerprint:'first',actions:{close:true},resultCT:null,resultT:null,reportedCT:null,reportedT:null};
+  const state={capturedAt:'2026-11-17T10:00:00Z',servers:[],matches:[room],tournaments:[]};
+  try {
+    await ui.render(); const socket=ui.sockets[0]; await act(async()=>{socket.open();socket.snapshot(state)});
+    await act(async()=>button('Close room').click());
+    await act(async()=>socket.snapshot({...state,matches:[{...room,players:2,tPlayers:1,rosterFingerprint:'second'}]}));
+    assert.match(document.body.textContent,/The room changed/);
+    assert.equal(button('Confirm close room').disabled,true);
+    await act(async()=>button('Keep room').click());
+    await act(async()=>button('Close room').click());
+    await act(async()=>button('Confirm close room').click());
+    assert.deepEqual(calls,['/api/player/matches/room/close']);
+  } finally { await ui.finish(); }
+});
+
+test('machine removal is offered only without servers and blocks once servers reappear', async () => {
+  const deletes = [];
+  const base = { capturedAt: '2026-11-14T10:00:00Z', hosts: [], matches: [], players: [], maps: [], tournaments: [], teams: [] };
+  const machine = { id: 'machine', name: 'Spare', address: '10.0.0.3', online: false, driver: 'managed', remove: true };
+  const ui = await page('/manage#servers', async (url, options) => {
+    if (url === '/api/machines/machine') { deletes.push(options.method); return new Response(null, { status: 204 }); }
+    if (url === '/api/state') return response({ ...base, version: '9', machines: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const socket = ui.sockets[0];
+    await act(async () => { socket.open(); socket.snapshot({ ...base, machines: [{ ...machine, remove: false }] }); });
+    assert.equal([...document.querySelectorAll('button')].some((b) => b.textContent === 'Remove machine'), false);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:01Z', machines: [machine] }));
+    await act(async () => button('Remove machine').click());
+    assert.match(document.body.textContent, /agent token stops working/);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:02Z', machines: [{ ...machine, remove: false }] }));
+    assert.match(document.body.textContent, /has servers again/);
+    assert.equal(button('Confirm removal').disabled, true);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:03Z', machines: [machine] }));
+    await act(async () => button('Confirm removal').click());
+    assert.deepEqual(deletes, ['DELETE']);
+    assert.doesNotMatch(document.body.textContent, /Spare/);
+  } finally { await ui.finish(); }
+});
+
+test('server creation sends the chosen profile settings read from the current snapshot', async () => {
+  const bodies = [];
+  const ui = await page('/manage', async (url, options) => {
+    if (url === '/api/machines/a/servers') { bodies.push(JSON.parse(options.body)); return response({}); }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const machine = { id: 'a', name: 'First', driver: 'managed', online: true, createServer: true };
+    const profile = { id: 'p', name: 'Aim night', revision: 1, settings: { gameMode: 'deathmatch', maxPlayers: 16, workshopMap: '3070284539' } };
+    const state = { capturedAt: '2026-11-15T10:00:00Z', hosts: [], machines: [machine], matches: [], players: [], maps: ['de_mirage'], tournaments: [], teams: [], serverProfiles: [profile] };
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(state); });
+    await act(async () => button('Create server').click());
+    const dialog = document.querySelector('dialog');
+    dialog.querySelector('input[name="name"]').value = 'Aim';
+    const select = dialog.querySelector('select[name="profile"]');
+    select.value = 'p';
+    await act(async () => ui.sockets[0].snapshot({ ...state, capturedAt: '2026-11-15T10:00:01Z', serverProfiles: [{ ...profile, revision: 2, settings: { gameMode: 'deathmatch', maxPlayers: 20 } }] }));
+    await act(async () => dialog.querySelector('form').dispatchEvent(new ui.window.Event('submit', { bubbles: true, cancelable: true })));
+    assert.deepEqual(bodies, [{ name: 'Aim', map: 'de_mirage', port: 0, settings: { gameMode: 'deathmatch', maxPlayers: 20 } }]);
+  } finally { await ui.finish(); }
+});
+
+test('server creation can name a server whose whitelist the API copies', async () => {
+  const bodies = [];
+  const ui = await page('/manage', async (url, options) => {
+    if (url === '/api/machines/a/servers') { bodies.push(JSON.parse(options.body)); return response({}); }
+    return response({});
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const machine = { id: 'a', name: 'First', driver: 'managed', online: true, createServer: true };
+    const friends = { id: 'h1', name: 'Friends', machineId: 'a', status: 'stopped', whitelist: ['76561198000000001', '76561198000000002'], actions: {}, settings: { gameMode: 'competitive', maxPlayers: 10 } };
+    const open = { ...friends, id: 'h2', name: 'Open', whitelist: null };
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-15T10:00:00Z', hosts: [friends, open], machines: [machine], matches: [], players: [], maps: ['de_mirage'], tournaments: [], teams: [] }); });
+    await act(async () => button('Create server').click());
+    const dialog = document.querySelector('dialog');
+    const select = dialog.querySelector('select[name="whitelistFrom"]');
+    assert.deepEqual([...select.options].map((o) => o.value), ['', 'h1']);
+    assert.match(select.textContent, /Same whitelist as Friends \(2\)/);
+    dialog.querySelector('input[name="name"]').value = 'Second';
+    select.value = 'h1';
+    await act(async () => dialog.querySelector('form').dispatchEvent(new ui.window.Event('submit', { bubbles: true, cancelable: true })));
+    assert.deepEqual(bodies, [{ name: 'Second', map: 'de_mirage', port: 0, whitelistFrom: 'h1' }]);
+  } finally { await ui.finish(); }
+});
+
+test('players see the mode the server reports', async () => {
+  const ui = await page('/play', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    const server = { id: 's', name: 'Friends', address: '127.0.0.1', port: 27015, map: 'de_nuke', mode: 'Wingman', status: 'running', players: 1, maxPlayers: 4, canJoin: true, preset: null, activePreset: '', matchPhase: 'idle', simulated: false };
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-11-12T10:00:00Z', servers: [server], matches: [] }); });
+    const row = [...document.querySelectorAll('.player-server-table tbody tr')][0];
+    assert.match(row.textContent, /Wingman/);
+    await act(async () => ui.sockets[0].snapshot({ capturedAt: '2026-11-12T10:00:01Z', servers: [{ ...server, mode: 'Match' }], matches: [] }));
+    assert.match(document.querySelector('.player-server-table tbody tr').textContent, /Match/);
+  } finally { await ui.finish(); }
+});
+
+test('stop all sends one revision-checked stop per server and blocks when the servers change', async () => {
+  const patches = [];
+  const host = (id, name, revision, stop = true) => ({ id, name, machineId: 'm', revision, status: stop ? 'running' : 'stopped', online: true, address: '10.0.0.2', port: 27015, map: 'de_mirage', actions: { stop, start: !stop }, settings: { gameMode: 'competitive', maxPlayers: 10 } });
+  const base = { capturedAt: '2026-11-14T10:00:00Z', machines: [{ id: 'm', name: 'Box', address: '10.0.0.2', online: true, driver: 'managed' }], matches: [], players: [], maps: [], tournaments: [], teams: [] };
+  const ui = await page('/manage#servers', async (url, options) => {
+    if (url.startsWith('/api/hosts/')) {
+      const body = JSON.parse(options.body);
+      patches.push([url, body]);
+      if (url === '/api/hosts/b') return new Response(JSON.stringify({ error: 'Server state changed; refresh and try again' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      return new Response(null, { status: 204 });
+    }
+    if (url === '/api/state') return response({ ...base, version: '9', hosts: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const socket = ui.sockets[0];
+    await act(async () => { socket.open(); socket.snapshot({ ...base, hosts: [host('a', 'Alpha', 1), host('b', 'Bravo', 2), host('c', 'Idle', 3, false)] }); });
+    await act(async () => button('Stop all (2)').click());
+    assert.match(document.body.textContent, /Stop Alpha, Bravo\?/);
+    await act(async () => socket.snapshot({ ...base, capturedAt: '2026-11-14T10:00:01Z', hosts: [host('a', 'Alpha', 1), host('b', 'Bravo', 3), host('c', 'Idle', 3, false)] }));
+    assert.equal(button('Confirm stop all').disabled, true);
+    assert.match(document.body.textContent, /servers on this machine changed/);
+    await act(async () => button('Cancel').click());
+    await act(async () => button('Stop all (2)').click());
+    await act(async () => button('Confirm stop all').click());
+    assert.deepEqual(patches, [['/api/hosts/a', { desiredState: 'stopped', revision: 1 }], ['/api/hosts/b', { desiredState: 'stopped', revision: 3 }]]);
+    assert.match(document.body.textContent, /Bravo: Server state changed/);
   } finally { await ui.finish(); }
 });

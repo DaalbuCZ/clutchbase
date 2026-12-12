@@ -12,5 +12,7 @@
     <Compile Include="../ClutchbaseAccess/MatchControlFence.cs" Link="MatchControlFence.cs" />
     <Compile Include="../ClutchbaseAccess/MatchConfigBuilder.cs" Link="MatchConfigBuilder.cs" />
     <Compile Include="../ClutchbaseAccess/FinishedResult.cs" Link="FinishedResult.cs" />
+    <Compile Include="../ClutchbaseAccess/WeaponTally.cs" Link="WeaponTally.cs" />
+    <Compile Include="../ClutchbaseAccess/SkinSet.cs" Link="SkinSet.cs" />
   </ItemGroup>
 </Project>

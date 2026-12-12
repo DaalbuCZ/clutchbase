@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "./ui";
 import { request } from "./api";
 import type { MatchParticipant } from "./api";
 
@@ -21,7 +22,7 @@ export function PlayerScore({ participant, matchId, revision, token, canEdit, on
   const sideLabel = compact ? "" : ` · ${showReady ? "" : "started "}${participant.side.toUpperCase()}`;
   return <div>
     <span className="small muted">{participant.gameName}{sideLabel}{showReady && participant.ready ? " · Ready" : showReady ? " · Not ready" : ""}{!hideStats && stats ? ` · K/D/A ${stats.kills}/${stats.deaths}/${stats.assists} (manual)` : ""}{!hideStats && reported ? ` · K/D/A ${reported.kills}/${reported.deaths}/${reported.assists} (reported)` : ""}</span>
-    {canEdit && token && participant.steamId && editingRevision === null && <button className="text-button" disabled={!online} onClick={() => { setEditingRevision(revision ?? 0); setError(""); }}>{stats ? "Edit stats" : "Record stats"}</button>}
+    {canEdit && token && participant.steamId && editingRevision === null && <Button variant="ghost" disabled={!online} onClick={() => { setEditingRevision(revision ?? 0); setError(""); }}>{stats ? "Edit stats" : "Record stats"}</Button>}
     {editingRevision !== null && <form onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); void save({ kills: Number(data.get("kills")), deaths: Number(data.get("deaths")), assists: Number(data.get("assists")) }); }}>
       <p className="small muted">Enter a manual scoreboard for {participant.gameName}.</p>
       <label>Kills<input name="kills" type="number" min="0" max="999" step="1" required defaultValue={stats?.kills ?? ""} /></label>
@@ -29,7 +30,7 @@ export function PlayerScore({ participant, matchId, revision, token, canEdit, on
       <label>Assists<input name="assists" type="number" min="0" max="999" step="1" required defaultValue={stats?.assists ?? ""} /></label>
       {stale && <p className="error" role="alert">The result changed. Cancel and reopen to edit.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="heading-actions"><button className="primary" type="submit" disabled={!online || busy || stale}>Save</button>{stats && <button className="secondary" type="button" disabled={!online || busy || stale} onClick={() => void save(null)}>Clear</button>}<button className="secondary" type="button" disabled={busy} onClick={() => setEditingRevision(null)}>Cancel</button></div>
+      <div className="heading-actions"><Button variant="primary" type="submit" disabled={!online || busy || stale}>Save</Button>{stats && <Button variant="secondary" type="button" disabled={!online || busy || stale} onClick={() => void save(null)}>Clear</Button>}<Button variant="secondary" type="button" disabled={busy} onClick={() => setEditingRevision(null)}>Cancel</Button></div>
     </form>}
   </div>;
 }

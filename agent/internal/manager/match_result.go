@@ -41,7 +41,10 @@ func readMatchResult(path string) (protocol.MatchResult, error) {
 	return result, nil
 }
 
-func (m *Manager) PendingMatchResult(name string, supportsStats bool) *protocol.MatchResult {
+// PendingMatchResult is the first finished result the control plane has not
+// acknowledged, reduced to what it supports: no player statistics without
+// supportsStats, and no per-weapon statistics without supportsWeapons.
+func (m *Manager) PendingMatchResult(name string, supportsStats, supportsWeapons bool) *protocol.MatchResult {
 	if _, err := m.Dir(name); err != nil {
 		return nil
 	}
@@ -67,8 +70,11 @@ func (m *Manager) PendingMatchResult(name string, supportsStats bool) *protocol.
 			continue
 		}
 		var ack protocol.MatchResult
-		if access.Read(filepath.Join(dir, "result-ack-"+id+".json"), &ack) == nil && ack.Equal(result) {
+		if access.Read(filepath.Join(dir, "result-ack-"+id+".json"), &ack) == nil && (ack.Equal(result) || ack.Equal(result.WithoutWeapons())) {
 			continue
+		}
+		if !supportsWeapons {
+			result = result.WithoutWeapons()
 		}
 		return &result
 	}
@@ -81,7 +87,7 @@ func (m *Manager) AcknowledgeMatchResult(name string, ack protocol.MatchResult) 
 	}
 	dir := m.accessDir(name)
 	result, err := readMatchResult(filepath.Join(dir, "result-finished-"+ack.SetupID+".json"))
-	if err != nil || !result.Equal(ack) {
+	if err != nil || !(result.Equal(ack) || result.WithoutWeapons().Equal(ack)) {
 		return errors.New("match result acknowledgement does not match the local record")
 	}
 	return access.Write(filepath.Join(dir, "result-ack-"+ack.SetupID+".json"), ack)

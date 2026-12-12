@@ -35,6 +35,7 @@ func run() error {
 	machine := flag.Bool("machine", false, "Manage all dashboard-created instances on this machine")
 	root := flag.String("root", "", "Managed instance storage directory")
 	steamcmd := flag.String("steamcmd", "steamcmd", "SteamCMD executable for managed instances")
+	shared := flag.Bool("shared-install", false, "Download CS2 once per machine and hardlink it into each new instance")
 	flag.Parse()
 	base := strings.TrimRight(os.Getenv("CLUTCHBASE_API_URL"), "/")
 	u, err := url.Parse(base)
@@ -68,11 +69,17 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		m.Shared = *shared
 		fleet, err := runner.NewFleet(m, *simulate)
 		if err != nil {
 			return err
 		}
 		defer fleet.Close()
+		// Demos can be large; they use their own client without the heartbeat timeout.
+		uploads := &http.Client{CheckRedirect: client.CheckRedirect}
+		fleet.UploadDemo = func(ctx context.Context, server string, demo manager.Demo) error {
+			return uploadDemo(ctx, uploads, base+"/api/machine-agent/"+url.PathEscape(id)+"/servers/"+url.PathEscape(server)+"/demos/"+url.PathEscape(demo.SetupID)+"/"+url.PathEscape(demo.Name), token, demo)
+		}
 		if *simulate {
 			log.Print("SIMULATION enabled: no CS2 process will be started")
 		}
@@ -80,7 +87,7 @@ func run() error {
 		defer ticker.Stop()
 		for {
 			var desired protocol.MachineDesired
-			err := exchange(ctx, client, base+"/api/machine-agent/"+url.PathEscape(id)+"/heartbeat", token, fleet.Report(ctx), &desired, 524288)
+			err := exchange(ctx, client, base+"/api/machine-agent/"+url.PathEscape(id)+"/heartbeat", token, fleet.Report(ctx), &desired, maxMachineDesired)
 			if err != nil {
 				fleet.ConnectionFailed()
 				log.Printf("Machine heartbeat failed: %v", err)
@@ -107,6 +114,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		m.Shared = *shared
 		if _, err = m.Dir(*instance); err != nil {
 			return err
 		}
@@ -162,6 +170,42 @@ func heartbeat(ctx context.Context, client *http.Client, endpoint, token string,
 	err := exchange(ctx, client, endpoint, token, report, &desired, 16384)
 	return desired, err
 }
+
+// maxMachineDesired bounds a machine heartbeat reply. Skin sets for every
+// skin-enabled server on the machine make it far larger than other state.
+const maxMachineDesired = 16 << 20
+
+// uploadDemo streams one demo file; the API answers 204 once it is stored.
+func uploadDemo(ctx context.Context, client *http.Client, endpoint, token string, demo manager.Demo) error {
+	file, err := os.Open(demo.Path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.Size() != demo.Size {
+		return errors.New("demo changed before upload")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, file)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = demo.Size
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	res, err := client.Do(req)
+	if err != nil {
+		return errors.New("API unreachable; check connection and URL")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("API returned HTTP %d", res.StatusCode)
+	}
+	return nil
+}
+
 func exchange(ctx context.Context, client *http.Client, endpoint, token string, report any, desired any, limit int64) error {
 	data, err := json.Marshal(report)
 	if err != nil {

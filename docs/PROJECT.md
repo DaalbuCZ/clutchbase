@@ -129,6 +129,461 @@ UI copy preference: remove pointless subheadings, decorative eyebrow labels,
 marketing taglines, and redundant headings. Keep meaningful field/status labels.
 This preference is also recorded in `AGENTS.md`.
 
+## Decisions (2026-12-07)
+
+Server management is the priority gap. The next work adds dashboard-editable
+join passwords, game modes, server profiles, Workshop downloads and a shared
+per-machine CS2 install.
+
+The UI will be rebuilt with a dense, dark layout inspired by Auto-Tournament's
+workflow, without copying its styling or assets. It uses shared tokens and
+components and avoids generic AI-styled decoration and explanatory filler.
+Icons come from `lucide-react` (MIT); never use unicode arrows or symbols as
+icons. Accent is a calm blue for selection, focus and links; primary buttons
+are off-white. Use the shared `Button`/`Sequence` components in `web/src/ui.tsx`
+and the unified rules at the end of `style.css` rather than per-feature styles. Every primary and
+secondary action uses `Button`; the legacy `.primary`/`.secondary` classes are
+gone, and context rules target `.btn-primary`/`.btn-secondary`. Quiet inline
+actions use `Button variant="ghost"`; `.text-button` is gone too. Plain
+`<button>` remains only for navigation items and map tiles.
+
+Implemented (2026-12-07): token palette, compact typography, grouped sidebar
+that becomes a scrolling bar on phones, a server table with server-supplied
+Start/Stop, and icons throughout. The server detail header, the management
+Matches page (room table plus a room page) and the player `/play` join flow
+are rebuilt: players see shared servers as a table with a copy-connect button,
+rooms as a table with their own rooms first, and each room page shows four
+steps (pick a side, ready up, load, connect) derived only from the room
+snapshot, with the current step's actions beside it. Match history is one
+dense list with a headline score per room; tournaments are a table plus a
+page with the bracket ahead of a collapsed team list; players are a table
+that shows which servers already whitelist each SteamID. Statistics and the
+leaderboard keep their own tables, styled like the fleet tables but scrolling
+sideways on phones because they have many number columns. The fixture schedule is a table, and
+teams are a table of captain, size and members with the existing search.
+Reports and administrator access requests use the dense match-history list with
+a status dot; access requests no longer show their internal revision.
+
+Server settings (implemented 2026-12-07): stopped managed servers have a game
+mode (competitive, casual, wingman, deathmatch, arms race) and player slots
+(2–64). The agent stores them in the local instance file and writes them into
+the launch command (`-maxplayers`, `+game_type`, `+game_mode`) on the next
+start, reporting a settings hash; Start is blocked until it matches.
+Administrators can set, generate or remove the join password on a stopped
+server. The value is kept in `server_password_changes` only until the agent
+acknowledges it, and Start is blocked meanwhile. Agents without settings
+support can run only the default competitive configuration. Verified with a
+simulated agent; game mode and slot behaviour in real CS2 is unverified.
+
+Workshop startup maps (implemented 2026-12-07): server settings carry an
+optional Workshop published file ID (1–20 digits, no leading zero). The
+dashboard accepts a bare ID or a steamcommunity.com link and sends only the
+ID. The agent writes `host_workshop_map <id>` into `clutchbase.cfg` instead of
+`map <startup map>`, so CS2 downloads the map through Steam on start. The ID
+is part of the settings hash only when set, so existing agents keep matching
+hashes. Only agents reporting `supportsWorkshop` accept a Workshop map; for
+older agents the API rejects it and the desired state keeps the server
+stopped. Players see "Workshop <id>" on the server list. This is casual play
+only: MatchZy match loading stays official-map only, and the server query does
+not report a recognized map name for Workshop maps, so the observed map stays
+empty. Unverified in real CS2: that `host_workshop_map` in an exec'd startup
+cfg downloads and loads the map without a prior `map` command, the download
+time, and whether a GSLT is needed. Collections are not supported.
+
+Server profiles (implemented 2026-12-07): named templates of game mode, player
+slots and an optional Workshop map, up to 50, with case-insensitive unique
+names. They are listed under the server table and in each snapshot. A profile
+is never linked to a server: choosing one in a server's settings fills the
+draft, and saving goes through the ordinary revision-checked settings request,
+so the server keeps its settings if the profile later changes or is deleted.
+The select shows a profile's name whenever the server's settings match it
+exactly. Profile edits and deletes carry the profile revision, and the form
+blocks once the snapshot shows a newer one. A Workshop profile cannot be saved
+to a server whose agent lacks Workshop support. Profiles do not include the
+startup preset, join password or startup map. A server's settings form can
+save what it currently shows, including an unsaved draft, as a new profile
+without applying it; it is not offered when the settings already match a
+profile. The create-server dialog can
+also take a profile: the browser reads it from the current snapshot at submit
+time and sends its settings, and the API rejects non-default settings for an
+agent without settings support and Workshop maps for one without Workshop
+support. The dialog can also name an existing server whose player whitelist
+the new server copies; the API reads that list inside the creation
+transaction, requires whitelist support on the target agent and rejects a
+source that was removed or no longer has a whitelist.
+
+Automatic CS2 updates (implemented 2026-12-07, opt-in per server): the
+Updates section has an "Update automatically" setting (revision-checked, managed
+fleet servers whose agent supports CS2 updates). Each machine heartbeat, after
+storing the reports, checks opted-in servers whose build is reported outdated.
+A stopped server gets an ordinary pending update. A running server is stopped
+and updated only when it offers Stop and update, has reported 0 players for 5
+minutes (`hosts.empty_since`), and has no open or loading room and no restart in
+progress; that request carries `restart_after`. Once the agent reports the
+update complete (or an administrator cancels it before delivery), the next
+heartbeat starts the server again if the ordinary Start action is available,
+within 10 minutes; a failed update leaves it stopped. An administrator's start
+or stop clears `restart_after`. At most one automatic request per server per hour,
+so a failing update or a stale build report cannot loop. Tested with the API,
+PostgreSQL and UI tests and a simulated heartbeat sequence, not with real SteamCMD
+or CS2.
+
+Scheduled restarts (implemented 2026-12-07): a restart-capable managed server
+can have a daily restart time, entered in the browser's time zone and stored as
+minutes after midnight UTC (`hosts.restart_daily_minute`), so the local time
+shifts by an hour across daylight-saving changes. Each machine heartbeat starts
+the ordinary fenced restart (the same gate as the Restart button, shared as
+`restartAllowed`/`beginRestart`) once the scheduled time has passed, the server
+has reported 0 players for 5 minutes and no match room is open; if that does not
+happen within 6 hours the day is skipped. `hosts.scheduled_restart_at` keeps one
+restart per scheduled slot, and saving a new time does not fire for a slot that
+already passed. Tested with the API, PostgreSQL and UI tests, not with real CS2.
+
+Map change on a running server (2026-12-07): the startup map select stays
+enabled on a running server that offers Restart and has no Workshop map.
+Choosing a map opens the restart confirmation for that map, and the restart
+request carries it; the API saves it as the startup map in the same
+transaction that records the restart, so the agent's start phase loads it. The
+agent is unchanged. Players are disconnected; there is no in-place
+`changelevel`, which would need a Clutchbase Access plugin change that cannot be
+built here. Tested with the API and UI tests only, not in real CS2.
+
+Players on a server (2026-12-07): after a successful A2S_INFO query the agent
+sends A2S_PLAYER to the same loopback port and reports the names, with control
+characters removed, whitespace collapsed, names cut to 64 characters, at most 64
+names, and players still connecting (no name) left out. The API rejects any
+list that is not already in that form and stores it in `hosts.online_players`;
+it is shown only while the server is online and running. Administrators see
+"In game" on the server page and players on their server list. A query that
+fails or times out (300 ms) is not retried for a minute, so a server that
+ignores A2S_PLAYER does not slow heartbeats. Replies split across several UDP
+packets are not supported. Agents without this report no names. Tested with
+canned replies; whether CS2 answers A2S_PLAYER with real names is unverified
+(`CS2_PROBE_PORT` runs the probe test against a live server).
+
+Server mode label (2026-12-07): admin and player snapshots carry `mode`, set
+by the API: "Match" or "Practice" while that MatchZy preset is active (or, for
+a stopped server, configured for the next start), otherwise the configured
+game mode's label. Both server tables show it in a Mode column.
+
+Server names (implemented 2026-12-07): the server Setup section renames a
+server with a revision-checked request, including while it runs. The desired
+state now carries `hostname`, the dashboard name with quotes, backslashes,
+semicolons and control characters replaced by spaces, whitespace collapsed and
+cut to 64 characters. The agent stores it in instance.json and writes it to
+server.cfg on every start, so fleet servers no longer show their local `s-<id>`
+name in game; a rename shows in game after the next start. The local instance
+name, unit and directory never change. Older agents ignore the field. Whether
+CS2 displays every Unicode name correctly is unverified.
+
+Connect details (implemented 2026-12-12): the server Setup section edits the
+connect address players see (an IP or host name without a port, such as a VPN
+or DNS name) with a revision-checked `PUT /api/hosts/{id}/address`, including
+while the server runs. The address is display-only; the agent never uses it.
+Running servers in management, joinable servers on `/play` and match rooms
+offer a Join link (`steam://connect/<address>:<port>`) next to the copied
+console command. The link opens CS2 through Steam; join passwords are not put
+in the link. Changing the port is not offered yet.
+
+Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
+the agent download CS2 once per machine root and build each instance from
+hardlinks, not symlinks, because CS2 locates game/csgo from its resolved
+executable path. Config, addons, logs, Workshop folders and gameinfo.gi stay
+private. Private files are copied, and `shared-private.json` records the hash of
+the shipped copy each came from: a relink replaces a private file only while it
+still matches that hash, so Valve's updated defaults reach unedited files and
+local edits are kept. Files that existed before this tracking are left alone.
+`shared-linked.json` lists the files linked from the shared copy; a relink
+removes listed files the update deleted and never touches anything else; gameinfo.gi is regenerated from the shared copy and keeps an existing
+Metamod line. A CS2 update rewrites the shared copy, so the agent refuses it
+unless every server on the machine is stopped, and stopped servers relink on
+their next start. The machine strip offers "Stop all" when two or more of its
+servers offer Stop. The confirmation lists them and records each server's
+revision; it blocks if that set changes, then sends one ordinary
+revision-checked stop per server and reports any that the API rejected. The dashboard still offers updates per server; with a shared
+install the request fails with that message while another server runs.
+Existing per-instance downloads are not converted. Tested with a fake SteamCMD
+only.
+
+Skins (option A): a per-server opt-in skin changer for private friend servers,
+off by default. The user accepted that Valve's server rules prohibit giving
+players items they do not own and that this risks a GSLT ban; the dashboard
+must state this before enabling it. Players start with the skins from their own
+Steam inventory by default. Skins can also drop after games; these are
+Clutchbase loadout items, not Steam items. Drop rules (user, 2026-12-11): drops
+are always 0.0 float, rarity odds are configurable, and a drop is for one of the
+weapons the player uses most that they have no skin for yet. The defaults below
+were chosen by Claude as a reasonable starting point.
+
+Skin drops (implemented 2026-12-11): when a match result is accepted, from the
+server or entered by an administrator, every player who finished it gets one
+roll, recorded in `skin_drop_rolls` so a result never rolls twice. Players who
+finished are those the server reported at the end, or everybody on a side when
+it reported nobody. The single `skin_drop_rules` row holds: on/off (default on),
+chance per match (35%), a guarantee after that many unlucky matches in a row (4,
+so at most every fifth match), a limit per player in any 7 days (3, limited
+matches do not count towards the guarantee), and relative rarity weights
+(Consumer 0, Industrial 0, Mil-Spec 6000, Restricted 2500, Classified 1100,
+Covert 400: 60/25/11/4%, more generous at the top than cases because drops are
+rare and personal). The weapon is picked from the player's three most used
+weapon classes without a skin (Steam inventory or earlier drop), weighted by
+damage plus 100 per kill across all their matches. Without their own data the
+whole group's use counts, then a fixed popularity list. A weapon without the
+rolled rarity gets the nearest rarity it has, lower first. The finish is uniform
+within that rarity, the pattern seed random from 0–1000. A player with a skin
+for every gun stops receiving drops. Knives, gloves and contraband never drop.
+The ClutchbaseAccess plugin (0.3.16) counts live-phase kills and damage per weapon by
+enemy players from `player_death`/`player_hurt` and adds them to the finished
+result. The agent strips them for a control plane that does not announce
+`supportsWeaponStats`, and the API stores them in `match_player_weapons`. Drops
+live in `player_skin_drops` (one per player and weapon), appear on the player
+Skins page and in the loadout as `d<id>` choices, and bump the loadout revision.
+Administrators edit the rules on the Skin drops page against a revision and see
+the last 50 drops. The finish catalogue `internal/skins/finishes.json` (1455 gun
+finishes with rarity) is generated with `paintkits.json`. Weapon tracking has
+not been run in a real CS2 match.
+
+Steam inventory import (implemented 2026-12-07): the player Skins page reads
+the signed-in player's own public CS2 inventory from
+`steamcommunity.com/inventory/<steamid>/730/2` only when they press the button,
+at most once per 30 seconds per player (claimed in PostgreSQL) and two reads at
+a time per API process, up to five pages of 1000 items within 8 seconds. Only
+weapon, knife and glove skins are kept in `player_inventories`: asset ID, name,
+kind, weapon class, exterior, rarity and StatTrak. A private inventory clears the
+stored items; a failed read keeps the last copy and says so. Each item also
+gets the weapon definition index and paint kit that skin plugins use, from
+`internal/skins/paintkits.json`. That table is generated by
+`go run ./internal/skins/gen skins.json agents.json internal/skins` (also writes `specials.json`) from ByMykel/CSGO-API (MIT, licence in
+`internal/skins/LICENSE-CSGO-API`; generated from commit c571c74, 1806 names).
+Names shared by several paint kits, such as Doppler phases and re-released knife
+finishes, are left without one, and a table weapon that disagrees with Steam's
+weapon tag is ignored. Seed and float are not read. Tested with a recorded
+response shape and a fake Steam transport, not against live Steam.
+
+Loadout choices (implemented 2026-12-07): the Skins page lists one slot per
+weapon class the inventory has a skin for, plus knife and gloves, with a CT and
+a T choice each: Automatic (the first inventory skin for that slot, which is
+the default when nothing is chosen), Default skin, or a specific owned skin.
+Choices live in `player_loadouts` and are checked against
+`player_inventories.loadout_revision`, which every choice and inventory read
+increments; a stale or foreign choice is rejected and the page reloads the
+server's loadout. A choice whose skin left the inventory falls back to
+Automatic. Steam does not expose which skin a player has equipped in their own
+game loadout, so Automatic is only a guess.
+
+Applying skins (implemented 2026-12-11): the user asked Claude to go ahead with
+its recommendation, so Clutchbase applies skins with its own code in the
+ClutchbaseAccess plugin rather than WeaponPaints. Each managed server has an
+"Apply player skins" checkbox under Player access, off by default. Turning it
+on needs a confirmation that names Valve's rule and the GSLT ban risk, stamped
+with the server revision. While on, every heartbeat from an agent announcing
+`supportsSkins` carries a `SkinSet`: for each player on the server's whitelist
+(or every player with an inventory row when it has none), the gun finishes of
+their effective CT and T loadout as item definition index, paint kit, seed and
+float. Steam items use seed 0 and a float inside their exterior's range, because
+the inventory does not reveal either; drops use their seed and 0.0. Knives and
+gloves need a model change and are not applied. The API stores the set's
+SHA-256 as `skins_desired_hash`. The agent writes it atomically to
+`cfg/ClutchbaseAccess/skins.json` once the game files exist, and removes the
+file when skins are off. The plugin reloads it when it changes and reports the
+hash it loaded, or its error, in `skins-status.json`. The agent forwards that
+for running servers. The server shows skins as off, unsupported, stopped,
+waiting, applied (loaded hash equals desired hash) or error. When a weapon
+entity is created the plugin waits a frame, looks up the original owner's
+SteamID and current team, and sets a unique item ID, the account ID and the
+fallback paint kit, seed and wear. CounterStrikeSharp must run with
+`FollowCS2ServerGuidelines` false. The player Skins page lists the servers that
+apply their loadout. Untested in a real CS2 game.
+
+Knives, gloves and agents (implemented 2026-12-11; the user definitely wants
+knives, and gloves and agents are welcome): the skin set also carries, per team,
+a knife (item definition index plus finish; paint kit 0 is the plain knife, such
+as "★ Karambit", whose index comes from the knife class), gloves and an agent
+model path (`agents/models/<dir>/<name>.vmdl`, checked by pattern on both sides).
+Steam inventory import keeps agents (`Type_CustomPlayer`) and assigns their side
+and model from `internal/skins/agents.json`, 63 agents generated from the same
+ByMykel commit; every model was checked to exist in the installed game's VPK.
+Agents are one more loadout slot, offered and accepted only for their own side.
+Knives with names that map to several paint kits (Doppler phases) are not
+applied. In game, the plugin turns a player's default knife into the chosen one
+with the entity input `ChangeSubclass` and sets the definition index and
+quality 3. On spawn (after 0.1 s) it sets the agent model, if that model was
+precached when the map loaded (so a newly chosen agent shows from the next
+map), and on the next frame the gloves: definition index, item ID, the
+"set item texture prefab/seed/wear" attributes, `m_nEconGlovesChanged` and the
+`default_gloves,1` body group. Attributes are also set on guns and knives besides
+the fallback fields. The attribute setter,
+`CAttributeList::SetOrAddAttributeValueByName`, is not exposed by
+CounterStrikeSharp; Claude located it independently in the local Linux
+`libserver.so` (the game's own fallback-paint code calls it with the three
+attribute names) and wrote a wildcarded signature that matches exactly one
+place in that build (December 2026). Nothing was copied from WeaponPaints. A CS2
+update can break the signature: gloves then report "Gloves are unavailable" in
+the skins status and guns and knives keep the fallback fields. Plugin 0.3.17.
+None of this has run in a real CS2 game.
+
+Match demos (implemented 2026-12-11): servers started with the Match preset
+run GOTV as "Clutchbase TV" with one extra launch slot, so the configured player
+count is unchanged; the agent hides that slot and name from reported players,
+and the game query now subtracts bots. Each loaded setup tells MatchZy to record
+into `csgo/ClutchbaseDemos/<setup>/`. Once the API has acknowledged that setup's
+result and a `.dem` file has not changed for two minutes, the agent uploads it
+(at most 4 GiB, one at a time, retried after 10 minutes on failure) with its
+machine token to `PUT /api/machine-agent/{machine}/servers/{server}/demos/{setup}/{name}`
+and then marks it uploaded. The API accepts it only for the closed room whose
+loaded setup and reported result belong to that server and machine, writes it
+under `CLUTCHBASE_DEMO_DIR/<room>/` through a synced temporary file, and records
+name and size in `match_demos`; without `CLUTCHBASE_DEMO_DIR` uploads are
+refused and stay on the game server. Match history lists the demos with their
+size: administrators download with their token, players on the server's
+whitelist through their session. Demos are kept until the room is deleted (the
+files on disk are not removed then). Not yet recorded on a real CS2 server; GOTV
+slot use and MatchZy's file naming are assumptions.
+
+Knife, glove and agent drops and gifts (implemented 2026-12-11): the user had
+no knives, gloves or agents in Steam and chose that these drop rarely after
+matches and that administrators can give any item. The drop rules gain weights
+for knife (300), gloves (200) and agent (500) beside the gun rarities (10000 in
+total), so with default rules about 3% of drops are knives, 2% gloves and 5%
+agents. A special is only rolled for a type the player has none of: a knife or
+glove class (from Steam or an earlier drop) or an agent. The roll picks a class
+uniformly, then a finish, so knife types with many finishes are not favoured.
+Gun rarities only take part while a gun candidate exists; a player with every
+gun skinned can still receive specials. Knife and glove finishes come from
+`internal/skins/specials.json` (576 knife finishes including the 20 plain
+knives, Doppler phases named by phase; 94 gloves), generated with the other
+tables. Drops store their kind; agents use the key `agent_<definition index>`.
+On the Skin drops page an administrator picks a player, a type and an exact
+catalogue name and gives it: a gift is 0.0 float, is marked as a gift, does not
+count towards the weekly limit and replaces the player's earlier drop for the
+same weapon, knife or glove type, or agent while keeping its ID, so a loadout
+choice follows it. The server skin set already includes drops, so gifts apply
+in game like Steam items.
+
+First real game test (2026-12-11/12): the user joined the byttorrent server
+(now on port 27015) and confirmed that gun skins and knives apply in game.
+Gloves did not show: the log reported that the engine could not resolve the
+state change marked on `m_EconGloves` as a whole (offset 4912), so the glove
+fields never reached the client. Plugin 0.3.18 marks each networked field of
+the glove item (definition index, item ID halves, account, initialized and both
+attribute lists) at its offset inside the pawn, plus `m_nEconGlovesChanged`;
+this is deployed and awaits a game test. The chosen T agent had not been
+precached because the map had not changed since it was chosen; the 0.3.18
+restart loaded it, so agents also await a game test on the T side.
+
+In-game drop announcements and loadout refresh (implemented 2026-12-12, plugin
+0.3.19): the skin set carries the drops and gifts of the last ten minutes for
+its players (ID, drop time, SteamID, name, rarity, gift; at most 32; names
+without control characters, checked on both sides). They are left out of the
+skin set hash, so the applied-state check and older agents are unaffected; the
+agent rewrites skins.json when only the drops change. The plugin announces each
+drop once in chat in its rarity colour ("Alpha got ★ Karambit | Fade", or "was
+given" for a gift) when the player is on the server; the first file it loads
+after starting only records the drops it holds, so a restart does not repeat
+them. When a connected player's entry in the set changes, the plugin applies it
+at once if they are alive: agent (only if precached; otherwise the chat note
+says it shows after the next map change), gloves, and the knife and guns they
+carry, which are repainted in place. The player gets a "Loadout updated" chat
+line. Whether clients redraw a gun repainted in place is not yet verified; a
+newly bought or picked-up gun gets the finish in any case.
+
+Plugin stack installation (implemented 2026-12-12): the existing
+revision-checked reporter command, shown as **Install plugins** on stopped
+servers, now first installs whatever part of the pinned stack is missing:
+Metamod 2.0 build 1494, CounterStrikeSharp 1.0.381 with runtime and MatchZy
+0.9.2, from the release URLs and SHA-256 values in `docs/ACCESS.md` (a test
+keeps the agent's list and the document in step). Each archive is downloaded
+(at most 256 MiB, 15-minute timeout) beside the instance, deleted after
+extraction, and extracted only while one of its marker files is missing.
+Extraction goes through `os.Root` on `game/csgo`, accepts only regular files and
+directories (no links, absolute or parent paths; at most 4096 files and 512 MiB),
+strips setuid bits, writes each file as a new inode so hardlinked shared files
+stay untouched, and keeps existing `cfg/`, `configs/` and `metaplugins.ini`
+files. It then adds the Metamod search path to `gameinfo.gi` and creates
+`core.json` from `core.example.json` if missing, with
+`FollowCS2ServerGuidelines` false only when the server applies player skins.
+Error messages name the archive but no host path. The browser sends only the
+revision; URLs and hashes are compiled into the agent. The command now runs in
+the background like a CS2 update, and the API waits 20 minutes (was 2) for its
+result. A private CS2 update re-adds the Metamod search path when the server had
+it (shared installs already did). Not yet run against the real GitHub downloads
+on a fresh server.
+
+Item pictures and skin UI (implemented 2026-12-12): items show their Steam
+picture. Imported inventory items keep Steam's `icon_url`; gun finishes,
+knives, gloves and agents get theirs from `internal/skins/images.json` (2184
+names, generated with the other tables from the same ByMykel commit c571c74; a
+test requires a picture for every catalogue item). Browsers load pictures only
+from Clutchbase: `GET /api/skin-images/{path}` and `GET /api/skin-images?name=`
+are public, fetch a 128 px thumbnail from Steam's economy image CDN once (at
+most four at a time, 15 s timeout, 512 KiB, type taken from the bytes: PNG,
+JPEG or WebP) and keep it in `skin_images`. Only catalogue pictures and pictures
+of items in a stored inventory are fetched, so the endpoint is not an open
+proxy. The player Skins page shows drops and Steam items as one picture grid with
+All/Knives/Gloves/Agents/Guns tabs; drops that arrived after the player last
+opened the page are marked New and the Skins navigation shows how many
+(`GET /api/player/drops/new`, read again when a room closes; opening the page
+calls `POST /api/player/drops/seen`, stored as `player_inventories.drops_seen_at`).
+The gift form picks items from pictures with type tabs and a search (60 shown at
+a time). The recent drops table shows thumbnails, and the Players page opens a
+player's drops and last read Steam items (`GET /api/players/{steamId}/items`,
+administrators only).
+
+Byttorrent deployment (2026-12-12): after a private `pg_dump` backup
+(`pre-ui-*.dump`), the app was rebuilt from commit 009fee1 and the agent
+binaries replaced; **Install plugins** then installed plugin 0.3.19 through the
+API (the stack was complete, so nothing was downloaded) and the server started
+verified with skins applied. On the host, a catalogue picture was fetched from
+Steam once and then served from the cache, an unknown path returned 404, and a
+player's 3 drops and 22 Steam items all had pictures. Drop announcements and
+loadout changes while playing have not been tried in a real game yet.
+
+Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
+byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
+migrations ran and the existing servers, players and admin credential were
+kept. The stack now has a `clutchbase_demos` volume and
+`CLUTCHBASE_DEMO_DIR=/app/demos`. The machine agent, host tool, guard and the
+ClutchbaseAccess 0.3.17 reporter (built against CounterStrikeSharp 1.0.381)
+were replaced in the stack's `bin`. The "CS2 prototype" instance had no game
+files; it was reinstalled with `clutchbase-host install` (build 27215354), then
+Metamod 2.0 build 1494, CounterStrikeSharp 1.0.381 with runtime and MatchZy
+0.9.2 were extracted after hash checks, `gameinfo.gi` got the Metamod search
+path and `core.json` sets `FollowCS2ServerGuidelines` false. Through the API
+the staged reporter was installed, skins were enabled and the server was
+started: it reached running, whitelist verified, Match preset active, with
+GOTV as "Clutchbase TV" and the plugin reporting the (still empty) skin set as
+applied. No player had read a Steam inventory yet, so knives, gloves and agents
+are still unverified in game.
+
+Skin plugin research (2026-12-07):
+Nereziel/cs2-WeaponPaints is GPL-3.0, actively maintained (build-484,
+2026-11-24) and a CounterStrikeSharp plugin. It applies paint kit, seed, wear,
+name tag, StatTrak, stickers and a keychain per weapon, plus knives, gloves,
+agents, music kits and pins, reading each player's choices from MySQL tables
+such as `wp_player_skins` when they connect. It needs
+`FollowCS2ServerGuidelines=false` in CounterStrikeSharp and bundles
+MenuManagerApi. Using it would mean a MySQL database the plugin can reach and
+Clutchbase writing loadouts into its tables, since Clutchbase uses PostgreSQL.
+Installing it unmodified from its releases keeps it a separate program; if
+Clutchbase ships its binaries, the GPL-3.0 source obligations apply to them.
+Writing our own would keep loadouts in PostgreSQL and hand them over through the
+Clutchbase Access request files, but repeats the weapon-entity work. Steam
+inventories can be read only when public, through
+`steamcommunity.com/inventory/<steamid>/730/2`; item descriptions give the item
+name and exterior but not the exact paint seed or float, which need an inspect
+request through the game coordinator. ByMykel/CSGO-API (MIT) maps item names to
+paint kit indexes.
+
+State consistency: each published workspace is read in one PostgreSQL
+`REPEATABLE READ READ ONLY` transaction, including the player projection, so a
+snapshot never mixes data from before and after a commit. Each snapshot carries
+`version` (the database snapshot xmax); clients discard any snapshot older than
+the one shown. Client state holds only IDs and revision-stamped drafts, never
+copies of server objects; dialogs look their object up in the current snapshot.
+Every confirmation records the revision (or room state) it was opened on and
+disables its confirm button with a notice once the snapshot moves past it, and
+mutating requests carry that revision so the server rejects a stale action.
+
 ## Ownership and dependencies
 
 Auto-Tournament, cs2-server-manager, and Ready Up were inspiration only. Their
@@ -156,9 +611,11 @@ No license for the user's own code has been selected yet.
 3. Match/practice startup presets and standalone rooms with player participation
    and temporary CT/T sides; MatchZy single-map loading from ready rooms is
    implemented, with selectable official match maps and guarded live pause/resume
-   controls. Next: Workshop maps and validated game settings. Standalone rooms
+   controls. Validated game settings, join passwords, server profiles and
+   Workshop startup maps are implemented for casual servers. Standalone rooms
    support an explicit overtime toggle.
-4. Demo recording/upload, completed matches, scoreboard and basic statistics.
+4. Demo recording/upload (implemented for Match preset servers), completed
+   matches, scoreboard and basic statistics.
 5. Manual demo imports, then share-code retrieval and authorized automatic
    external match tracking. Source-aware deduplication and one analysis pipeline.
 6. Highlight detection/bookmarks, then CS2 playback/capture and clip rendering
@@ -339,8 +796,23 @@ Evaluate/pin compatible independently licensed releases, verify loaded plugins
 and allowed/denied real client joins, and fail closed before replacing
 passwords. Reference: https://shobhit-pathak.github.io/MatchZy/configuration/ .
 Dashboard Steam sign-in/groups waits until the UI is shared with other people.
-The Docker image build and a delete operation for stopped fleet instances
-remain small open items.
+Stopped fleet servers can now be removed (see below). The Docker image was
+built and run on 2026-12-07: it applied all 64 migrations to an empty
+PostgreSQL 18 database, served the dashboard, rejected unauthenticated API
+calls and created a server profile. The README's `docker compose up --build`
+quick start was run the same day under a separate project name and port: a
+machine registration survived an app container restart, so startup migration
+is idempotent on an existing database.
+
+## Dependency update (2026-12-07)
+
+pgx 5.9.2 → 5.13.0 and coder/websocket 1.8.15 → 1.8.16, plus in-range npm
+updates. pgx 5.13 requires Go 1.26, which is now the minimum (the Docker
+builder already used it). lucide-react moved to 1.88.0 (pinned): every icon
+name still type-checks. TypeScript moved to 7.0.2 (the native compiler); the
+existing tsconfig needed no changes and a planted type error is still reported. npm audit and govulncheck v1.10.0 reported no
+vulnerabilities; Go race/integration tests, frontend tests and the Docker
+image build passed.
 
 ## Dependency security update (2026-10-23)
 
@@ -485,7 +957,18 @@ confirmation, but the final browser confirmation flow could not be fully reteste
 in that browser session. No real CS2 instance was removed for this slice.
 
 Removal retains disk usage and a database tombstone. Automatic restore, permanent
-file purge, legacy removal and machine removal remain unsupported. The existing
+file purge and legacy removal remain unsupported.
+
+Machine removal (2026-12-07): the snapshot offers `remove` on a machine only
+when no server row belongs to it, including servers whose removal the agent has
+not yet confirmed; online and offline machines qualify. The DELETE request
+locks the machine row, which server creation also locks, recounts, detaches
+removed-server tombstones (their match history stays) and deletes the
+registration, which revokes the agent token and frees the address for a new
+registration. Detached tombstones can never authenticate as legacy hosts. The
+inline confirmation blocks if the snapshot withdraws `remove`. The agent
+process, its files and its systemd units on the machine are not touched; the
+operator uninstalls the agent separately. The existing
 human-client whitelist and real multi-instance compatibility limits still apply.
 
 

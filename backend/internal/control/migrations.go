@@ -5,6 +5,36 @@ import (
 	_ "embed"
 )
 
+//go:embed skin_images.sql
+var skinImagesSchema string
+
+//go:embed match_demos.sql
+var matchDemosSchema string
+
+//go:embed skin_specials.sql
+var skinSpecialsSchema string
+
+//go:embed server_skins.sql
+var serverSkinsSchema string
+
+//go:embed skin_drops.sql
+var skinDropsSchema string
+
+//go:embed player_loadouts.sql
+var playerLoadoutsSchema string
+
+//go:embed restart_schedule.sql
+var restartScheduleSchema string
+
+//go:embed auto_update.sql
+var autoUpdateSchema string
+
+//go:embed online_players.sql
+var onlinePlayersSchema string
+
+//go:embed player_inventory.sql
+var playerInventorySchema string
+
 //go:embed schema.sql
 var schema string
 
@@ -188,6 +218,15 @@ var tournamentResultRevisionSchema string
 //go:embed tournament_winner_history.sql
 var tournamentWinnerHistorySchema string
 
+//go:embed server_settings.sql
+var serverSettingsSchema string
+
+//go:embed server_workshop.sql
+var serverWorkshopSchema string
+
+//go:embed server_profiles.sql
+var serverProfilesSchema string
+
 // The first migration also adopts databases created before migration tracking.
 func (a *API) Migrate(ctx context.Context) error {
 	tx, err := a.DB.Begin(ctx)
@@ -201,7 +240,7 @@ func (a *API) Migrate(ctx context.Context) error {
 	if _, err = tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)"); err != nil {
 		return err
 	}
-	for i, sql := range []string{schema, machineSchema, observabilitySchema, accessSchema, removalSchema, whitelistSchema, liveSchema, playerSchema, presetSchema, matchSchema, matchSidesSchema, liveModeSchema, matchCapacitySchema, playerNamesSchema, matchLoadSchema, matchControlSchema, mapObservationSchema, matchSnapshotSchema, matchEndSchema, matchSettingsSchema, matchExpirySchema, matchCancelSchema, reporterUpdateSchema, matchResultSchema, matchHistorySchema, machineStorageSchema, matchStatsSchema, automaticResultSchema, automaticPlayerStatsSchema, gameUpdateSchema, tournamentSchema, tournamentRoomsSchema, tournamentVetoSchema, matchOvertimeSchema, tournamentSeriesSchema, matchSeriesSupportSchema, gameBuildSchema, tournamentFormatSchema, teamManagementSchema, machineResourcesSchema, liveScoreSchema, tournamentCancelSchema, loginReturnSchema, tournamentScheduleSchema, restartSchema, restartCapabilitySchema, reportsSchema, matchVotesSchema, gameUpdateCancelSchema, playerRoomsSchema, playerRoomOwnerSchema, tournamentNotificationsSchema, seriesMapResultsSchema, accessRequestsSchema, manualReadySchema, pauseVotesSchema, tournamentDisputesSchema, workshopSchema, tournamentDoubleEliminationSchema, tournamentResultRevisionSchema, tournamentWinnerHistorySchema} {
+	for i, sql := range []string{schema, machineSchema, observabilitySchema, accessSchema, removalSchema, whitelistSchema, liveSchema, playerSchema, presetSchema, matchSchema, matchSidesSchema, liveModeSchema, matchCapacitySchema, playerNamesSchema, matchLoadSchema, matchControlSchema, mapObservationSchema, matchSnapshotSchema, matchEndSchema, matchSettingsSchema, matchExpirySchema, matchCancelSchema, reporterUpdateSchema, matchResultSchema, matchHistorySchema, machineStorageSchema, matchStatsSchema, automaticResultSchema, automaticPlayerStatsSchema, gameUpdateSchema, tournamentSchema, tournamentRoomsSchema, tournamentVetoSchema, matchOvertimeSchema, tournamentSeriesSchema, matchSeriesSupportSchema, gameBuildSchema, tournamentFormatSchema, teamManagementSchema, machineResourcesSchema, liveScoreSchema, tournamentCancelSchema, loginReturnSchema, tournamentScheduleSchema, restartSchema, restartCapabilitySchema, reportsSchema, matchVotesSchema, gameUpdateCancelSchema, playerRoomsSchema, playerRoomOwnerSchema, tournamentNotificationsSchema, seriesMapResultsSchema, accessRequestsSchema, manualReadySchema, pauseVotesSchema, tournamentDisputesSchema, workshopSchema, tournamentDoubleEliminationSchema, tournamentResultRevisionSchema, tournamentWinnerHistorySchema, serverSettingsSchema, serverWorkshopSchema, serverProfilesSchema, playerInventorySchema, onlinePlayersSchema, playerLoadoutsSchema, autoUpdateSchema, restartScheduleSchema, skinDropsSchema, serverSkinsSchema, matchDemosSchema, skinSpecialsSchema, skinImagesSchema} {
 		var applied bool
 		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)", i+1).Scan(&applied); err != nil {
 			return err

@@ -29,6 +29,11 @@ using (var config = JsonDocument.Parse(JsonSerializer.Serialize(MatchConfigBuild
 using (var config = JsonDocument.Parse(JsonSerializer.Serialize(MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 2, twoPlayers, twoPlayers, false, true)))) {
     Check(config.RootElement.GetProperty("cvars").GetProperty("matchzy_ready_mode").GetString() == "0");
 }
+using (var config = JsonDocument.Parse(JsonSerializer.Serialize(MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 2, twoPlayers, twoPlayers, false, false, null, "ABCDEFGHIJKLMNOPQRSTUVWX23")))) {
+    Check(config.RootElement.GetProperty("cvars").GetProperty("matchzy_demo_path").GetString() == "ClutchbaseDemos/ABCDEFGHIJKLMNOPQRSTUVWX23/");
+    Check(config.RootElement.GetProperty("cvars").GetProperty("matchzy_demo_recording_enabled").GetString() == "1");
+}
+try { MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 2, twoPlayers, twoPlayers, false, false, null, "../etc/"); throw new Exception("Invalid setup ID accepted"); } catch (ArgumentException) { }
 try { MatchConfigBuilder.Build("de_mirage", ["de_mirage", "de_nuke"], ["team1_ct"], 1, onePlayer, new(), false); throw new Exception("Invalid series accepted"); } catch (ArgumentException) { }
 try { MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 1, onePlayer, new(), false); throw new Exception("Empty side accepted"); } catch (ArgumentException) { }
 try { MatchConfigBuilder.Build("de_mirage", ["de_mirage"], ["team1_ct"], 1, onePlayer, twoPlayers, false); throw new Exception("Oversized side accepted"); } catch (ArgumentException) { }
@@ -191,6 +196,68 @@ try {
     }
     try { FinishedResultJournal.Write(fenceDirectory, new FinishedResult(legacy, 13, 9, [new ReportedPlayer("invalid", 1, 1, 1)])); throw new Exception("Invalid player accepted"); }
     catch (ArgumentException) { }
+    const string weaponSetup = "GHIJKLMNOPQRSTUVWXYZABCD23";
+    var tally = new WeaponTally();
+    tally.Add("76561198154367261", "ak47", 1, 0);
+    Check(tally.For("76561198154367261") == null); // nothing counts before a setup goes live
+    tally.Begin(weaponSetup);
+    tally.Add("76561198154367261", "weapon_ak47", 1, 0);
+    tally.Add("76561198154367261", "ak47", 0, 250);
+    tally.Add("76561198154367261", "deagle", 0, 40);
+    tally.Add("76561198154367261", "AK47;quit", 1, 0);
+    var stats = tally.For("76561198154367261")!;
+    Check(stats.Length == 2 && stats[0] == new WeaponStat("ak47", 1, 100) && stats[1] == new WeaponStat("deagle", 0, 40));
+    FinishedResultJournal.Write(fenceDirectory, new FinishedResult(weaponSetup, 13, 9, [new ReportedPlayer("76561198154367261", 1, 0, 0, stats)]));
+    using (var saved = JsonDocument.Parse(File.ReadAllText(Path.Join(fenceDirectory, "result-finished-" + weaponSetup + ".json")))) {
+        var weapon = saved.RootElement.GetProperty("players")[0].GetProperty("weapons")[0];
+        Check(weapon.GetProperty("weapon").GetString() == "ak47" && weapon.GetProperty("kills").GetInt32() == 1 && weapon.GetProperty("damage").GetInt32() == 100);
+    }
+    try { FinishedResultJournal.Write(fenceDirectory, new FinishedResult("HIJKLMNOPQRSTUVWXYZABCDE23", 13, 9, [new ReportedPlayer("76561198154367261", 1, 0, 0, [stats[1], stats[0]])])); throw new Exception("Unsorted weapons accepted"); }
+    catch (ArgumentException) { }
+    const string skinsHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    var skinSet = SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":838,\"s\":412,\"w\":0}],\"t\":[{\"d\":7,\"p\":282,\"s\":0,\"w\":0.26}]}]}");
+    Check(skinSet.Hash == skinsHash && skinSet.Count == 2);
+    Check(skinSet.TryGet(76561198154367261, true, 9, out var awp) && awp.P == 838 && awp.S == 412 && awp.W == 0);
+    Check(!skinSet.TryGet(76561198154367261, false, 9, out _) && skinSet.TryGet(76561198154367261, false, 7, out var ak) && ak.W == 0.26);
+    foreach (string invalid in new[] {
+        "{\"hash\":\"short\",\"players\":[]}",
+        "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"bad\"}]}",
+        "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":0,\"s\":0,\"w\":0}]}]}",
+        "{\"hash\":\"" + skinsHash + "\",\"players\":[{\"steamId\":\"76561198154367261\",\"ct\":[{\"d\":9,\"p\":1,\"s\":0,\"w\":2}]}]}" }) {
+        try { SkinSet.Parse(invalid); throw new Exception("Invalid skins accepted: " + invalid); } catch (ArgumentException) { }
+    }
+    // The same player JSON the Go protocol test marshals.
+    const string itemsPlayer = "{\"steamId\":\"76561198154367261\",\"ctKnife\":{\"d\":507,\"p\":0,\"s\":0,\"w\":0},\"tKnife\":{\"d\":508,\"p\":38,\"s\":7,\"w\":0.03},\"tGloves\":{\"d\":5030,\"p\":10048,\"s\":0,\"w\":0.1},\"ctAgent\":\"agents/models/ctm_st6/ctm_st6_variantj.vmdl\"}";
+    var items = SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[" + itemsPlayer + "]}");
+    Check(items.Count == 4 && items.TryKnife(76561198154367261, true, out var plain) && plain.D == 507 && plain.P == 0);
+    Check(items.TryKnife(76561198154367261, false, out var butterfly) && butterfly.D == 508 && butterfly.S == 7);
+    Check(items.TryGloves(76561198154367261, false, out var sport) && sport.P == 10048 && !items.TryGloves(76561198154367261, true, out _));
+    Check(items.TryAgent(76561198154367261, true, out var seal) && seal == "agents/models/ctm_st6/ctm_st6_variantj.vmdl" && !items.TryAgent(76561198154367261, false, out _));
+    Check(items.AgentModels.SequenceEqual(new[] { "agents/models/ctm_st6/ctm_st6_variantj.vmdl" }));
+    // The same drop JSON the Go protocol test marshals; drops do not change a loadout.
+    const string drop = "{\"id\":4,\"at\":1765530000,\"steamId\":\"76561198154367261\",\"name\":\"★ Karambit | Doppler (Phase 2)\",\"rarity\":\"knife\",\"gift\":true}";
+    var announced = SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[" + itemsPlayer + "],\"drops\":[" + drop + "]}");
+    Check(announced.Drops.Count == 1 && announced.Drops[0] == new SkinDrop(4, 1765530000, "76561198154367261", "★ Karambit | Doppler (Phase 2)", "knife", true));
+    Check(items.Drops.Count == 0 && announced.SameFor(items, 76561198154367261) && SkinSet.Empty.SameFor(items, 76561198154367262));
+    Check(!items.SameFor(skinSet, 76561198154367261) && !SkinSet.Empty.SameFor(items, 76561198154367261));
+    foreach (string invalid in new[] {
+        drop.Replace("Karambit", "Karambit\\u0001"),
+        drop.Replace("\"knife\"", "\"legendary\""),
+        drop.Replace("\"id\":4", "\"id\":0"),
+        drop.Replace("76561198154367261", "7656119815436726") }) {
+        try { SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[],\"drops\":[" + invalid + "]}"); throw new Exception("Invalid drop accepted: " + invalid); } catch (ArgumentException) { }
+    }
+    Check(SkinSet.IsKnife("weapon_knife") && SkinSet.IsKnife("weapon_knife_t") && SkinSet.IsKnife("weapon_bayonet") && SkinSet.IsKnife("weapon_knife_karambit"));
+    Check(!SkinSet.IsKnife("weapon_knifegg") && !SkinSet.IsKnife("weapon_taser") && !SkinSet.IsKnife("weapon_ak47"));
+    foreach (string invalid in new[] {
+        "{\"steamId\":\"76561198154367261\",\"tGloves\":{\"d\":5030,\"p\":0,\"s\":0,\"w\":0}}",
+        "{\"steamId\":\"76561198154367261\",\"ctAgent\":\"../../cfg/server.cfg\"}",
+        "{\"steamId\":\"76561198154367261\",\"tAgent\":\"agents/models/ctm_st6/ctm_st6_variantj.vmdl.bak\"}",
+        "{\"steamId\":\"76561198154367261\",\"ctKnife\":{\"d\":0,\"p\":0,\"s\":0,\"w\":0}}" }) {
+        try { SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[" + invalid + "]}"); throw new Exception("Invalid items accepted: " + invalid); } catch (ArgumentException) { }
+    }
+    tally.Begin("HIJKLMNOPQRSTUVWXYZABCDE23");
+    Check(tally.For("76561198154367261") == null);
     Check(MatchFence.IsInProcessGroup(NativeProcess.GetProcessGroup()));
     Check(!MatchFence.IsInProcessGroup(0));
     Check(MatchFence.Cancel(fenceDirectory, cancelled, launchOne));

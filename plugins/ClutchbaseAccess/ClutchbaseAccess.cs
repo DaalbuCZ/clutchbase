@@ -5,7 +5,9 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Plugin.Host;
+using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Timers;
+using CounterStrikeSharp.API.Modules.Utils;
 
 namespace ClutchbaseAccess;
 
@@ -14,7 +16,7 @@ namespace ClutchbaseAccess;
 public sealed class ClutchbaseAccess : BasePlugin
 {
     public override string ModuleName => "Clutchbase Access";
-    public override string ModuleVersion => "0.3.15";
+    public override string ModuleVersion => "0.3.19";
     public override string ModuleAuthor => "Clutchbase";
     public override string ModuleDescription => "Local runtime whitelist evidence; keeps password fallback.";
 
@@ -30,11 +32,285 @@ public sealed class ClutchbaseAccess : BasePlugin
     private string pendingControlID = "";
     private DateTimeOffset pendingControlAt;
     private string liveSetupID = "";
+    private string trackingPhase = "";
+    private readonly WeaponTally weapons = new();
+    private SkinSet skins = SkinSet.Empty;
+    private (long Length, DateTime Written) skinsStamp;
+    private string skinsError = "";
+    private string skinsStatus = "";
+    private ulong nextItemId = 65578;
+    private readonly HashSet<string> precachedAgents = new(StringComparer.Ordinal);
+    private bool skinsSeen;
+    private readonly HashSet<(long Id, long At)> seenDrops = new();
+    private MemoryFunctionVoid<nint, string, float>? setAttribute;
+
+    // CAttributeList::SetOrAddAttributeValueByName(list, name, value) in the
+    // Linux server library; the game's own fallback-paint code calls it.
+    private const string SetAttributeSignature =
+        "55 48 89 E5 41 57 41 56 41 55 49 89 FD 41 54 53 48 89 F3 48 83 EC ? F3 0F 11 85 ? ? ? ? E8 ? ? ? ? 48 89 DE 48 89 C7 E8 ? ? ? ? 48 85 C0 0F 84";
 
     public override void Load(bool hotReload)
     {
         directory = Path.Join(Server.GameDirectory, "csgo", "cfg", "ClutchbaseAccess");
         AddTimer(1.0f, Publish, TimerFlags.REPEAT);
+        RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
+        RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
+        AddTimer(1.0f, LoadSkins, TimerFlags.REPEAT);
+        RegisterListener<Listeners.OnEntityCreated>(OnEntityCreated);
+        RegisterListener<Listeners.OnServerPrecacheResources>(PrecacheAgents);
+        RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn);
+        // A CS2 update can move the function; then gloves are unavailable.
+        try { setAttribute = new MemoryFunctionVoid<nint, string, float>(SetAttributeSignature); }
+        catch (Exception) { setAttribute = null; }
+    }
+
+    // Agent models must be precached when the map loads, so a newly chosen
+    // agent applies from the next map.
+    private void PrecacheAgents(CounterStrikeSharp.API.Modules.Utils.ResourceManifest manifest)
+    {
+        LoadSkins();
+        precachedAgents.Clear();
+        foreach (string model in skins.AgentModels) {
+            manifest.AddResource(model);
+            precachedAgents.Add(model);
+        }
+    }
+
+    private HookResult OnPlayerSpawn(EventPlayerSpawn e, GameEventInfo info)
+    {
+        var player = e.Userid;
+        if (skins.Count == 0 || player == null || !player.IsValid || player.IsBot || player.UserId is not int userId) return HookResult.Continue;
+        // The pawn's model and items settle shortly after the spawn event.
+        AddTimer(0.1f, () => DressPlayer(userId));
+        return HookResult.Continue;
+    }
+
+    private void DressPlayer(int userId)
+    {
+        try {
+            var player = Utilities.GetPlayerFromUserid(userId);
+            if (player == null || !player.IsValid || player.IsBot || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
+            var pawn = player.PlayerPawn.Value;
+            if (pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE) return;
+            bool ct = player.Team == CsTeam.CounterTerrorist;
+            if (skins.TryAgent(player.SteamID, ct, out string model) && precachedAgents.Contains(model)) pawn.SetModel(model);
+            if (!skins.TryGloves(player.SteamID, ct, out var gloves)) return;
+            if (setAttribute == null) { skinsError = "Gloves are unavailable: this CS2 build is not supported yet"; return; }
+            // A model change resets body groups; gloves follow on the next frame.
+            Server.NextFrame(() => GiveGloves(userId, gloves));
+        } catch (Exception ex) {
+            skinsError = "Could not dress a player: " + ex.Message;
+        }
+    }
+
+    private void GiveGloves(int userId, SkinPaint gloves)
+    {
+        try {
+            var player = Utilities.GetPlayerFromUserid(userId);
+            var pawn = player?.PlayerPawn.Value;
+            if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE) return;
+            var item = pawn.EconGloves;
+            item.ItemDefinitionIndex = (ushort)gloves.D;
+            SetItemId(item, player.SteamID);
+            SetPaintAttributes(item, gloves);
+            item.Initialized = true;
+            pawn.EconGlovesChanged++;
+            MarkGlovesChanged(pawn);
+            // Hide the model's own gloves so the econ gloves show.
+            pawn.AcceptInput("SetBodygroup", pawn, pawn, "default_gloves,1", 0);
+        } catch (Exception ex) {
+            skinsError = "Could not apply gloves: " + ex.Message;
+        }
+    }
+
+    // The engine networks the glove item's fields, not the embedded item as a
+    // whole, so each changed field is marked at its offset inside the pawn.
+    private static void MarkGlovesChanged(CCSPlayerPawn pawn)
+    {
+        int gloves = CounterStrikeSharp.API.Modules.Memory.Schema.GetSchemaOffset("CCSPlayerPawn", "m_EconGloves");
+        foreach (string field in new[] { "m_iItemDefinitionIndex", "m_iItemIDHigh", "m_iItemIDLow", "m_iAccountID", "m_bInitialized" })
+            Utilities.SetStateChanged(pawn, "CEconItemView", field, gloves);
+        foreach (string list in new[] { "m_AttributeList", "m_NetworkedDynamicAttributes" })
+            Utilities.SetStateChanged(pawn, "CAttributeList", "m_Attributes", gloves + CounterStrikeSharp.API.Modules.Memory.Schema.GetSchemaOffset("CEconItemView", list));
+        Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_nEconGlovesChanged");
+    }
+
+    // A non-zero item ID makes clients render the item's paint.
+    private void SetItemId(CEconItemView item, ulong steam)
+    {
+        ulong itemId = nextItemId++;
+        item.ItemID = itemId;
+        item.ItemIDLow = (uint)(itemId & 0xFFFFFFFF);
+        item.ItemIDHigh = (uint)(itemId >> 32);
+        item.AccountID = (uint)(steam & 0xFFFFFFFF);
+    }
+
+    private void SetPaintAttributes(CEconItemView item, SkinPaint paint)
+    {
+        if (setAttribute == null || paint.P < 1) return;
+        foreach (var list in new[] { item.NetworkedDynamicAttributes, item.AttributeList }) {
+            setAttribute.Invoke(list.Handle, "set item texture prefab", paint.P);
+            setAttribute.Invoke(list.Handle, "set item texture seed", paint.S);
+            setAttribute.Invoke(list.Handle, "set item texture wear", (float)paint.W);
+        }
+    }
+
+    // skins.json exists only on servers an administrator enabled skins for.
+    private void LoadSkins()
+    {
+        string path = Path.Join(directory, "skins.json");
+        try {
+            var info = new FileInfo(path);
+            if (!info.Exists) { skins = SkinSet.Empty; skinsStamp = default; skinsError = ""; }
+            else if ((info.Length, info.LastWriteTimeUtc) != skinsStamp) {
+                skinsStamp = (info.Length, info.LastWriteTimeUtc);
+                if (info.Length > SkinSet.MaxFileBytes) throw new InvalidDataException("the file is too large");
+                var previous = skins;
+                skins = SkinSet.Parse(File.ReadAllText(path));
+                skinsError = "";
+                SkinsChanged(previous);
+            }
+        } catch (Exception ex) {
+            skins = SkinSet.Empty;
+            skinsError = "Could not load skins: " + ex.Message;
+        }
+        WriteSkinsStatus(File.Exists(path));
+    }
+
+    // Announces new drops and re-dresses players whose loadout changed. The
+    // first set loaded after the plugin starts only records its drops.
+    private void SkinsChanged(SkinSet previous)
+    {
+        bool first = !skinsSeen;
+        skinsSeen = true;
+        seenDrops.IntersectWith(skins.Drops.Select(d => (d.Id, d.At)));
+        foreach (var drop in skins.Drops)
+            if (seenDrops.Add((drop.Id, drop.At)) && !first) AnnounceDrop(drop);
+        if (first) return;
+        foreach (var player in Utilities.GetPlayers())
+            if (player.IsValid && !player.IsBot && !skins.SameFor(previous, player.SteamID)) RefreshLoadout(player);
+    }
+
+    private static void AnnounceDrop(SkinDrop drop)
+    {
+        var player = Utilities.GetPlayerFromSteamId(ulong.Parse(drop.SteamId, System.Globalization.CultureInfo.InvariantCulture));
+        if (player == null || !player.IsValid || player.IsBot) return;
+        string name = new(player.PlayerName.Where(c => !char.IsControl(c)).ToArray());
+        Server.PrintToChatAll($" {ChatColors.Green}Clutchbase{ChatColors.Default} · {name} {(drop.Gift ? "was given" : "got")} {RarityColor(drop.Rarity)}{drop.Name}");
+    }
+
+    private static char RarityColor(string rarity) => rarity switch {
+        "consumer" => ChatColors.Grey,
+        "industrial" => ChatColors.LightBlue,
+        "milspec" => ChatColors.Blue,
+        "restricted" => ChatColors.Purple,
+        "classified" or "agent" => ChatColors.Magenta,
+        "covert" => ChatColors.Red,
+        _ => ChatColors.Gold,
+    };
+
+    // A changed loadout applies to the living player now: agent, gloves, and
+    // the knife and guns they carry, which are repainted in place.
+    private void RefreshLoadout(CCSPlayerController player)
+    {
+        if (player.UserId is not int userId || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
+        var pawn = player.PlayerPawn.Value;
+        bool alive = pawn != null && pawn.IsValid && pawn.LifeState == (byte)LifeState_t.LIFE_ALIVE;
+        if (alive) {
+            DressPlayer(userId);
+            var weapons = pawn!.WeaponServices?.MyWeapons;
+            if (weapons != null)
+                foreach (var handle in weapons) {
+                    var weapon = handle.Value;
+                    if (weapon != null && weapon.IsValid) PaintWeapon((int)weapon.Index);
+                }
+        }
+        bool ct = player.Team == CsTeam.CounterTerrorist;
+        string agent = skins.TryAgent(player.SteamID, ct, out string model) && !precachedAgents.Contains(model) ? " The new agent appears after the next map change." : "";
+        player.PrintToChat($" {ChatColors.Green}Clutchbase{ChatColors.Default} · Loadout updated{(alive ? "" : "; it applies when you spawn")}.{agent}");
+    }
+
+    private void WriteSkinsStatus(bool enabled)
+    {
+        string statusPath = Path.Join(directory, "skins-status.json");
+        string status = enabled ? JsonSerializer.Serialize(new { hash = skins.Hash, error = skinsError.Length > 200 ? skinsError[..200] : skinsError }) : "";
+        if (status == skinsStatus) return;
+        string? temporary = null;
+        try {
+            if (status == "") { File.Delete(statusPath); }
+            else {
+                temporary = Path.Join(directory, ".skins-status-" + Guid.NewGuid().ToString("N"));
+                using (var file = new FileStream(temporary, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+                    file.Write(System.Text.Encoding.UTF8.GetBytes(status));
+                File.Move(temporary, statusPath, true);
+            }
+            skinsStatus = status;
+        } catch (Exception) {
+            if (temporary != null) { try { File.Delete(temporary); } catch (IOException) { } }
+        }
+    }
+
+    private void OnEntityCreated(CEntityInstance entity)
+    {
+        if (skins.Count == 0 || !entity.DesignerName.StartsWith("weapon_", StringComparison.Ordinal)) return;
+        int index = (int)entity.Index;
+        // The original owner is set after creation.
+        Server.NextFrame(() => PaintWeapon(index));
+    }
+
+    private void PaintWeapon(int index)
+    {
+        try {
+            var weapon = Utilities.GetEntityFromIndex<CBasePlayerWeapon>(index);
+            if (weapon == null || !weapon.IsValid || !weapon.DesignerName.StartsWith("weapon_", StringComparison.Ordinal)) return;
+            ulong steam = ((ulong)weapon.OriginalOwnerXuidHigh << 32) | weapon.OriginalOwnerXuidLow;
+            if (steam == 0) return;
+            var player = Utilities.GetPlayerFromSteamId(steam);
+            if (player == null || !player.IsValid || player.IsBot || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
+            var item = weapon.AttributeManager.Item;
+            bool ct = player.Team == CsTeam.CounterTerrorist;
+            SkinPaint paint;
+            if (SkinSet.IsKnife(weapon.DesignerName)) {
+                if (!skins.TryKnife(steam, ct, out paint)) return;
+                // ChangeSubclass swaps the default knife for the chosen one in place.
+                if (item.ItemDefinitionIndex != paint.D)
+                    weapon.AcceptInput("ChangeSubclass", weapon, weapon, paint.D.ToString(System.Globalization.CultureInfo.InvariantCulture), 0);
+                item.ItemDefinitionIndex = (ushort)paint.D;
+                item.EntityQuality = 3;
+            } else if (!skins.TryGet(steam, ct, item.ItemDefinitionIndex, out paint)) return;
+            SetItemId(item, steam);
+            if (paint.P < 1) return; // A plain knife.
+            SetPaintAttributes(item, paint);
+            weapon.FallbackPaintKit = paint.P;
+            weapon.FallbackSeed = paint.S;
+            weapon.FallbackWear = (float)paint.W;
+            weapon.FallbackStatTrak = -1;
+            Utilities.SetStateChanged(weapon, "CEconEntity", "m_nFallbackPaintKit");
+            Utilities.SetStateChanged(weapon, "CEconEntity", "m_nFallbackSeed");
+            Utilities.SetStateChanged(weapon, "CEconEntity", "m_flFallbackWear");
+        } catch (Exception ex) {
+            skinsError = "Could not apply a skin: " + ex.Message;
+        }
+    }
+
+    // Only enemy kills and damage by connected players during the live phase count.
+    private string? Opponent(CCSPlayerController? attacker, CCSPlayerController? victim)
+    {
+        if (trackingPhase != "live" || weapons.SetupId == "" || attacker == null || victim == null || !attacker.IsValid || !victim.IsValid ||
+            attacker.IsBot || attacker.IsHLTV || attacker == victim || attacker.TeamNum == victim.TeamNum) return null;
+        return attacker.SteamID.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private HookResult OnPlayerDeath(EventPlayerDeath e, GameEventInfo info)
+    {
+        try { if (Opponent(e.Attacker, e.Userid) is string steam) weapons.Add(steam, e.Weapon, 1, 0); } catch (Exception) { }
+        return HookResult.Continue;
+    }
+
+    private HookResult OnPlayerHurt(EventPlayerHurt e, GameEventInfo info)
+    {
+        try { if (Opponent(e.Attacker, e.Userid) is string steam) weapons.Add(steam, e.Weapon, 0, e.DmgHealth); } catch (Exception) { }
+        return HookResult.Continue;
     }
 
     private void Publish()
@@ -50,9 +326,10 @@ public sealed class ClutchbaseAccess : BasePlugin
             string rosterPath = Path.Join(Server.GameDirectory, "csgo", "cfg", "MatchZy", "whitelist.cfg");
             byte[] roster = File.Exists(rosterPath) && new FileInfo(rosterPath).Length <= 8192
                 ? File.ReadAllBytes(rosterPath) : [];
-            // CSS 378's plugin DI scope does not expose IPluginManager. Keep
-            // this adapter pinned; an unknown host layout must not verify.
-            var plugins = Api.GetVersion() == 378
+            // CSS 378-381's plugin DI scope does not expose IPluginManager. Keep
+            // this adapter pinned to reviewed releases; an unknown host layout
+            // must not verify.
+            var plugins = Api.GetVersion() is >= 378 and <= 381
                 ? typeof(Application).GetField("_pluginManager", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Application.Instance) as IPluginManager
                 : null;
             var matchzy = plugins?.GetLoadedPlugins().SingleOrDefault(p => p.Plugin?.ModuleName == "MatchZy");
@@ -81,6 +358,7 @@ public sealed class ClutchbaseAccess : BasePlugin
             string phase = verified && RuntimeEvidence.Mode(matchzy?.Plugin,matchzy?.State.ToString()??"",matchzy?.Plugin?.ModuleVersion??"")=="match"
                 ? RuntimeEvidence.MatchPhase(matchzy?.Plugin,matchzy?.State.ToString()??"",matchzy?.Plugin?.ModuleVersion??"") : "unknown";
             if (verified) CaptureFinishedMatch(matchzy?.Plugin, matchzy?.State.ToString() ?? "", matchzy?.Plugin?.ModuleVersion ?? "", phase);
+            else trackingPhase = "";
             long publishedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             LiveMapScore? liveScore = null;
             if (verified && (phase == "live" || phase == "paused")) {
@@ -130,7 +408,8 @@ public sealed class ClutchbaseAccess : BasePlugin
     private void CaptureFinishedMatch(object? plugin, string state, string version, string phase)
     {
         string active = RuntimeEvidence.ActiveMatchSetupId(plugin, state, version);
-        if ((phase == "live" || phase == "paused") && active != "") liveSetupID = active;
+        if ((phase == "live" || phase == "paused") && active != "") { liveSetupID = active; weapons.Begin(active); }
+        trackingPhase = active != "" && active == liveSetupID ? phase : "";
         if (active == "" || active != liveSetupID || plugin?.GetType().GetField("seriesEnded")?.GetValue(plugin) is not true) return;
         int? ct = null, t = null;
         foreach (var team in Utilities.FindAllEntitiesByDesignerName<CCSTeam>("cs_team_manager")) {
@@ -168,7 +447,7 @@ public sealed class ClutchbaseAccess : BasePlugin
                     if (!roster.Contains(steam) || players.ContainsKey(steam)) continue;
                     var stats = player.ActionTrackingServices.MatchStats;
                     if (stats.Kills is < 0 or > 999 || stats.Deaths is < 0 or > 999 || stats.Assists is < 0 or > 999) continue;
-                    players.Add(steam, new ReportedPlayer(steam, stats.Kills, stats.Deaths, stats.Assists));
+                    players.Add(steam, new ReportedPlayer(steam, stats.Kills, stats.Deaths, stats.Assists, weapons.SetupId == setupId ? weapons.For(steam) : null));
                 } catch (Exception) { /* A missing player does not invalidate the team score. */ }
             }
             return players.Count == 0 ? null : players.Values.OrderBy(p => p.SteamId, StringComparer.Ordinal).ToArray();
@@ -259,7 +538,7 @@ public sealed class ClutchbaseAccess : BasePlugin
             var sides=request.MapSides is null || request.MapSides.Length == 0 ? new[] { "team1_ct" } : request.MapSides;
             object config;
             try {
-                config=MatchConfigBuilder.Build(request.Map,maps,sides,request.PlayersPerSide,request.CT.ToDictionary(p=>p.SteamId,p=>p.GameName),request.T.ToDictionary(p=>p.SteamId,p=>p.GameName),request.Overtime,request.ManualReady,Server.GameDirectory);
+                config=MatchConfigBuilder.Build(request.Map,maps,sides,request.PlayersPerSide,request.CT.ToDictionary(p=>p.SteamId,p=>p.GameName),request.T.ToDictionary(p=>p.SteamId,p=>p.GameName),request.Overtime,request.ManualReady,Server.GameDirectory,request.Id);
             } catch (NotSupportedException) { WriteMatchResult(request.Id,"failed",MapPolicy.WorkshopBlocker); return; }
             catch (ArgumentException) { WriteMatchResult(request.Id,"failed","Invalid match maps, installed files or roster"); return; }
             bool alreadyLoaded=plugin?.GetType().GetField("isMatchSetup")?.GetValue(plugin) is true && (plugin.GetType().GetField("loadedConfigFile")?.GetValue(plugin) as string)==filename;

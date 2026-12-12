@@ -15,8 +15,22 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 - Prove joinability with an agent-local game query; running servers show player counts.
 - Show a redacted tail of the service journal and install log on each server card.
 - Select an official startup map while stopped and request start/stop.
+- Set game mode, player slots and an optional Workshop startup map on stopped
+  servers; set, generate or remove the join password from the dashboard.
+- Save named server profiles and apply them to stopped servers or new ones.
+- Rename servers; the name is also the in-game hostname from the next start.
+- Copy another server's SteamID whitelist when creating a server.
+- Stop every server on a machine from one confirmation.
+- Remove a machine registration once it has no servers, revoking its agent token.
+- See the names of players on each running server (from the game's A2S_PLAYER reply).
+- Players can read their weapon, knife and glove skins and agents (with pictures, which Clutchbase fetches from Steam once and serves itself) from their public Steam inventory and choose one per slot and team; an agent only for its own side. Servers where an administrator turns on skins apply the guns, knife, gloves and agent in game (changes apply while playing, a new agent from the next map; drops and gifts are announced in chat; requires CounterStrikeSharp `FollowCS2ServerGuidelines` set to false, and risks a GSLT ban).
+- Players who finish a match can receive a 0.0 float skin for one of their most used weapons that has no skin yet, or rarely a knife, gloves or agent of a type they lack; administrators set the chance, guarantee, weekly limit and odds on the Skin drops page, and can give any item there.
+- Match preset servers record GOTV demos of each match; the agent uploads them after the result and they can be downloaded from match history. Set `CLUTCHBASE_DEMO_DIR` (the Compose file uses a `demos` volume) or demos stay on the game server.
 - Request a guarded restart on a running managed server without an open match.
+  Choosing another startup map on such a server restarts it on that map.
 - Stop and update a running managed server in one confirmed request when no match is active.
+- Opt a fleet server into automatic CS2 updates; a running one is updated after 5 minutes empty and started again.
+- Restart a fleet server daily at a set time once it has been empty for 5 minutes.
 - Edit SteamID64 rosters on stopped installed fleet servers with an updated agent.
 - Remove stopped fleet servers after agent confirmation, retaining their installations.
 - Persist desired and observed state separately in PostgreSQL.
@@ -29,8 +43,8 @@ The product decisions and longer-term roadmap live in [docs/PROJECT.md](docs/PRO
 One machine agent manages the instances created on it through the dashboard.
 Existing single-instance registrations and agents remain supported. Provisioning
 installs CS2 on an existing Linux machine; it does not create cloud machines or
-identify individual players. Each instance currently needs its own
-full installation.
+identify individual players. Each instance has its own CS2 download unless the
+agent runs with `--shared-install` (see below).
 No Auto-Tournament/Ready Up code or runtime is used.
 
 Deploy the API before a restart-capable agent: older APIs reject the new agent
@@ -52,7 +66,7 @@ place. Once sent, the update must finish or fail before the server can start.
 3. Open http://127.0.0.1:8080/manage and enter `CLUTCHBASE_ADMIN_TOKEN`. In Komodo, find it in the stack's Environment settings; this is separate from the machine-agent token.
 4. Choose **Connect machine**, enter a name and its game hostname/IP, and save
    the displayed agent command privately. The agent credential is shown once.
-5. Build the agent with Go 1.25+ (`make build`) and run that command on the Linux
+5. Build the agent with Go 1.26+ (`make build`) and run that command on the Linux
    game machine. Install SteamCMD and required OS libraries first. Use your HTTPS
    API origin for remote machines; loopback HTTP works for local development.
 6. Once the machine is online, choose **Create server**, select a machine and map,
@@ -96,10 +110,10 @@ to `http://127.0.0.1:8080`. For Vite development set it to
 use HTTPS. Steam callbacks and logout checks use this fixed configured origin,
 not forwarded request headers. Keep reverse proxies configured accordingly.
 
-The player page shows only permitted server names, addresses, maps, availability
-and player counts. It does not expose machine registrations, logs, complete
+The player page shows only permitted server names, addresses, maps, modes,
+availability and player counts. It does not expose machine registrations, logs, complete
 rosters, tokens or lifecycle controls. Players copy the connection command and
-use the join password shared by their host; passwords stay on the game machine.
+use the join password shared by their host; the player page never receives it.
 Simulated servers stay labelled and cannot offer a join action. When management
 opens a room on a running MatchZy Match server, rostered players can join a
 1v1–5v5 room, choose a CT/T side, switch before ready, leave, and mark ready
@@ -193,7 +207,7 @@ remain protected; the recorded match score is not changed by a correction.
 
 ## Local development
 
-Requirements: Go 1.25+, Node.js 24+, npm, PostgreSQL 18 (or Compose for the database).
+Requirements: Go 1.26+, Node.js 24+, npm, PostgreSQL 18 (or Compose for the database).
 
 ```bash
 cp .env.example .env
@@ -259,8 +273,22 @@ systemd session. Install SteamCMD through your distribution or Valve's official
 instructions first. The manager runs as the game-owning user and never invokes
 sudo, changes the firewall, or installs OS packages. If SteamCMD is not on PATH,
 pass `--steamcmd /absolute/path/to/steamcmd.sh` before the CLI command or on the
-agent. Ensure your host has sufficient disk space for a **full CS2 installation
-per instance**; shared game files are not implemented yet.
+agent. By default each instance gets a **full CS2 installation**.
+
+With `--shared-install` (on `clutchbase-agent` or before a `clutchbase-host`
+command), SteamCMD downloads CS2 once into `<root>/shared/cs2` and each new
+instance is built from hardlinks to it, so extra servers cost almost no disk.
+`<root>` must sit on one filesystem; across filesystems the files are copied.
+Per-server paths stay private copies that updates never overwrite:
+`game/csgo/cfg`, `game/csgo/addons` (Metamod, CounterStrikeSharp, MatchZy and
+the reporter), `game/csgo/logs`, Workshop download folders and
+`game/csgo/gameinfo.gi`, which is rebuilt from the shared copy on each link
+while keeping a Metamod search path the server already had. Updating CS2
+updates the shared copy and requires **every server on the machine to be
+stopped**; other servers relink to the new build on their next start. Existing
+servers with their own download are refused; remove and recreate them to
+switch. Verified only with a fake SteamCMD in tests: that CS2 never writes to
+linked game files at runtime is unverified.
 
 ```bash
 make build
@@ -281,7 +309,8 @@ make build
 systemd user service, and requests launch through `game/cs2.sh`. It is safe to
 repeat. `install NAME` downloads/prepares without launching. `update NAME` uses
 SteamCMD without routine validation and refuses to update a running, starting,
-or stopping instance. No scheduled automatic updates or plugins are installed automatically.
+or stopping instance. The host command never updates or installs plugins on its
+own; automatic CS2 updates are an opt-in dashboard setting for fleet servers.
 
 The initial download may take a long time. Inspect `logs NAME` in another
 terminal. Output is retained in the instance's private `install.log`. A failed or
@@ -302,8 +331,10 @@ with `clutchbase-host credentials NAME`. For custom values, load
 environment **before creation**. A public server needs its own valid Steam game
 server login token and host networking configured by its operator; do not reuse
 one token across instances. The manager rejects duplicate tokens within a root.
-Passwords and GSLTs stay in private host files, are never sent to the API, and
-are excluded from `list` output. Do not commit instance directories or logs.
+GSLTs stay in private host files and are never sent to the API. A password set
+from the dashboard passes through the API, which keeps it only until the agent
+confirms it; otherwise passwords stay in private host files. Both are excluded
+from `list` output. Do not commit instance directories or logs.
 
 Managed instances own their generated `server.cfg` and `clutchbase.cfg`. Settings
 in `server.cfg` are reapplied after CS2 resets game variables on a map load;
@@ -321,7 +352,8 @@ For dashboard control, connect a machine and use its displayed command:
 Create instances through the UI after its agent connects. Local names are
 `s-` followed by the lowercase server ID. Each has its own controller lease,
 configuration, systemd service, and generated join password. The API sends only
-server IDs, allowed maps, numeric ports, and desired states. Paths and commands
+server IDs, allowed maps, numeric ports, desired states, validated game
+settings, a cfg-safe hostname and pending dashboard passwords. Paths and commands
 are derived locally. The agent serializes SteamCMD downloads through the existing
 root lock while continuing to report individual instance state. Creation leaves
 a server stopped; its card becomes actionable after the first instance report.
@@ -538,17 +570,24 @@ uses its practice startup. Save confirmation comes from the owning agent before
 Start is enabled. Changing a mode requires stopping the game. Host default clears
 the managed startup mode; existing local settings remain untouched until the first save.
 
-Install the pinned third-party stack described in [access setup](docs/ACCESS.md)
-first. Build `plugins/ClutchbaseAccess` with .NET 10 and the pinned
+The pinned third-party stack described in [access setup](docs/ACCESS.md) is
+installed by **Install plugins** (below) or by hand. Build `plugins/ClutchbaseAccess` with .NET 10 and the pinned
 CounterStrikeSharp API, then place `ClutchbaseAccess.dll`, `presets.version` and
 `mode-control.version` inside `ClutchbaseAccess/` beside both host/agent executables. Selecting a mode
 copies this first-party reporter into the stopped instance. It never updates an
 active game's plugin. No third-party stack is downloaded by this control.
 
-When the connected agent reports a different staged reporter, management shows
-**Install staged reporter**. Stop the server first, then use this action to
-install the staged first-party build. Start remains blocked until the agent
-confirms the requested file; runtime verification occurs after the next start.
+When the connected agent reports a different staged reporter, the server's
+Updates section shows **Install plugins**. Stop the server first. The agent then
+downloads whichever of Metamod, CounterStrikeSharp (with its runtime) and MatchZy
+is missing from the release URLs pinned in `docs/ACCESS.md`, refuses any archive
+whose SHA-256 differs, extracts only regular files inside `game/csgo` (existing
+`cfg/`, `configs/` and `metaplugins.ini` files are kept), restores the Metamod
+entry in `gameinfo.gi`, creates CounterStrikeSharp's `core.json` from its example
+if missing (`FollowCS2ServerGuidelines` false only when the server applies
+player skins) and installs the staged first-party build. Start remains blocked
+until the agent confirms; runtime verification occurs after the next start. A
+private CS2 update keeps the Metamod entry of a server that had it.
 
 Reporter 0.3.6 sizes MatchZy's in-game ready threshold to the smaller side of a
 room, allowing small matches in a larger room. For uneven sides, wait until the
@@ -559,8 +598,8 @@ The standalone equivalent is `clutchbase-host preset --mode practice NAME`
 (or `match` / `default`). Stop the linked agent before using mutating CLI commands.
 For an unlinked instance, `clutchbase-host reporter NAME` reports the staged and
 installed reporter fingerprints and whether an update is available. With the
-game stopped, `clutchbase-host reporter --install NAME` installs the staged build;
-it can also restore a missing reporter when the remaining plugin stack is ready.
+game stopped, `clutchbase-host reporter --install NAME` installs the staged build
+and the missing parts of the plugin stack the same way.
 This checks on-disk files. The next game start still needs runtime verification.
 Runtime verification reads the loaded MatchZy fields through fresh whitelist
 watchdog evidence; password-only servers without that evidence show an unknown

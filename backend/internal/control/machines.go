@@ -44,11 +44,12 @@ func validReport(in protocol.Report) bool {
 	buildOK := (in.GameBuildInstalled == "" && in.GameBuildLatest == "" && in.GameBuildCheckedAt == 0) || (in.Driver == "managed" && validBuildID.MatchString(in.GameBuildInstalled) && validBuildID.MatchString(in.GameBuildLatest) && in.GameBuildCheckedAt > 0)
 	resultOK := in.MatchResult == nil || (in.Driver == "managed" && in.MatchResult.Valid())
 	liveScoreOK := in.LiveScore == nil || (in.Driver == "managed" && in.State == "running" && in.AccessStatus == "verified" && in.ActivePreset == "match" && (in.MatchPhase == "live" || in.MatchPhase == "paused") && in.LiveScore.Valid() && in.LiveScore.SetupID == in.ActiveMatchSetupID && in.LiveScore.Map == in.ActiveMap)
-	return (in.WorkshopMaps == nil || (in.Driver == "managed" && protocol.ValidWorkshopMaps(*in.WorkshopMaps))) && restartOK && liveScoreOK && buildOK && resultOK && reporterHashOK && reporterStatusOK && gameUpdateOK && fenceOK && cancelOK && activeSetupOK && presetOK && modeOK && matchCapabilityOK && matchSeriesCapabilityOK && matchPhaseOK && matchControlCapabilityOK && matchControlStatusOK && commandOK && setupOK && hashOK && stateOK && driverOK && mapOK && accessOK && len(in.JoinPassword) <= 128 && len(in.Error) <= 1000 && len(in.LogTail) <= 4096 && countOK(in.Players) && countOK(in.MaxPlayers)
+	settingsOK := (in.SettingsHash == "" || protocol.ValidReporterHash(in.SettingsHash)) && (in.PasswordChangeID == "" || protocol.ValidCommandID(in.PasswordChangeID))
+	return settingsOK && (in.PlayerNames == nil || protocol.ValidPlayerNames(*in.PlayerNames)) && (in.WorkshopMaps == nil || (in.Driver == "managed" && protocol.ValidWorkshopMaps(*in.WorkshopMaps))) && restartOK && liveScoreOK && buildOK && resultOK && reporterHashOK && reporterStatusOK && gameUpdateOK && fenceOK && cancelOK && activeSetupOK && presetOK && modeOK && matchCapabilityOK && matchSeriesCapabilityOK && matchPhaseOK && matchControlCapabilityOK && matchControlStatusOK && commandOK && setupOK && hashOK && stateOK && driverOK && mapOK && accessOK && len(in.JoinPassword) <= 128 && len(in.Error) <= 1000 && len(in.LogTail) <= 4096 && countOK(in.Players) && countOK(in.MaxPlayers)
 }
 
 func (a *API) machines(ctx context.Context) ([]protocol.Machine, error) {
-	rows, err := a.DB.Query(ctx, `SELECT id,name,address,driver,last_seen,storage_total,storage_available,cpu_percent,memory_total,memory_available,(SELECT count(*) FROM hosts WHERE machine_id=machines.id AND removed_at IS NULL) FROM machines ORDER BY created_at,id`)
+	rows, err := a.q(ctx).Query(ctx, `SELECT id,name,address,driver,last_seen,storage_total,storage_available,cpu_percent,memory_total,memory_available,(SELECT count(*) FROM hosts WHERE machine_id=machines.id AND removed_at IS NULL) FROM machines ORDER BY created_at,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +71,7 @@ func (a *API) machines(ctx context.Context) ([]protocol.Machine, error) {
 			m.Resources = &protocol.MachineResources{CPUPercent: cpu, MemoryTotalBytes: *memoryTotal, MemoryAvailableBytes: *memoryAvailable}
 		}
 		m.CreateServer = m.Online && count < protocol.MaxServers
+		m.Remove = count == 0
 		machines = append(machines, m)
 	}
 	return machines, rows.Err()
@@ -104,6 +106,53 @@ func (a *API) createMachine(w http.ResponseWriter, r *http.Request) {
 	respond(w, 201, map[string]any{"machine": m, "agentToken": token})
 }
 
+// removeMachine deletes a registration that has no servers left, which also
+// revokes its agent token. Removed servers keep their history; their tombstones
+// are detached from the machine because they can never report again.
+func (a *API) removeMachine(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	id := r.PathValue("id")
+	// Server creation locks the same row, so no server can appear after the count.
+	var locked string
+	err = tx.QueryRow(ctx, "SELECT id FROM machines WHERE id=$1 FOR UPDATE", id).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "Machine not found")
+		return
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	var servers int
+	if err = tx.QueryRow(ctx, "SELECT count(*) FROM hosts WHERE machine_id=$1 AND removed_at IS NULL", id).Scan(&servers); err != nil {
+		internal(w, err)
+		return
+	}
+	if servers > 0 {
+		fail(w, 409, "Remove every server on this machine and wait for the agent to confirm before removing the machine")
+		return
+	}
+	if _, err = tx.Exec(ctx, "UPDATE hosts SET machine_id=NULL WHERE machine_id=$1", id); err != nil {
+		internal(w, err)
+		return
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM machines WHERE id=$1", id); err != nil {
+		internal(w, err)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) rotateMachineToken(w http.ResponseWriter, r *http.Request) {
 	token := rand.Text() + rand.Text()
 	tx, err := a.DB.Begin(r.Context())
@@ -134,15 +183,26 @@ func (a *API) rotateMachineToken(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string `json:"name"`
-		Map  string `json:"map"`
-		Port int    `json:"port"`
+		Name     string                   `json:"name"`
+		Map      string                   `json:"map"`
+		Port     int                      `json:"port"`
+		Settings *protocol.ServerSettings `json:"settings"`
+		// WhitelistFrom names an existing server whose current player whitelist is copied.
+		WhitelistFrom string `json:"whitelistFrom"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
+	settings := protocol.DefaultSettings
+	if in.Settings != nil {
+		if !in.Settings.Valid() {
+			fail(w, 400, "Choose a supported game mode, 2–64 player slots and a numeric Workshop file ID")
+			return
+		}
+		settings = *in.Settings
+	}
 	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 || !protocol.ValidMap(in.Map) || (in.Port != 0 && (in.Port < 1024 || in.Port > 65533)) {
+	if in.Name == "" || len(in.Name) > 80 || protocol.Hostname(in.Name) == "" || !protocol.ValidMap(in.Map) || (in.Port != 0 && (in.Port < 1024 || in.Port > 65533)) {
 		fail(w, 400, "Provide a server name, supported map and game port between 1024 and 65533, or 0 for automatic allocation")
 		return
 	}
@@ -154,7 +214,8 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var address string
 	var seen *time.Time
-	err = tx.QueryRow(r.Context(), "SELECT address,last_seen FROM machines WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&address, &seen)
+	var supportsSettings, supportsWorkshop, supportsWhitelist bool
+	err = tx.QueryRow(r.Context(), "SELECT address,last_seen,supports_settings,supports_workshop,supports_whitelist FROM machines WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&address, &seen, &supportsSettings, &supportsWorkshop, &supportsWhitelist)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "Machine not found")
 		return
@@ -166,6 +227,35 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 	if seen == nil || time.Since(*seen) >= 20*time.Second {
 		fail(w, 409, "Connect the machine agent before creating servers")
 		return
+	}
+	if settings != protocol.DefaultSettings && !supportsSettings {
+		fail(w, 409, "Update the machine agent to create servers with other game settings")
+		return
+	}
+	if settings.WorkshopMap != "" && !supportsWorkshop {
+		fail(w, 409, "Update the machine agent to start servers on Workshop maps")
+		return
+	}
+	var whitelist []string
+	if in.WhitelistFrom != "" {
+		if !supportsWhitelist {
+			fail(w, 409, "Update the machine agent to use player whitelists")
+			return
+		}
+		// Read the source inside this transaction so the copy is the list as committed now.
+		err = tx.QueryRow(r.Context(), "SELECT whitelist FROM hosts WHERE id=$1 AND removed_at IS NULL FOR SHARE", in.WhitelistFrom).Scan(&whitelist)
+		if errors.Is(err, pgx.ErrNoRows) {
+			fail(w, 409, "The server to copy players from no longer exists")
+			return
+		}
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		if whitelist == nil {
+			fail(w, 409, "That server no longer has a player whitelist")
+			return
+		}
 	}
 	var count int
 	if err = tx.QueryRow(r.Context(), "SELECT count(*) FROM hosts WHERE machine_id=$1 AND removed_at IS NULL", r.PathValue("id")).Scan(&count); err != nil {
@@ -218,7 +308,7 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Fleet instances have no usable single-instance agent credential.
-	h, err := scan(tx.QueryRow(r.Context(), `INSERT INTO hosts (id,name,address,port,token_hash,machine_id,map) VALUES ($1,$2,$3,$4,'',$5,$6) RETURNING `+columns, rand.Text(), in.Name, address, in.Port, r.PathValue("id"), in.Map))
+	h, err := scan(tx.QueryRow(r.Context(), `INSERT INTO hosts (id,name,address,port,token_hash,machine_id,map,game_mode,max_players_setting,workshop_map,whitelist) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9,$10) RETURNING `+columns, rand.Text(), in.Name, address, in.Port, r.PathValue("id"), in.Map, settings.GameMode, settings.MaxPlayers, settings.WorkshopMap, whitelist))
 	if err != nil {
 		internal(w, err)
 		return
@@ -293,7 +383,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		memoryTotal = &in.Resources.MemoryTotalBytes
 		memoryAvailable = &in.Resources.MemoryAvailableBytes
 	}
-	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE machines SET driver=$2,supports_removal=$3,supports_whitelist=$4,supports_presets=$5,supports_live_mode=$6,supports_match_setup=$7,supports_match_control=$8,supports_map_observation=$9,supports_match_setup_expiry=$10,supports_match_cancel=$11,supports_reporter_update=$12,supports_game_update=$13,storage_total=$14,storage_available=$15,cpu_percent=$16,memory_total=$17,memory_available=$18,supports_restart=$19,supports_settings=$20,supports_workshop=$21,supports_skins=$22,last_seen=now() WHERE id=$1", r.PathValue("id"), in.Driver, in.SupportsRemoval, in.SupportsWhitelist, in.SupportsPresets, in.SupportsLiveMode, in.SupportsMatchSetup, in.SupportsMatchControl, in.Driver == "managed" && in.SupportsMapObservation, in.Driver == "managed" && in.SupportsMatchSetup && in.SupportsMatchSetupExpiry, in.Driver == "managed" && in.SupportsMatchCancel, in.Driver == "managed" && in.SupportsReporterUpdate, in.Driver == "managed" && in.SupportsGameUpdate, storageTotal, storageAvailable, cpu, memoryTotal, memoryAvailable, in.Driver == "managed" && in.SupportsRestart, in.SupportsSettings, in.SupportsWorkshop, in.Driver == "managed" && in.SupportsSkins); err != nil {
 		internal(w, err)
 		return
 	}
@@ -311,7 +401,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE hosts SET reporter_command_status='failed',reporter_command_error='Reporter update was not confirmed in time' WHERE machine_id=$1 AND reporter_command_status='pending' AND reporter_command_requested_at<now()-interval '2 minutes'`, r.PathValue("id")); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE hosts SET reporter_command_status='failed',reporter_command_error='Reporter update was not confirmed in time' WHERE machine_id=$1 AND reporter_command_status='pending' AND reporter_command_requested_at<now()-interval '20 minutes'`, r.PathValue("id")); err != nil {
 		internal(w, err)
 		return
 	}
@@ -342,7 +432,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		var result pgconn.CommandTag
 		if server.State == "removed" {
-			result, err = tx.Exec(r.Context(), `UPDATE hosts SET removed_at=COALESCE(removed_at,now()),last_seen=now(),live_score=NULL,log_tail='',error='',players=NULL,max_players=NULL,access_status='' WHERE id=$1 AND machine_id=$2 AND remove_requested`, server.ID, r.PathValue("id"))
+			result, err = tx.Exec(r.Context(), `UPDATE hosts SET removed_at=COALESCE(removed_at,now()),last_seen=now(),live_score=NULL,log_tail='',error='',players=NULL,max_players=NULL,online_players=NULL,empty_since=NULL,access_status='' WHERE id=$1 AND machine_id=$2 AND remove_requested`, server.ID, r.PathValue("id"))
 		} else {
 			result, err = tx.Exec(r.Context(), `UPDATE hosts SET observed_state=$3,active_map=$4,driver=$5,error=$6,players=$7,max_players=$8,log_tail=$9,access_status=$10,whitelist_hash=$11,applied_preset=$12,active_preset=$13,can_live_mode=$14,can_load_match=$15,
 				match_phase=CASE WHEN $19 AND $16 IN ('idle','setup','live','paused') THEN $16 ELSE 'unknown' END,match_paused=($16='paused' AND $19),can_pause_match=($17 AND $19),can_resume_match=($18 AND $19),
@@ -354,7 +444,7 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
                 reporter_command_error=CASE WHEN reporter_command_status='pending' AND $3<>'stopped' THEN 'Server started before the reporter update completed' WHEN reporter_command_status='pending' AND reporter_command_id=$31 AND $32='failed' THEN $33 WHEN reporter_command_status='pending' AND reporter_command_id=$31 AND $32='complete' AND $30=reporter_requested_hash THEN '' ELSE reporter_command_error END,
 				match_control_status=CASE WHEN match_control_id=$23 AND match_control_action=$24 AND match_control_status='pending' AND $25 IN ('complete','failed') THEN $25 ELSE match_control_status END,
 				match_control_error=CASE WHEN match_control_id=$23 AND match_control_action=$24 AND match_control_status='pending' AND $25 IN ('complete','failed') THEN $26 ELSE match_control_error END,
-				live_score=$34::jsonb,supports_manual_ready=$35,last_seen=now() WHERE id=$1 AND machine_id=$2 AND removed_at IS NULL`, server.ID, r.PathValue("id"), server.State, server.ActiveMap, server.Driver, server.Error, server.Players, server.MaxPlayers, server.LogTail, server.AccessStatus, server.WhitelistHash, server.AppliedPreset, server.ActivePreset, in.SupportsLiveMode && server.CanLiveMode, in.SupportsMatchSetup && server.CanLoadMatch, server.MatchPhase, fencedControl && server.CanPauseMatch, fencedControl && server.CanResumeMatch, in.SupportsMatchControl, server.ModeCommandID, server.ModeCommandStatus, server.ModeCommandError, server.MatchControlID, server.MatchControlAction, server.MatchControlStatus, server.MatchControlError, server.ActiveMatchSetupID, in.SupportsMatchCancel && server.SupportsMatchFence, reporterHash(in.SupportsReporterUpdate, server.ReporterSourceHash), reporterHash(in.SupportsReporterUpdate, server.ReporterInstalledHash), server.ReporterUpdateID, server.ReporterUpdateStatus, server.ReporterUpdateError, liveScore, in.Driver == "managed" && server.SupportsManualReady)
+				live_score=$34::jsonb,supports_manual_ready=$35,online_players=$36,empty_since=CASE WHEN $3='running' AND $7::int=0 THEN COALESCE(empty_since,now()) ELSE NULL END,last_seen=now() WHERE id=$1 AND machine_id=$2 AND removed_at IS NULL`, server.ID, r.PathValue("id"), server.State, server.ActiveMap, server.Driver, server.Error, server.Players, server.MaxPlayers, server.LogTail, server.AccessStatus, server.WhitelistHash, server.AppliedPreset, server.ActivePreset, in.SupportsLiveMode && server.CanLiveMode, in.SupportsMatchSetup && server.CanLoadMatch, server.MatchPhase, fencedControl && server.CanPauseMatch, fencedControl && server.CanResumeMatch, in.SupportsMatchControl, server.ModeCommandID, server.ModeCommandStatus, server.ModeCommandError, server.MatchControlID, server.MatchControlAction, server.MatchControlStatus, server.MatchControlError, server.ActiveMatchSetupID, in.SupportsMatchCancel && server.SupportsMatchFence, reporterHash(in.SupportsReporterUpdate, server.ReporterSourceHash), reporterHash(in.SupportsReporterUpdate, server.ReporterInstalledHash), server.ReporterUpdateID, server.ReporterUpdateStatus, server.ReporterUpdateError, liveScore, in.Driver == "managed" && server.SupportsManualReady, server.PlayerNames)
 		}
 		if err != nil {
 			internal(w, err)
@@ -363,6 +453,18 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		if result.RowsAffected() != 1 {
 			fail(w, 400, "Server does not belong to this machine")
 			return
+		}
+		if in.SupportsSettings && server.State != "removed" {
+			if _, err = tx.Exec(r.Context(), `UPDATE hosts SET applied_settings_hash=$2 WHERE id=$1 AND applied_settings_hash<>$2`, server.ID, server.SettingsHash); err != nil {
+				internal(w, err)
+				return
+			}
+			if server.PasswordChangeID != "" {
+				if _, err = tx.Exec(r.Context(), `DELETE FROM server_password_changes WHERE host_id=$1 AND id=$2`, server.ID, server.PasswordChangeID); err != nil {
+					internal(w, err)
+					return
+				}
+			}
 		}
 		if server.State != "removed" {
 			if server.WorkshopMaps != nil {
@@ -393,6 +495,14 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 				internal(w, err)
 				return
 			}
+		}
+		skinsHash := server.SkinsHash
+		if !protocol.ValidSkinsHash(skinsHash) {
+			skinsHash = ""
+		}
+		if _, err = tx.Exec(r.Context(), `UPDATE hosts SET skins_loaded_hash=$3,skins_error=$4 WHERE id=$1 AND machine_id=$2 AND (skins_loaded_hash,skins_error) IS DISTINCT FROM ($3,$4)`, server.ID, r.PathValue("id"), skinsHash, cleanSkinsError(server.SkinsError)); err != nil {
+			internal(w, err)
+			return
 		}
 		if server.GameUpdateID != "" {
 			if _, err = tx.Exec(r.Context(), `UPDATE game_updates SET status=$3,error=$4,updated_at=now() WHERE host_id=$1 AND request_id=$2 AND status='pending'`, server.ID, server.GameUpdateID, server.GameUpdateStatus, server.GameUpdateError); err != nil {
@@ -429,6 +539,18 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 						internal(w, err)
 						return
 					}
+				}
+				if err = recordWeaponStats(r.Context(), tx, matchID, result.Players); err != nil {
+					internal(w, err)
+					return
+				}
+				players, err := matchDropPlayers(r.Context(), tx, matchID)
+				if err == nil {
+					err = grantSkinDrops(r.Context(), tx, matchID, players)
+				}
+				if err != nil {
+					internal(w, err)
+					return
 				}
 			}
 			var accepted bool
@@ -482,20 +604,36 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	rows, err := tx.Query(r.Context(), "SELECT id,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),'') FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
+	if err = applyAutomaticUpdates(r.Context(), tx, r.PathValue("id"), time.Now()); err != nil {
+		internal(w, err)
+		return
+	}
+	if err = applyScheduledRestarts(r.Context(), tx, r.PathValue("id"), time.Now()); err != nil {
+		internal(w, err)
+		return
+	}
+	rows, err := tx.Query(r.Context(), "SELECT id,name,desired_state,map,port,remove_requested,whitelist,preset,mode_command_id,COALESCE(mode_command_mode,''),mode_command_status,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_setup_id,reporter_command_id,reporter_requested_hash,reporter_command_status,COALESCE((SELECT request_id FROM game_updates WHERE host_id=hosts.id AND status='pending' AND hosts.desired_state='stopped' AND hosts.observed_state='stopped'),''),game_mode,max_players_setting,workshop_map,COALESCE((SELECT id FROM server_password_changes WHERE host_id=hosts.id),''),COALESCE((SELECT password FROM server_password_changes WHERE host_id=hosts.id),''),skins_enabled FROM hosts WHERE machine_id=$1 AND removed_at IS NULL ORDER BY created_at,id", r.PathValue("id"))
 	if err != nil {
 		internal(w, err)
 		return
 	}
-	out := protocol.MachineDesired{SupportsResultStats: true, Servers: []protocol.ServerDesired{}}
+	out := protocol.MachineDesired{SupportsResultStats: true, SupportsWeaponStats: true, Servers: []protocol.ServerDesired{}}
+	skinWhitelists := map[string][]string{}
 	for rows.Next() {
 		var s protocol.ServerDesired
 		var whitelist []string
-		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID string
-		if err = rows.Scan(&s.ID, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID); err != nil {
+		var commandID, commandMode, commandStatus, controlID, controlAction, controlStatus, controlSetupID, reporterID, reporterHashValue, reporterStatus, gameUpdateID, passwordID, password string
+		var settings protocol.ServerSettings
+		var name string
+		var skinsEnabled bool
+		if err = rows.Scan(&s.ID, &name, &s.State, &s.Map, &s.Port, &s.Remove, &whitelist, &s.Preset, &commandID, &commandMode, &commandStatus, &controlID, &controlAction, &controlStatus, &controlSetupID, &reporterID, &reporterHashValue, &reporterStatus, &gameUpdateID, &settings.GameMode, &settings.MaxPlayers, &settings.WorkshopMap, &passwordID, &password, &skinsEnabled); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
+		}
+		s.Hostname = protocol.Hostname(name)
+		if skinsEnabled && in.SupportsSkins && in.Driver == "managed" {
+			skinWhitelists[s.ID] = whitelist
 		}
 		if whitelist != nil {
 			if in.SupportsWhitelist {
@@ -506,6 +644,20 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Preset != nil && !in.SupportsPresets {
 			s.Preset = nil
+			s.State = "stopped"
+		}
+		if settings.WorkshopMap != "" && !in.SupportsWorkshop {
+			// An older agent would start the official map and never confirm these settings.
+			settings.WorkshopMap = ""
+			s.State = "stopped"
+		}
+		if in.SupportsSettings {
+			s.Settings = &settings
+			// A new password is written while stopped and takes effect on the next start.
+			if s.State == "stopped" && passwordID != "" {
+				s.PasswordChange = &protocol.PasswordChange{ID: passwordID, Password: password}
+			}
+		} else if settings != protocol.DefaultSettings || passwordID != "" {
 			s.State = "stopped"
 		}
 		if commandStatus == "pending" && s.State == "running" && in.SupportsLiveMode && protocol.ValidCommandID(commandID) && (commandMode == "match" || commandMode == "practice") {
@@ -528,6 +680,22 @@ func (a *API) machineHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		internal(w, err)
 		return
+	}
+	for i := range out.Servers {
+		s := &out.Servers[i]
+		hash := ""
+		if whitelist, ok := skinWhitelists[s.ID]; ok {
+			set, err := serverSkinSet(r.Context(), tx, whitelist)
+			if err != nil {
+				internal(w, err)
+				return
+			}
+			s.Skins, hash = &set, set.Hash()
+		}
+		if _, err = tx.Exec(r.Context(), `UPDATE hosts SET skins_desired_hash=$2 WHERE id=$1 AND skins_desired_hash<>$2`, s.ID, hash); err != nil {
+			internal(w, err)
+			return
+		}
 	}
 	if in.SupportsMatchCancel && in.Driver == "managed" {
 		for i := range out.Servers {

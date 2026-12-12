@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"log"
 	"regexp"
 	"sort"
 	"strings"
@@ -25,6 +26,8 @@ type fleetEntry struct {
 	removed       bool
 	whitelistHash string
 	appliedPreset *string
+	settingsHash  string
+	passwordID    string
 }
 
 // Fleet owns locally derived instance names, never API-provided paths or commands.
@@ -35,6 +38,7 @@ type Fleet struct {
 	entries             map[string]*fleetEntry
 	release             func()
 	supportsResultStats bool
+	supportsWeaponStats bool
 	buildMu             sync.Mutex
 	latestBuild         string
 	buildCheckedAt      time.Time
@@ -42,6 +46,12 @@ type Fleet struct {
 	buildChecking       bool
 	buildCancel         context.CancelFunc
 	buildWG             sync.WaitGroup
+	// UploadDemo sends one finished demo to the control plane. Nil disables uploads.
+	UploadDemo    func(ctx context.Context, serverID string, demo manager.Demo) error
+	demoUploading bool
+	demoCancel    context.CancelFunc
+	demoAttemptAt time.Time
+	demoFailedAt  time.Time
 }
 
 func NewFleet(m *manager.Manager, simulate bool) (*Fleet, error) {
@@ -65,6 +75,9 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		}
 		if s.Preset != nil && !protocol.ValidPreset(*s.Preset) {
 			return errors.New("unsupported preset")
+		}
+		if (s.Hostname != "" && !protocol.ValidHostname(s.Hostname)) || (s.Settings != nil && !s.Settings.Valid()) || (s.PasswordChange != nil && (!s.PasswordChange.Valid() || s.Settings == nil || s.State != "stopped")) {
+			return errors.New("backend returned invalid server settings")
 		}
 		if s.ResultAck != nil && !s.ResultAck.Valid() {
 			return errors.New("backend returned an invalid match result acknowledgement")
@@ -95,6 +108,7 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		}
 	}
 	f.supportsResultStats = desired.SupportsResultStats
+	f.supportsWeaponStats = desired.SupportsWeaponStats
 	for _, s := range desired.Servers {
 		entry := f.entries[s.ID]
 		if entry == nil || entry.runner == nil {
@@ -121,7 +135,7 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 		if s.Remove {
 			if !entry.removed {
 				if managed, ok := entry.runner.(*Managed); ok {
-					if managed.Manager.PendingMatchResult(managed.Name, true) != nil {
+					if managed.Manager.PendingMatchResult(managed.Name, true, true) != nil {
 						applyErr = errors.New("a match result is awaiting acknowledgement")
 					} else {
 						managed.Close()
@@ -139,6 +153,13 @@ func (f *Fleet) Apply(ctx context.Context, desired protocol.MachineDesired) erro
 				if s.Preset != nil {
 					value := *s.Preset
 					entry.appliedPreset = &value
+				}
+				// Simulated servers record settings only while stopped, like managed ones.
+				if s.Settings != nil && entry.runner.Status(ctx).State != "running" {
+					entry.settingsHash = s.Settings.Hash()
+					if s.PasswordChange != nil {
+						entry.passwordID = s.PasswordChange.ID
+					}
 				}
 				entry.whitelistHash = ""
 				if s.Whitelist != nil {
@@ -167,7 +188,7 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 	}
 	// ManualReady is a per-instance runtime capability. It is reported only
 	// from fresh evidence emitted by the reporter that is actually running.
-	out := protocol.MachineReport{Driver: driver, SupportsRestart: !f.simulate, SupportsRemoval: true, SupportsWhitelist: true, SupportsPresets: true, SupportsLiveMode: !f.simulate, SupportsMatchSetup: !f.simulate, SupportsMatchSetupExpiry: !f.simulate, SupportsMatchCancel: !f.simulate, SupportsMatchControl: !f.simulate, SupportsMapObservation: !f.simulate, SupportsReporterUpdate: !f.simulate, SupportsGameUpdate: !f.simulate, Servers: []protocol.ServerReport{}}
+	out := protocol.MachineReport{Driver: driver, SupportsRestart: !f.simulate, SupportsRemoval: true, SupportsWhitelist: true, SupportsPresets: true, SupportsSettings: true, SupportsWorkshop: true, SupportsLiveMode: !f.simulate, SupportsMatchSetup: !f.simulate, SupportsMatchSetupExpiry: !f.simulate, SupportsMatchCancel: !f.simulate, SupportsMatchControl: !f.simulate, SupportsMapObservation: !f.simulate, SupportsReporterUpdate: !f.simulate, SupportsGameUpdate: !f.simulate, SupportsSkins: !f.simulate, Servers: []protocol.ServerReport{}}
 	if !f.simulate {
 		out.Storage = storageAt(f.manager.Root)
 		out.Resources = f.resources.sample("/proc", time.Now())
@@ -189,6 +210,11 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 		if f.simulate {
 			report.WhitelistHash = entry.whitelistHash
 			report.AppliedPreset = entry.appliedPreset
+			report.SettingsHash = entry.settingsHash
+			if report.SettingsHash == "" {
+				report.SettingsHash = protocol.DefaultSettings.Hash()
+			}
+			report.PasswordChangeID = entry.passwordID
 		}
 		if !f.simulate {
 			if report.State == "installing" || report.GameUpdateStatus == "pending" {
@@ -205,7 +231,7 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 					report.GameBuildCheckedAt = checked.UnixMilli()
 				}
 			}
-			report.MatchResult = f.manager.PendingMatchResult("s-"+strings.ToLower(id), f.supportsResultStats)
+			report.MatchResult = f.manager.PendingMatchResult("s-"+strings.ToLower(id), f.supportsResultStats, f.supportsWeaponStats)
 		}
 		if entry.lastError != "" {
 			report.Error = entry.lastError
@@ -214,6 +240,9 @@ func (f *Fleet) Report(ctx context.Context) protocol.MachineReport {
 	}
 	if !f.simulate && !busy && len(ids) > 0 {
 		f.scheduleBuildCheck()
+	}
+	if !f.simulate && f.UploadDemo != nil {
+		f.scheduleDemoUpload(ids)
 	}
 	return out
 }
@@ -246,12 +275,66 @@ func (f *Fleet) scheduleBuildCheck() {
 	}()
 }
 
-func (f *Fleet) ConnectionFailed() { f.supportsResultStats = false }
+// scheduleDemoUpload uploads at most one finished demo at a time in the
+// background, checking every 30 seconds and waiting 10 minutes after a failure.
+func (f *Fleet) scheduleDemoUpload(ids []string) {
+	f.buildMu.Lock()
+	now := time.Now()
+	if f.demoUploading || now.Sub(f.demoAttemptAt) < 30*time.Second || now.Sub(f.demoFailedAt) < 10*time.Minute {
+		f.buildMu.Unlock()
+		return
+	}
+	f.demoAttemptAt = now
+	var server, name string
+	var demo manager.Demo
+	for _, id := range ids {
+		entry := f.entries[id]
+		if entry == nil || entry.removed || entry.runner == nil {
+			continue
+		}
+		candidate := "s-" + strings.ToLower(id)
+		if found, ok := f.manager.PendingDemo(candidate, now); ok {
+			server, name, demo = id, candidate, found
+			break
+		}
+	}
+	if server == "" {
+		f.buildMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	f.demoCancel = cancel
+	f.demoUploading = true
+	f.buildWG.Add(1)
+	f.buildMu.Unlock()
+	go func() {
+		defer f.buildWG.Done()
+		defer cancel()
+		err := f.UploadDemo(ctx, server, demo)
+		if err == nil {
+			err = f.manager.DemoUploaded(name, demo)
+		}
+		f.buildMu.Lock()
+		f.demoUploading = false
+		if err != nil {
+			f.demoFailedAt = time.Now()
+		}
+		f.buildMu.Unlock()
+		if err != nil {
+			log.Printf("Demo upload for server %s failed: %v", server, err)
+		}
+	}()
+}
+
+func (f *Fleet) ConnectionFailed() { f.supportsResultStats, f.supportsWeaponStats = false, false }
 
 func (f *Fleet) Close() {
 	f.buildMu.Lock()
 	if f.buildCancel != nil {
 		f.buildCancel()
+	}
+	if f.demoCancel != nil {
+		f.demoCancel()
 	}
 	f.buildMu.Unlock()
 	f.buildWG.Wait()

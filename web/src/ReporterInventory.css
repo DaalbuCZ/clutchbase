@@ -1,5 +1,5 @@
 .reporter-fingerprint code {
-  color: #c5d5c7;
+  color: var(--text);
   font-size: 11px;
   overflow-wrap: anywhere;
 }

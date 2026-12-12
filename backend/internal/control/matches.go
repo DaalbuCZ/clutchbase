@@ -67,7 +67,7 @@ const liveScoreSQL = `CASE WHEN m.status='open' AND m.load_status='complete' AND
  THEN h.live_score ELSE NULL END`
 
 func (a *API) matches(ctx context.Context) ([]protocol.Match, error) {
-	rows, err := a.DB.Query(ctx, selectedMatchesSQL(false)+`SELECT m.pause_vote_threshold,(SELECT count(*)::int FROM match_pause_votes pv WHERE pv.match_id=m.id),h.revision,m.id,m.host_id,h.name,m.title,m.map,m.overtime,m.manual_ready,m.status,m.players_per_side,
+	rows, err := a.q(ctx).Query(ctx, selectedMatchesSQL(false)+`SELECT m.pause_vote_threshold,(SELECT count(*)::int FROM match_pause_votes pv WHERE pv.match_id=m.id),h.revision,m.id,m.host_id,h.name,m.title,m.map,m.overtime,m.manual_ready,m.status,m.players_per_side,
 		count(p.steam_id)::int,count(p.steam_id) FILTER(WHERE p.side='ct')::int,
 		count(p.steam_id) FILTER(WHERE p.side='t')::int,count(p.steam_id) FILTER(WHERE p.ready)::int,
 		`+matchParticipantsSQL(true)+`,`+matchVotesSQL+`,
@@ -477,7 +477,7 @@ type playerMatchActions struct {
 }
 
 func (a *API) playerMatches(ctx context.Context, steam string) ([]playerMatch, error) {
-	rows, err := a.DB.Query(ctx, selectedMatchesSQL(true)+`SELECT m.pause_vote_threshold,(SELECT count(*)::int FROM match_pause_votes pv WHERE pv.match_id=m.id),EXISTS(SELECT 1 FROM match_pause_votes pv WHERE pv.match_id=m.id AND pv.steam_id=$1),m.id,h.id,h.name,m.title,m.map,m.overtime,m.manual_ready,m.status,m.load_status,m.load_error,m.players_per_side,count(p.steam_id)::int,
+	rows, err := a.q(ctx).Query(ctx, selectedMatchesSQL(true)+`SELECT m.pause_vote_threshold,(SELECT count(*)::int FROM match_pause_votes pv WHERE pv.match_id=m.id),EXISTS(SELECT 1 FROM match_pause_votes pv WHERE pv.match_id=m.id AND pv.steam_id=$1),m.id,h.id,h.name,m.title,m.map,m.overtime,m.manual_ready,m.status,m.load_status,m.load_error,m.players_per_side,count(p.steam_id)::int,
 		count(p.steam_id) FILTER(WHERE p.ready)::int,count(p.steam_id) FILTER(WHERE p.side='ct')::int,
 		count(p.steam_id) FILTER(WHERE p.side='t')::int,
 		COALESCE(bool_or(p.steam_id=$1),false),COALESCE(bool_or(p.steam_id=$1 AND p.ready),false),

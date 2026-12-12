@@ -23,11 +23,13 @@ import (
 )
 
 type API struct {
-	DB              *pgxpool.Pool
-	AdminToken      string
-	Origin          string
-	Context         context.Context
-	SteamClient     *http.Client
+	DB          *pgxpool.Pool
+	AdminToken  string
+	Origin      string
+	Context     context.Context
+	SteamClient *http.Client
+	// DemoDir stores uploaded match demos; empty refuses uploads.
+	DemoDir         string
 	joinPasswordsMu sync.RWMutex
 	joinPasswords   map[string]cachedJoinPassword
 }
@@ -52,6 +54,13 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/player/access-requests", a.playerAccessRequests)
 	mux.HandleFunc("POST /api/player/access-requests", a.createPlayerAccessRequest)
 	mux.HandleFunc("PATCH /api/player/profile", a.updatePlayerProfile)
+	mux.HandleFunc("GET /api/player/inventory", a.playerInventory)
+	mux.HandleFunc("POST /api/player/inventory/refresh", a.refreshPlayerInventory)
+	mux.HandleFunc("PUT /api/player/loadout", a.setPlayerLoadout)
+	mux.HandleFunc("GET /api/player/drops/new", a.newPlayerDrops)
+	mux.HandleFunc("POST /api/player/drops/seen", a.seePlayerDrops)
+	mux.HandleFunc("GET /api/skin-images/{hash}", a.skinImage)
+	mux.HandleFunc("GET /api/skin-images", a.skinImageByName)
 	mux.HandleFunc("POST /api/player/logout", a.playerLogout)
 	mux.HandleFunc("POST /api/player/matches", a.playerCreateMatch)
 	mux.HandleFunc("POST /api/player/matches/{id}/load", a.playerLoadMatch)
@@ -78,6 +87,12 @@ func (a *API) Handler() http.Handler {
 		respond(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/state", a.admin(a.list))
+	mux.HandleFunc("GET /api/skin-drops", a.admin(a.skinDrops))
+	mux.HandleFunc("PUT /api/hosts/{id}/skins", a.admin(a.setServerSkins))
+	mux.HandleFunc("PUT /api/skin-drops/rules", a.admin(a.setSkinDropRules))
+	mux.HandleFunc("GET /api/skin-drops/catalogue", a.admin(a.skinCatalogue))
+	mux.HandleFunc("GET /api/players/{steamId}/items", a.admin(a.playerItems))
+	mux.HandleFunc("POST /api/skin-drops/gifts", a.admin(a.giveSkin))
 	mux.HandleFunc("GET /api/access-requests", a.admin(a.listAccessRequests))
 	mux.HandleFunc("PATCH /api/access-requests/{id}", a.admin(a.updateAccessRequest))
 	mux.HandleFunc("PATCH /api/reports/{id}", a.admin(a.reviewMatchReport))
@@ -85,10 +100,19 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/hosts/{id}", a.admin(a.update))
 	mux.HandleFunc("GET /api/hosts/{id}/join-password", a.admin(a.getJoinPassword))
 	mux.HandleFunc("POST /api/hosts/{id}/mode", a.admin(a.changeLiveMode))
+	mux.HandleFunc("PUT /api/hosts/{id}/settings", a.admin(a.changeServerSettings))
+	mux.HandleFunc("PUT /api/hosts/{id}/name", a.admin(a.renameServer))
+	mux.HandleFunc("PUT /api/hosts/{id}/address", a.admin(a.changeServerAddress))
+	mux.HandleFunc("POST /api/server-profiles", a.admin(a.createServerProfile))
+	mux.HandleFunc("PUT /api/server-profiles/{id}", a.admin(a.updateServerProfile))
+	mux.HandleFunc("DELETE /api/server-profiles/{id}", a.admin(a.deleteServerProfile))
+	mux.HandleFunc("POST /api/hosts/{id}/join-password", a.admin(a.changeJoinPassword))
 	mux.HandleFunc("POST /api/hosts/{id}/reporter-update", a.admin(a.updateReporter))
 	mux.HandleFunc("POST /api/hosts/{id}/game-update", a.admin(a.updateGame))
 	mux.HandleFunc("POST /api/hosts/{id}/game-update/cancel", a.admin(a.cancelGameUpdate))
 	mux.HandleFunc("POST /api/hosts/{id}/restart", a.admin(a.requestServerRestart))
+	mux.HandleFunc("PUT /api/hosts/{id}/auto-update", a.admin(a.setAutoUpdate))
+	mux.HandleFunc("PUT /api/hosts/{id}/restart-schedule", a.admin(a.setRestartSchedule))
 	mux.HandleFunc("POST /api/hosts/{id}/match-control", a.admin(a.changeMatchControl))
 	mux.HandleFunc("PATCH /api/matches/{id}/pause-voting", a.admin(a.setPauseVoting))
 	mux.HandleFunc("POST /api/matches/{id}/end", a.admin(a.endMatch))
@@ -106,8 +130,12 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/agent/{id}/heartbeat", a.heartbeat)
 	mux.HandleFunc("POST /api/machines", a.admin(a.createMachine))
 	mux.HandleFunc("POST /api/machines/{id}/rotate-token", a.admin(a.rotateMachineToken))
+	mux.HandleFunc("DELETE /api/machines/{id}", a.admin(a.removeMachine))
 	mux.HandleFunc("POST /api/machines/{id}/servers", a.admin(a.createServer))
 	mux.HandleFunc("POST /api/machine-agent/{id}/heartbeat", a.machineHeartbeat)
+	mux.HandleFunc("PUT /api/machine-agent/{id}/servers/{server}/demos/{setup}/{name}", a.uploadDemo)
+	mux.HandleFunc("GET /api/matches/{id}/demos/{name}", a.admin(a.adminDemo))
+	mux.HandleFunc("GET /api/player/matches/{id}/demos/{name}", a.playerDemo)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "API endpoint not found") })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -178,11 +206,11 @@ func internal(w http.ResponseWriter, err error) {
 	fail(w, 500, "Database operation failed")
 }
 
-const columns = "id, name, address, port, map, desired_state, observed_state, active_map, driver, error, last_seen, revision, COALESCE(machine_id,''), players, max_players, log_tail, access_status, remove_requested, COALESCE((SELECT supports_removal FROM machines WHERE machines.id=hosts.machine_id),false), whitelist, whitelist_hash, COALESCE((SELECT supports_whitelist FROM machines WHERE machines.id=hosts.machine_id),false), preset, applied_preset, active_preset, COALESCE((SELECT supports_presets FROM machines WHERE machines.id=hosts.machine_id),false), can_live_mode, mode_command_id, COALESCE(mode_command_mode,''), mode_command_status, mode_command_error, mode_command_requested_at, can_load_match,match_phase,match_paused,can_pause_match,can_resume_match,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_error,match_control_requested_at,COALESCE((SELECT supports_map_observation FROM machines WHERE machines.id=hosts.machine_id),false),reporter_source_hash,reporter_installed_hash,reporter_command_id,reporter_requested_hash,reporter_command_status,reporter_command_error,reporter_command_requested_at,COALESCE((SELECT supports_reporter_update FROM machines WHERE machines.id=hosts.machine_id),false),COALESCE((SELECT status FROM game_updates WHERE host_id=hosts.id),''),COALESCE((SELECT error FROM game_updates WHERE host_id=hosts.id),''),COALESCE((SELECT issued_at IS NOT NULL FROM game_updates WHERE host_id=hosts.id),false),COALESCE((SELECT supports_game_update FROM machines WHERE machines.id=hosts.machine_id),false),supports_match_series,game_build_installed,game_build_latest,game_build_checked_at,COALESCE((SELECT phase FROM server_restarts WHERE host_id=hosts.id),''),COALESCE((SELECT supports_restart AND driver='managed' AND last_seen>now()-interval '20 seconds' FROM machines WHERE machines.id=hosts.machine_id),false),allow_player_rooms,supports_manual_ready,workshop_maps,workshop_maps_seen"
+const columns = "id, name, address, port, map, desired_state, observed_state, active_map, driver, error, last_seen, revision, COALESCE(machine_id,''), players, max_players, log_tail, access_status, remove_requested, COALESCE((SELECT supports_removal FROM machines WHERE machines.id=hosts.machine_id),false), whitelist, whitelist_hash, COALESCE((SELECT supports_whitelist FROM machines WHERE machines.id=hosts.machine_id),false), preset, applied_preset, active_preset, COALESCE((SELECT supports_presets FROM machines WHERE machines.id=hosts.machine_id),false), can_live_mode, mode_command_id, COALESCE(mode_command_mode,''), mode_command_status, mode_command_error, mode_command_requested_at, can_load_match,match_phase,match_paused,can_pause_match,can_resume_match,match_control_id,COALESCE(match_control_action,''),match_control_status,match_control_error,match_control_requested_at,COALESCE((SELECT supports_map_observation FROM machines WHERE machines.id=hosts.machine_id),false),reporter_source_hash,reporter_installed_hash,reporter_command_id,reporter_requested_hash,reporter_command_status,reporter_command_error,reporter_command_requested_at,COALESCE((SELECT supports_reporter_update FROM machines WHERE machines.id=hosts.machine_id),false),COALESCE((SELECT status FROM game_updates WHERE host_id=hosts.id),''),COALESCE((SELECT error FROM game_updates WHERE host_id=hosts.id),''),COALESCE((SELECT issued_at IS NOT NULL FROM game_updates WHERE host_id=hosts.id),false),COALESCE((SELECT supports_game_update FROM machines WHERE machines.id=hosts.machine_id),false),supports_match_series,game_build_installed,game_build_latest,game_build_checked_at,COALESCE((SELECT phase FROM server_restarts WHERE host_id=hosts.id),''),COALESCE((SELECT supports_restart AND driver='managed' AND last_seen>now()-interval '20 seconds' FROM machines WHERE machines.id=hosts.machine_id),false),allow_player_rooms,supports_manual_ready,workshop_maps,workshop_maps_seen,game_mode,max_players_setting,applied_settings_hash,COALESCE((SELECT supports_settings FROM machines WHERE machines.id=hosts.machine_id),false),EXISTS(SELECT 1 FROM server_password_changes WHERE host_id=hosts.id),workshop_map,COALESCE((SELECT supports_workshop FROM machines WHERE machines.id=hosts.machine_id),false),online_players,auto_update,COALESCE((SELECT restart_after AND status='pending' FROM game_updates WHERE host_id=hosts.id),false),empty_since,restart_daily_minute,scheduled_restart_at,skins_enabled,skins_desired_hash,skins_loaded_hash,skins_error,COALESCE((SELECT supports_skins FROM machines WHERE machines.id=hosts.machine_id),false)"
 
 func scan(row pgx.Row) (protocol.Host, error) {
 	var h protocol.Host
-	err := row.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.Map, &h.DesiredState, &h.ObservedState, &h.ActiveMap, &h.Driver, &h.Error, &h.LastSeen, &h.Revision, &h.MachineID, &h.Players, &h.MaxPlayers, &h.LogTail, &h.AccessStatus, &h.Removing, &h.CanRemove, &h.Whitelist, &h.WhitelistHash, &h.CanWhitelist, &h.Preset, &h.AppliedPreset, &h.ActivePreset, &h.CanPreset, &h.CanLiveMode, &h.ModeCommandID, &h.ModeCommandMode, &h.ModeCommandStatus, &h.ModeCommandError, &h.ModeCommandRequestedAt, &h.CanLoadMatch, &h.MatchPhase, &h.MatchPaused, &h.CanPauseMatch, &h.CanResumeMatch, &h.MatchControlID, &h.MatchControlAction, &h.MatchControlStatus, &h.MatchControlError, &h.MatchControlRequestedAt, &h.CanObserveMap, &h.ReporterSourceHash, &h.ReporterInstalledHash, &h.ReporterCommandID, &h.ReporterRequestedHash, &h.ReporterUpdateStatus, &h.ReporterUpdateError, &h.ReporterRequestedAt, &h.CanReporterUpdate, &h.GameUpdateStatus, &h.GameUpdateError, &h.GameUpdateIssued, &h.CanUpdateGame, &h.SupportsMatchSeries, &h.GameBuildInstalled, &h.GameBuildLatest, &h.GameBuildCheckedAt, &h.RestartPhase, &h.CanRestart, &h.AllowPlayerRooms, &h.SupportsManualReady, &h.WorkshopMaps, &h.WorkshopMapsSeen)
+	err := row.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.Map, &h.DesiredState, &h.ObservedState, &h.ActiveMap, &h.Driver, &h.Error, &h.LastSeen, &h.Revision, &h.MachineID, &h.Players, &h.MaxPlayers, &h.LogTail, &h.AccessStatus, &h.Removing, &h.CanRemove, &h.Whitelist, &h.WhitelistHash, &h.CanWhitelist, &h.Preset, &h.AppliedPreset, &h.ActivePreset, &h.CanPreset, &h.CanLiveMode, &h.ModeCommandID, &h.ModeCommandMode, &h.ModeCommandStatus, &h.ModeCommandError, &h.ModeCommandRequestedAt, &h.CanLoadMatch, &h.MatchPhase, &h.MatchPaused, &h.CanPauseMatch, &h.CanResumeMatch, &h.MatchControlID, &h.MatchControlAction, &h.MatchControlStatus, &h.MatchControlError, &h.MatchControlRequestedAt, &h.CanObserveMap, &h.ReporterSourceHash, &h.ReporterInstalledHash, &h.ReporterCommandID, &h.ReporterRequestedHash, &h.ReporterUpdateStatus, &h.ReporterUpdateError, &h.ReporterRequestedAt, &h.CanReporterUpdate, &h.GameUpdateStatus, &h.GameUpdateError, &h.GameUpdateIssued, &h.CanUpdateGame, &h.SupportsMatchSeries, &h.GameBuildInstalled, &h.GameBuildLatest, &h.GameBuildCheckedAt, &h.RestartPhase, &h.CanRestart, &h.AllowPlayerRooms, &h.SupportsManualReady, &h.WorkshopMaps, &h.WorkshopMapsSeen, &h.Settings.GameMode, &h.Settings.MaxPlayers, &h.AppliedSettingsHash, &h.CanSettings, &h.PasswordChangePending, &h.Settings.WorkshopMap, &h.CanWorkshop, &h.PlayerNames, &h.AutoUpdate, &h.GameUpdateRestart, &h.EmptySince, &h.RestartDailyMinute, &h.ScheduledRestartAt, &h.Skins.Enabled, &h.SkinsDesiredHash, &h.SkinsLoadedHash, &h.Skins.Error, &h.CanSkins)
 	h.Project(time.Now())
 	return h, err
 }
@@ -195,9 +223,17 @@ func lockHost(ctx context.Context, tx pgx.Tx, id string) (protocol.Host, error) 
 	}
 	return scan(tx.QueryRow(ctx, "SELECT "+columns+" FROM hosts WHERE id=$1 AND removed_at IS NULL", id))
 }
-func (a *API) workspace(ctx context.Context) (protocol.Workspace, error) {
+func (a *API) workspace(ctx context.Context) (state protocol.Workspace, err error) {
+	err = a.withSnapshot(ctx, func(ctx context.Context) error {
+		state, err = a.readWorkspace(ctx)
+		return err
+	})
+	return state, err
+}
+
+func (a *API) readWorkspace(ctx context.Context) (protocol.Workspace, error) {
 	capturedAt := time.Now().UTC()
-	rows, err := a.DB.Query(ctx, "SELECT "+columns+" FROM hosts WHERE removed_at IS NULL ORDER BY created_at, id")
+	rows, err := a.q(ctx).Query(ctx, "SELECT "+columns+" FROM hosts WHERE removed_at IS NULL ORDER BY created_at, id")
 	if err != nil {
 		return protocol.Workspace{}, err
 	}
@@ -242,12 +278,14 @@ func (a *API) workspace(ctx context.Context) (protocol.Workspace, error) {
 		hosts[i].Actions.StopAndUpdate = hosts[i].Actions.StopAndUpdate && !openRooms[hosts[i].ID]
 	}
 	hostByID := make(map[string]protocol.Host, len(hosts))
-	for _, host := range hosts { hostByID[host.ID] = host }
+	for _, host := range hosts {
+		hostByID[host.ID] = host
+	}
 	for i := range matches {
 		host, found := hostByID[matches[i].HostID]
 		matches[i].CanReopen = matches[i].CanReopen && found && host.Actions.OpenMatch && hostHasMap(host, matches[i].Map)
 	}
-	rows, err = a.DB.Query(ctx, `SELECT steam_id, game_name FROM players ORDER BY lower(game_name), steam_id`)
+	rows, err = a.q(ctx).Query(ctx, `SELECT steam_id, game_name FROM players ORDER BY lower(game_name), steam_id`)
 	if err != nil {
 		return protocol.Workspace{}, err
 	}
@@ -263,7 +301,11 @@ func (a *API) workspace(ctx context.Context) (protocol.Workspace, error) {
 	if err := rows.Err(); err != nil {
 		return protocol.Workspace{}, err
 	}
-	return protocol.Workspace{CapturedAt: capturedAt.Format("2006-01-02T15:04:05.000000000Z"), Hosts: hosts, Matches: matches, Teams: teams, Tournaments: tournaments, Maps: protocol.Maps, Machines: machines, Presets: protocol.Presets, Players: players}, nil
+	profiles, err := a.serverProfiles(ctx)
+	if err != nil {
+		return protocol.Workspace{}, err
+	}
+	return protocol.Workspace{Version: snapshotVersion(ctx), CapturedAt: capturedAt.Format("2006-01-02T15:04:05.000000000Z"), Hosts: hosts, Matches: matches, Teams: teams, Tournaments: tournaments, Maps: protocol.Maps, Machines: machines, Presets: protocol.Presets, GameModes: protocol.GameModes, Profiles: profiles, Players: players}, nil
 }
 func (a *API) list(w http.ResponseWriter, r *http.Request) {
 	state, err := a.workspace(r.Context())
@@ -420,6 +462,11 @@ func (a *API) update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.DesiredState = *in.State
+		// An administrator's start or stop replaces a pending automatic restart.
+		if _, err = tx.Exec(r.Context(), `UPDATE game_updates SET restart_after=false WHERE host_id=$1 AND restart_after`, h.ID); err != nil {
+			internal(w, err)
+			return
+		}
 	}
 	_, err = tx.Exec(r.Context(), `UPDATE hosts SET map=$2,desired_state=$3,whitelist=$4,preset=$5,allow_player_rooms=$6,
 		mode_command_status=CASE WHEN $3='stopped' AND mode_command_status='pending' THEN 'cancelled' ELSE mode_command_status END,
@@ -450,7 +497,7 @@ func (a *API) update(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) heartbeat(w http.ResponseWriter, r *http.Request) {
 	var hash string
-	err := a.DB.QueryRow(r.Context(), "SELECT token_hash FROM hosts WHERE id=$1 AND machine_id IS NULL", r.PathValue("id")).Scan(&hash)
+	err := a.DB.QueryRow(r.Context(), "SELECT token_hash FROM hosts WHERE id=$1 AND machine_id IS NULL AND removed_at IS NULL", r.PathValue("id")).Scan(&hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 401, "Invalid agent credentials")
 		return
@@ -482,7 +529,7 @@ func (a *API) heartbeat(w http.ResponseWriter, r *http.Request) {
 	if in.WorkshopMaps != nil {
 		workshopMaps = *in.WorkshopMaps
 	}
-	err = tx.QueryRow(r.Context(), "UPDATE hosts SET observed_state=$2,active_map=$3,driver=$4,error=$5,players=$6,max_players=$7,log_tail=$8,access_status=$9,last_seen=now(),workshop_maps=$10,workshop_maps_seen=CASE WHEN $11::boolean THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND machine_id IS NULL RETURNING desired_state,map,port", r.PathValue("id"), in.State, in.ActiveMap, in.Driver, in.Error, in.Players, in.MaxPlayers, in.LogTail, in.AccessStatus, workshopMaps, in.WorkshopMaps != nil).Scan(&desired.State, &desired.Map, &desired.Port)
+	err = tx.QueryRow(r.Context(), "UPDATE hosts SET observed_state=$2,active_map=$3,driver=$4,error=$5,players=$6,max_players=$7,online_players=$12,log_tail=$8,access_status=$9,last_seen=now(),workshop_maps=$10,workshop_maps_seen=CASE WHEN $11::boolean THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND machine_id IS NULL AND removed_at IS NULL RETURNING desired_state,map,port", r.PathValue("id"), in.State, in.ActiveMap, in.Driver, in.Error, in.Players, in.MaxPlayers, in.LogTail, in.AccessStatus, workshopMaps, in.WorkshopMaps != nil, in.PlayerNames).Scan(&desired.State, &desired.Map, &desired.Port)
 	if err != nil {
 		internal(w, err)
 		return

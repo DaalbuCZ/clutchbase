@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -25,9 +26,12 @@ import (
 
 type Manager struct {
 	Root, UnitDir, SteamCMD string
-	PresetPlugin            string
-	Guard                   string
-	agentName               string
+	// Shared installs CS2 once per root and hardlinks it into each instance.
+	Shared       bool
+	PresetPlugin string
+	Guard        string
+	agentName    string
+	pluginStack  []pluginArchive // tests replace the pinned downloads
 }
 
 // Instance is private on-disk configuration; never return it through the API.
@@ -39,7 +43,39 @@ type Instance struct {
 	Password  string   `json:"password"`
 	GSLT      string   `json:"gslt,omitempty"`
 	Whitelist []string `json:"whitelist,omitempty"`
+	// GameMode and MaxPlayers are empty for instances created before dashboard settings.
+	GameMode   string `json:"gameMode,omitempty"`
+	MaxPlayers int    `json:"maxPlayers,omitempty"`
+	// WorkshopMap is a published file ID that replaces the startup map when set.
+	WorkshopMap string `json:"workshopMap,omitempty"`
+	// Hostname is the dashboard name shown in game; instances without one show Name.
+	Hostname string `json:"hostname,omitempty"`
 }
+
+// RecordsDemos is true for Match preset servers: GOTV runs so MatchZy can
+// record each map, and takes one extra slot so players keep theirs.
+func (in Instance) RecordsDemos() bool { return in.Preset == "match" }
+
+// launchSlots is the -maxplayers value, including the GOTV slot.
+func (in Instance) launchSlots() int {
+	slots := in.Settings().MaxPlayers
+	if in.RecordsDemos() && slots < protocol.MaxMaxPlayers {
+		slots++
+	}
+	return slots
+}
+
+// TVName is the GOTV client's name, left out of reported player names.
+const TVName = "Clutchbase TV"
+
+// DisplayName is the hostname written to server.cfg.
+func (in Instance) DisplayName() string {
+	if protocol.ValidHostname(in.Hostname) {
+		return in.Hostname
+	}
+	return in.Name
+}
+
 type Info struct {
 	Name  string `json:"name"`
 	Port  int    `json:"port"`
@@ -144,6 +180,9 @@ func (m *Manager) Load(name string) (Instance, error) {
 	}
 	if err := validateWhitelist(in.Whitelist); err != nil {
 		return in, err
+	}
+	if !in.Settings().Valid() {
+		return in, errors.New("invalid local instance configuration")
 	}
 	return in, nil
 }
@@ -284,6 +323,7 @@ func (m *Manager) Status(ctx context.Context, name string) protocol.Report {
 		return report
 	}
 	report.JoinPassword = in.Password
+	report.SettingsHash = in.Settings().Hash()
 	dir, _ := m.Dir(name)
 	unlock, err := lock(filepath.Join(dir, "operation.lock"))
 	if errors.Is(err, ErrBusy) {
@@ -373,7 +413,14 @@ func (m *Manager) Status(ctx context.Context, name string) protocol.Report {
 		if err != nil {
 			report.State = "starting"
 		} else {
+			if in.launchSlots() > in.Settings().MaxPlayers && info.MaxPlayers > 1 {
+				info.MaxPlayers-- // the GOTV slot
+			}
 			report.Players, report.MaxPlayers = &info.Players, &info.MaxPlayers
+			if names, err := gamequery.Players(ctx, in.Port); err == nil {
+				cleaned := protocol.CleanPlayerNames(slices.DeleteFunc(names, func(name string) bool { return name == TVName }))
+				report.PlayerNames = &cleaned
+			}
 			if protocol.ValidInstalledMap(info.Map) {
 				report.ActiveMap = info.Map
 			}
@@ -473,6 +520,11 @@ func (m *Manager) Install(ctx context.Context, name string, update bool) error {
 	if _, err := exec.LookPath(m.SteamCMD); err != nil {
 		return errors.New("SteamCMD not found; install it on the host or set --steamcmd")
 	}
+	if m.Shared {
+		if err := m.requireNoPrivateInstall(name); err != nil {
+			return err
+		}
+	}
 	if err = atomicWrite(filepath.Join(dir, "installing"), nil); err != nil {
 		return err
 	}
@@ -489,38 +541,25 @@ func (m *Manager) Install(ctx context.Context, name string, update bool) error {
 		return err
 	}
 	defer logFile.Close()
-	args := []string{"+force_install_dir", serverDir, "+login", "anonymous", "+app_update", "730"}
-	if !update {
-		args = append(args, "validate")
-	}
-	args = append(args, "+quit")
-	job, cancel := context.WithTimeout(ctx, 4*time.Hour)
-	defer cancel()
-	// SteamCMD also updates its own runtime; serialize its processes within a root.
-	unlockSteam, err := waitLock(job, filepath.Join(m.Root, "steamcmd.lock"))
-	if err != nil {
-		return err
-	}
-	defer unlockSteam()
-	cmd := exec.CommandContext(job, m.SteamCMD, args...)
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
+	if m.Shared {
+		if err = m.installShared(ctx, update, logFile); err != nil {
+			return err
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
-	cmd.WaitDelay = 5 * time.Second
-	if err = cmd.Run(); err != nil {
-		if job.Err() != nil {
-			return job.Err()
+		if err = m.linkShared(name); err != nil {
+			return err
 		}
-		return errors.New("SteamCMD failed; inspect the instance install.log")
-	}
-	if !gameFilesPresent(serverDir) {
-		return errors.New("SteamCMD did not produce the CS2 launcher and server binary; inspect install.log")
+	} else {
+		// SteamCMD replaces gameinfo.gi; keep the Metamod search path it had.
+		csgo := filepath.Join(serverDir, "game", "csgo")
+		old, _ := os.ReadFile(filepath.Join(csgo, "gameinfo.gi"))
+		if err = m.runSteamCMD(ctx, serverDir, !update, logFile); err != nil {
+			return err
+		}
+		if hasMetamod(old) {
+			if err = repairGameinfo(csgo); err != nil {
+				return err
+			}
+		}
 	}
 	if err = m.writeConfig(in, in.Map); err != nil {
 		return err
@@ -559,7 +598,11 @@ func (m *Manager) writeConfig(in Instance, mapName string) error {
 	if err := os.MkdirAll(cfgDir, 0700); err != nil {
 		return err
 	}
-	config := fmt.Sprintf("// Managed by Clutchbase.\nhostname \"%s\"\nsv_password \"%s\"\nsv_lan 0\ntv_enable 0\ntv_port %d\n", in.Name, in.Password, in.Port+2)
+	tv := "0"
+	if in.RecordsDemos() {
+		tv = "1\ntv_name \"" + TVName + "\""
+	}
+	config := fmt.Sprintf("// Managed by Clutchbase.\nhostname \"%s\"\nsv_password \"%s\"\nsv_lan 0\ntv_enable %s\ntv_port %d\n", in.DisplayName(), in.Password, tv, in.Port+2)
 	// CS2 resets game cvars on map load, then executes server.cfg. Keep map
 	// commands out of it so reapplying the private settings cannot reload the map.
 	if err := atomicWrite(filepath.Join(cfgDir, "server.cfg"), []byte(config)); err != nil {
@@ -569,7 +612,12 @@ func (m *Manager) writeConfig(in Instance, mapName string) error {
 	if in.GSLT != "" {
 		startup += "sv_setsteamaccount \"" + in.GSLT + "\"\n"
 	}
-	startup += "map " + mapName + "\n"
+	if in.WorkshopMap != "" && protocol.ValidWorkshopID(in.WorkshopMap) {
+		// CS2 downloads the published file through Steam and changes to it.
+		startup += "host_workshop_map " + in.WorkshopMap + "\n"
+	} else {
+		startup += "map " + mapName + "\n"
+	}
 	return atomicWrite(filepath.Join(cfgDir, "clutchbase.cfg"), []byte(startup))
 }
 func unitQuote(value string) string {
@@ -611,7 +659,8 @@ func (m *Manager) writeUnit(in Instance) error {
 		}
 		launch = unitQuote(strings.ReplaceAll(guard, "$", "$$")) + " --access-dir " + unitQuote(strings.ReplaceAll(m.accessDir(in.Name), "$", "$$")) + " -- " + launch
 	}
-	data := marker + "[Unit]\nDescription=Clutchbase CS2 " + in.Name + "\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=" + strings.ReplaceAll(serverDir, "%", "%%") + "\nExecStart=" + launch + " -dedicated -console -usercon -strictportbind -port " + strconv.Itoa(in.Port) + " -clientport " + strconv.Itoa(in.Port+1) + " +game_type 0 +game_mode 1 +exec clutchbase.cfg\nKillSignal=SIGINT\nTimeoutStopSec=20\nRestart=no\n\n[Install]\nWantedBy=default.target\n"
+	mode, _ := protocol.LookupGameMode(in.Settings().GameMode)
+	data := marker + "[Unit]\nDescription=Clutchbase CS2 " + in.Name + "\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=" + strings.ReplaceAll(serverDir, "%", "%%") + "\nExecStart=" + launch + " -dedicated -console -usercon -strictportbind -port " + strconv.Itoa(in.Port) + " -clientport " + strconv.Itoa(in.Port+1) + " -maxplayers " + strconv.Itoa(in.launchSlots()) + " +game_type " + strconv.Itoa(mode.GameType) + " +game_mode " + strconv.Itoa(mode.GameMode) + " +exec clutchbase.cfg\nKillSignal=SIGINT\nTimeoutStopSec=20\nRestart=no\n\n[Install]\nWantedBy=default.target\n"
 	return atomicWrite(path, []byte(data))
 }
 func (m *Manager) Start(ctx context.Context, name, mapName string) error {
@@ -645,6 +694,12 @@ func (m *Manager) Start(ctx context.Context, name, mapName string) error {
 	}
 	if state == "stopping" {
 		return errors.New("wait for the instance to stop")
+	}
+	if m.Shared && m.linkedShared(name) {
+		// Pick up a shared CS2 update made while this server was stopped.
+		if err = m.relinkIfChanged(name); err != nil {
+			return err
+		}
 	}
 	if err = m.writeConfig(in, mapName); err != nil {
 		return err

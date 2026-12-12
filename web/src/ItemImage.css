@@ -1,0 +1,18 @@
+.item-image { display: block; flex: none; object-fit: contain; border-radius: var(--radius); background: radial-gradient(circle at 50% 60%, var(--surface-3), var(--surface-2) 70%); }
+.item-image-md { width: 100%; aspect-ratio: 4 / 3; }
+.item-image-sm { width: 44px; height: 33px; }
+.item-image-missing { background: var(--surface-2); }
+.item-grid-wrap { margin: 0 0 14px; }
+.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item-tile { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 8px 9px; border: 1px solid var(--border); border-bottom: 2px solid var(--rarity, var(--border)); border-radius: var(--radius-lg); background: var(--surface); }
+.item-name { font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+.item-detail { color: var(--text-muted); font-size: 11px; }
+.item-badges { position: absolute; top: 6px; left: 6px; display: flex; gap: 3px; }
+.item-badge { padding: 1px 5px; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); font-size: 10px; }
+.item-badge-new { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.item-cell { display: flex; align-items: center; gap: 8px; }
+.item-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; max-height: 360px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.item-picker button { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; height: 100%; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font-size: 11px; line-height: 1.3; text-align: left; cursor: pointer; }
+.item-picker button:hover { border-color: var(--border-strong); }
+.item-picker button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.nav-badge { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 600; }
