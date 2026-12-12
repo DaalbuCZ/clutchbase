@@ -529,6 +529,15 @@ a time). The recent drops table shows thumbnails, and the Players page opens a
 player's drops and last read Steam items (`GET /api/players/{steamId}/items`,
 administrators only).
 
+Byttorrent deployment (2026-12-12): after a private `pg_dump` backup
+(`pre-ui-*.dump`), the app was rebuilt from commit 009fee1 and the agent
+binaries replaced; **Install plugins** then installed plugin 0.3.19 through the
+API (the stack was complete, so nothing was downloaded) and the server started
+verified with skins applied. On the host, a catalogue picture was fetched from
+Steam once and then served from the cache, an unknown path returned 404, and a
+player's 3 drops and 22 Steam items all had pictures. Drop announcements and
+loadout changes while playing have not been tried in a real game yet.
+
 Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
 byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
 migrations ran and the existing servers, players and admin credential were
