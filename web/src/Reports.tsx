@@ -23,7 +23,7 @@ export function Reports({ token, player = false }: { token?: string; player?: bo
     finally { setBusy(""); }
   }
   return <section className="match-rooms" aria-label={player ? "My reports" : "Reports"}>
-    {!player && <div className="page-heading"><h1>Reports</h1></div>}
+    {!player && <div className="page-heading"><h1>Match reports</h1></div>}
     {expired ? <p className="error" role="alert">Session expired. Sign in again.</p> : !snapshot ? <p role="status">Connecting to reports…</p> : <>
       {!online && <p role="status">Reconnecting… Showing the last received reports.</p>}
       {error && <p className="error" role="alert">{error}</p>}

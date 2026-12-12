@@ -35,6 +35,7 @@ import { JoinSteps, PlayerMatchTable, PlayerServerTable, joinSteps } from "./Pla
 import { Button, LinkButton } from "./ui";
 import { ArrowLeft, Play } from "lucide-react";
 import { PlayerSkins } from "./PlayerSkins";
+import { SideNav, navLabel, type NavGroup } from "./SideNav";
 import { entryStatusLabel, formatLabel, tournamentStatusLabel, tournamentStatusState } from "./tournamentLabels";
 import { TournamentTeams } from "./TournamentTeams";
 import "./PlayerExperience.css";
@@ -327,32 +328,40 @@ export function PlayerApp() {
     card?.focus();
     card?.scrollIntoView?.({ block: "center" });
   }, [shownView, selectedRoomID, matchFilter, !!selectedRoom]);
+  type PlayerView = (typeof playerViews)[number];
+  const playerNav: NavGroup<PlayerView>[] = [
+    { label: "Play", items: [
+      { id: "servers", label: "Servers", count: snapshot?.servers.length },
+      { id: "matches", label: "Matches", count: snapshot?.matches.length },
+      { id: "tournaments", label: "Tournaments", count: snapshot ? snapshot.tournaments?.length || 0 : undefined },
+      { id: "schedule", label: "Schedule" },
+    ] },
+    { label: "Results", items: [
+      { id: "history", label: "Match history" },
+      { id: "leaderboard", label: "Leaderboard" },
+      { id: "stats", label: "My statistics" },
+    ] },
+    { label: "You", items: [
+      { id: "skins", label: "Skins", badge: newDrops > 0 ? `${newDrops} new` : undefined },
+      { id: "teams", label: "My team", count: snapshot?.team?.members.length },
+      { id: "access", label: "Server access" },
+      { id: "reports", label: "Match reports" },
+      { id: "profile", label: "Profile" },
+    ] },
+  ];
+  // Signed-out visitors see the server list only.
+  const shownNav = identity?.steamId ? playerNav : playerNav.map((group) => ({ ...group, items: group.items.filter((item) => item.id === "servers") }));
   return (
     <div className="app-shell public-shell">
       <aside className="sidebar">
         <a className="brand" href="/play"><BrandMark /><span>clutchbase.</span></a>
-        <nav aria-label="Public pages">
-          <button className={`nav-item nav-button ${shownView === "servers" ? "selected" : ""}`} aria-current={shownView === "servers" ? "page" : undefined} onClick={() => setView("servers")}>Servers {snapshot && <span className="count">{snapshot.servers.length}</span>}</button>
-          {identity?.steamId && <>
-            <button className={`nav-item nav-button ${shownView === "matches" ? "selected" : ""}`} aria-current={shownView === "matches" ? "page" : undefined} onClick={() => setView("matches")}>Matches {snapshot && <span className="count">{snapshot.matches.length}</span>}</button>
-            <button className={`nav-item nav-button ${shownView === "tournaments" ? "selected" : ""}`} aria-current={shownView === "tournaments" ? "page" : undefined} onClick={() => setView("tournaments")}>Tournaments {snapshot && <span className="count">{snapshot.tournaments?.length || 0}</span>}</button>
-            <button className={`nav-item nav-button ${shownView === "teams" ? "selected" : ""}`} aria-current={shownView === "teams" ? "page" : undefined} onClick={() => setView("teams")}>My team {snapshot?.team && <span className="count">{snapshot.team.members.length}</span>}</button>
-            <button className={`nav-item nav-button ${shownView === "history" ? "selected" : ""}`} aria-current={shownView === "history" ? "page" : undefined} onClick={() => setView("history")}>Match history</button>
-            <button className={`nav-item nav-button ${shownView === "schedule" ? "selected" : ""}`} aria-current={shownView === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
-            <button className={`nav-item nav-button ${shownView === "stats" ? "selected" : ""}`} aria-current={shownView === "stats" ? "page" : undefined} onClick={() => setView("stats")}>My statistics</button>
-            <button className={`nav-item nav-button ${shownView === "leaderboard" ? "selected" : ""}`} aria-current={shownView === "leaderboard" ? "page" : undefined} onClick={() => setView("leaderboard")}>Leaderboard</button>
-            <button className={`nav-item nav-button ${shownView === "skins" ? "selected" : ""}`} aria-current={shownView === "skins" ? "page" : undefined} onClick={() => setView("skins")}>Skins{newDrops > 0 && <span className="nav-badge">{newDrops} new</span>}</button>
-            <button className={`nav-item nav-button ${shownView === "reports" ? "selected" : ""}`} aria-current={shownView === "reports" ? "page" : undefined} onClick={() => setView("reports")}>My reports</button>
-            <button className={`nav-item nav-button ${shownView === "access" ? "selected" : ""}`} aria-current={shownView === "access" ? "page" : undefined} onClick={() => setView("access")}>Access requests</button>
-            <button className={`nav-item nav-button ${shownView === "profile" ? "selected" : ""}`} aria-current={shownView === "profile" ? "page" : undefined} onClick={() => setView("profile")}>Profile</button>
-          </>}
-        </nav>
-        <a className="nav-item" href="/manage">Manage</a>
+        <SideNav label="Player pages" groups={shownNav} current={shownView} onSelect={setView} />
+        <a className="nav-item" href="/manage">Management</a>
         {identity?.steamId && <Button variant="ghost" className="logout" onClick={() => void signOut()}><LogOut aria-hidden="true" className="icon" />Sign out</Button>}
       </aside>
       <div className="workspace">
         <main className="content" id="play">
-          <div className="page-heading"><h1>{shownView === "servers" ? "Servers" : shownView === "matches" ? "Matches" : shownView === "tournaments" ? "Tournaments" : shownView === "schedule" ? "Schedule" : shownView === "teams" ? "My team" : shownView === "history" ? "Match history" : shownView === "stats" ? "My statistics" : shownView === "leaderboard" ? "Leaderboard" : shownView === "skins" ? "Skins" : shownView === "reports" ? "My reports" : shownView === "access" ? "Access requests" : "Profile"}</h1>{identity?.steamId && <span className="small muted">SteamID {identity.steamId}</span>}</div>
+          <div className="page-heading"><h1>{navLabel(playerNav, shownView)}</h1>{identity?.steamId && <span className="small muted">SteamID {identity.steamId}</span>}</div>
           {error && <p className="error banner" role="alert">{error}</p>}
           {notice && <p className="small muted" role="status">{notice}</p>}
           {profileNotice && <p className="small muted" role="status">{profileNotice}</p>}

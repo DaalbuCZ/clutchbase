@@ -33,6 +33,15 @@ Source: https://github.com/shobhit-pathak/MatchZy/blob/21c278070f9ef4eddcb0baf8f
 The management and public navigation remain in their sidebars. The sidebar can
 scroll on short screens; on narrow screens its page links use a scrollable grid
 so every page remains reachable without a horizontal navigation strip.
+Both sidebars group their pages by purpose through the shared `SideNav`
+component: the player site uses Play (Servers, Matches, Tournaments, Schedule),
+Results (Match history, Leaderboard, My statistics) and You (Skins, My team,
+Server access, Match reports, Profile); management uses Run (Overview, Servers,
+Matches), Compete (Tournaments, Schedule, Teams), Results (Match history,
+Leaderboard, Statistics, Match reports) and People (Players, Access requests,
+Skin drops). Each page title is the label of its menu item, so the menu and the
+heading never disagree. The links between the two sites are "Management" and
+"Player site".
 The public server list can be searched by name, map or address and filtered to
 the servers currently marked joinable by the live snapshot. Filters are local
 display choices and do not override the server's join action or access rules.

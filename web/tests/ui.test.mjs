@@ -1817,6 +1817,44 @@ test('player skins offer match drops in the loadout and mark new drops seen', as
   } finally { await ui.finish(); }
 });
 
+test('menus are grouped by purpose and every page is titled like its menu item', async () => {
+  const menu = (label) => [...document.querySelectorAll(`nav[aria-label="${label}"] [role="group"]`)].map((group) => `${group.getAttribute('aria-label')}: ${[...group.querySelectorAll('button')].map((item) => item.firstChild.textContent).join(', ')}`);
+  let ui = await page('/play#servers', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: null, steamEnabled: true, gameName: '' });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    assert.deepEqual(menu('Player pages'), ['Play: Servers']);
+  } finally { await ui.finish(); }
+  ui = await page('/play#servers', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/drops/new') return response({ count: 0 });
+    if (url === '/api/player/access-requests') return response([]);
+    return response({ servers: [], matches: [], tournaments: [] });
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    assert.deepEqual(menu('Player pages'), ['Play: Servers, Matches, Tournaments, Schedule', 'Results: Match history, Leaderboard, My statistics', 'You: Skins, My team, Server access, Match reports, Profile']);
+    await act(async () => button('Server access').click());
+    assert.equal(document.querySelector('main h1').textContent, 'Server access');
+  } finally { await ui.finish(); }
+  ui = await page('/manage', async (url) => response(url.startsWith('/api/access-requests') ? [] : {}));
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-12T10:00:00Z', hosts: [], machines: [], matches: [], players: [], maps: [], presets: [], tournaments: [], teams: [] }); });
+    assert.deepEqual(menu('Management pages'), ['Run: Overview, Servers, Matches', 'Compete: Tournaments, Schedule, Teams', 'Results: Match history, Leaderboard, Statistics, Match reports', 'People: Players, Access requests, Skin drops']);
+    for (const label of ['Overview', 'Servers', 'Matches', 'Tournaments', 'Schedule', 'Teams', 'Match history', 'Statistics', 'Leaderboard', 'Match reports', 'Players', 'Access requests', 'Skin drops']) {
+      await act(async () => [...document.querySelectorAll('nav[aria-label="Management pages"] button')].find((item) => item.firstChild.textContent === label).click());
+      await act(async () => {});
+      assert.equal(document.querySelector('main h1').textContent, label);
+    }
+  } finally { await ui.finish(); }
+});
+
 test('the Skins navigation shows how many drops are new', async () => {
   const ui = await page('/play#servers', async (url) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
@@ -1955,12 +1993,12 @@ test('participants can report a match and follow the private review status', asy
     await ui.render();
     const main = ui.sockets[0];
     await act(async () => { main.open(); main.snapshot({ capturedAt: '2026-11-17T10:00:00Z', servers: [], tournaments: [], matches: [{ id: 'room', hostId: 'host', title: 'Friday', hostName: 'Friends', map: 'de_mirage', status: 'open', players: 1, playersPerSide: 1, ctPlayers: 1, tPlayers: 0, ready: 0, participants: [], joined: true, myReady: false, mySide: 'ct', actions: { report: true }, resultCT: null, resultT: null, reportedCT: null, reportedT: null }] }); });
-    assert.ok(document.querySelector('aside').contains(button('My reports')));
+    assert.ok(document.querySelector('aside').contains(button('Match reports')));
     const form = document.querySelector('.match-report-form');
     form.querySelector('textarea').value = 'There was a problem';
     await act(async () => form.dispatchEvent(new ui.window.Event('submit', { bubbles: true, cancelable: true })));
     assert.deepEqual(calls, [{ description: 'There was a problem' }]);
-    await act(async () => button('My reports').click());
+    await act(async () => button('Match reports').click());
     const reports = ui.sockets.at(-1);
     assert.equal(reports.url.searchParams.get('view'), 'player-reports');
     await act(async () => { reports.open(); reports.snapshot({ capturedAt: '2026-11-17T10:00:01Z', truncated: false, reports: [{ id: 'r', matchId: 'room', matchTitle: 'Friday', hostName: 'Friends', description: 'There was a problem', status: 'open', revision: 1, createdAt: '2026-11-17T10:00:00Z' }] }); });

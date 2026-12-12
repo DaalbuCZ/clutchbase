@@ -25,6 +25,7 @@ import { MatchTable } from "./MatchTable";
 import { ServerSettings } from "./ServerSettings";
 import { ServerProfiles } from "./ServerProfiles";
 import { ServerName } from "./ServerName";
+import { SideNav, type NavGroup } from "./SideNav";
 import { PlayerScore } from "./PlayerScore";
 import { PlayerDirectory } from "./PlayerDirectory";
 import { loadBlockerLabels } from "./LoadBlockers";
@@ -673,6 +674,29 @@ function ManagementApp() {
   const waitingMatches = matches.filter((match) => match.status === "open" && match.loadStatus === "" && !match.canLoad);
   const requiresAttention = attentionHosts.length + disconnectedMachines.length;
 
+  const managementNav: NavGroup<(typeof managementViews)[number]>[] = [
+    { label: "Run", items: [
+      { id: "overview", label: "Overview" },
+      { id: "servers", label: "Servers", count: hosts.length },
+      { id: "matches", label: "Matches", count: matches.length },
+    ] },
+    { label: "Compete", items: [
+      { id: "tournaments", label: "Tournaments", count: snapshot?.tournaments?.length || 0 },
+      { id: "schedule", label: "Schedule" },
+      { id: "teams", label: "Teams", count: snapshot?.teams?.length || 0 },
+    ] },
+    { label: "Results", items: [
+      { id: "history", label: "Match history" },
+      { id: "leaderboard", label: "Leaderboard" },
+      { id: "stats", label: "Statistics" },
+      { id: "reports", label: "Match reports" },
+    ] },
+    { label: "People", items: [
+      { id: "players", label: "Players", count: players.length },
+      { id: "access-requests", label: "Access requests" },
+      { id: "skin-drops", label: "Skin drops" },
+    ] },
+  ];
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -682,23 +706,8 @@ function ManagementApp() {
             clutchbase<span className="brand-dot">.</span>
           </span>
         </a>
-        <nav aria-label="Management pages">
-          <button className={`nav-item nav-button ${view === "overview" ? "selected" : ""}`} aria-current={view === "overview" ? "page" : undefined} onClick={() => setView("overview")}>Overview</button>
-          <button className={`nav-item nav-button ${view === "servers" ? "selected" : ""}`} aria-current={view === "servers" ? "page" : undefined} onClick={() => setView("servers")}>Servers <span className="count">{hosts.length}</span></button>
-          <button className={`nav-item nav-button ${view === "matches" ? "selected" : ""}`} aria-current={view === "matches" ? "page" : undefined} onClick={() => setView("matches")}>Matches <span className="count">{matches.length}</span></button>
-          <button className={`nav-item nav-button ${view === "tournaments" ? "selected" : ""}`} aria-current={view === "tournaments" ? "page" : undefined} onClick={() => setView("tournaments")}>Tournaments <span className="count">{snapshot?.tournaments?.length || 0}</span></button>
-          <button className={`nav-item nav-button ${view === "players" ? "selected" : ""}`} aria-current={view === "players" ? "page" : undefined} onClick={() => setView("players")}>Players <span className="count">{players.length}</span></button>
-          <button className={`nav-item nav-button ${view === "teams" ? "selected" : ""}`} aria-current={view === "teams" ? "page" : undefined} onClick={() => setView("teams")}>Teams <span className="count">{snapshot?.teams?.length || 0}</span></button>
-          <div className="nav-divider" role="separator" />
-          <button className={`nav-item nav-button ${view === "history" ? "selected" : ""}`} aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>Match history</button>
-          <button className={`nav-item nav-button ${view === "stats" ? "selected" : ""}`} aria-current={view === "stats" ? "page" : undefined} onClick={() => setView("stats")}>Statistics</button>
-          <button className={`nav-item nav-button ${view === "leaderboard" ? "selected" : ""}`} aria-current={view === "leaderboard" ? "page" : undefined} onClick={() => setView("leaderboard")}>Leaderboard</button>
-          <button className={`nav-item nav-button ${view === "schedule" ? "selected" : ""}`} aria-current={view === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
-          <button className={`nav-item nav-button ${view === "reports" ? "selected" : ""}`} aria-current={view === "reports" ? "page" : undefined} onClick={() => setView("reports")}>Reports</button>
-          <button className={`nav-item nav-button ${view === "access-requests" ? "selected" : ""}`} aria-current={view === "access-requests" ? "page" : undefined} onClick={() => setView("access-requests")}>Access requests</button>
-          <button className={`nav-item nav-button ${view === "skin-drops" ? "selected" : ""}`} aria-current={view === "skin-drops" ? "page" : undefined} onClick={() => setView("skin-drops")}>Skin drops</button>
-        </nav>
-        <a className="nav-item" href="/play">Player view</a>
+        <SideNav label="Management pages" groups={managementNav} current={view} onSelect={setView} />
+        <a className="nav-item" href="/play">Player site</a>
         <Button variant="ghost" className="logout" onClick={signOut}>Sign out</Button>
       </aside>
       <div className="workspace">
@@ -706,7 +715,7 @@ function ManagementApp() {
           {error && <div className="error banner" role="alert">{error}</div>}
           {view === "overview" && <section className="control-overview" aria-labelledby="overview-heading">
             <div className="page-heading">
-              <div><h1 id="overview-heading">Control room</h1><p className="small muted">{live ? "Live status from the server" : "Reconnecting to server state…"}{snapshot && ` · Updated ${new Date(snapshot.capturedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p></div>
+              <div><h1 id="overview-heading">Overview</h1><p className="small muted">{live ? "Live status from the server" : "Reconnecting to server state…"}{snapshot && ` · Updated ${new Date(snapshot.capturedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p></div>
               <div className="heading-actions"><Button variant="secondary" disabled={loading || unavailable} onClick={() => setAdding("machine")}>Connect machine</Button><Button variant="primary" disabled={loading || unavailable || !machines.some((machine) => machine.createServer)} onClick={() => setAdding("server")}><Plus aria-hidden="true" className="icon" />Create server</Button></div>
             </div>
             <div className="overview-metrics" aria-label="Current server state">
