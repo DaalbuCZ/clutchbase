@@ -451,6 +451,17 @@ same weapon, knife or glove type, or agent while keeping its ID, so a loadout
 choice follows it. The server skin set already includes drops, so gifts apply
 in game like Steam items.
 
+First real game test (2026-12-11/12): the user joined the byttorrent server
+(now on port 27015) and confirmed that gun skins and knives apply in game.
+Gloves did not show: the log reported that the engine could not resolve the
+state change marked on `m_EconGloves` as a whole (offset 4912), so the glove
+fields never reached the client. Plugin 0.3.18 marks each networked field of
+the glove item (definition index, item ID halves, account, initialized and both
+attribute lists) at its offset inside the pawn, plus `m_nEconGlovesChanged`;
+this is deployed and awaits a game test. The chosen T agent had not been
+precached because the map had not changed since it was chosen; the 0.3.18
+restart loaded it, so agents also await a game test on the T side.
+
 Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
 byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
 migrations ran and the existing servers, players and admin credential were

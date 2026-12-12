@@ -16,7 +16,7 @@ namespace ClutchbaseAccess;
 public sealed class ClutchbaseAccess : BasePlugin
 {
     public override string ModuleName => "Clutchbase Access";
-    public override string ModuleVersion => "0.3.17";
+    public override string ModuleVersion => "0.3.18";
     public override string ModuleAuthor => "Clutchbase";
     public override string ModuleDescription => "Local runtime whitelist evidence; keeps password fallback.";
 
@@ -113,13 +113,24 @@ public sealed class ClutchbaseAccess : BasePlugin
             SetPaintAttributes(item, gloves);
             item.Initialized = true;
             pawn.EconGlovesChanged++;
-            Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_EconGloves");
-            Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_nEconGlovesChanged");
+            MarkGlovesChanged(pawn);
             // Hide the model's own gloves so the econ gloves show.
             pawn.AcceptInput("SetBodygroup", pawn, pawn, "default_gloves,1", 0);
         } catch (Exception ex) {
             skinsError = "Could not apply gloves: " + ex.Message;
         }
+    }
+
+    // The engine networks the glove item's fields, not the embedded item as a
+    // whole, so each changed field is marked at its offset inside the pawn.
+    private static void MarkGlovesChanged(CCSPlayerPawn pawn)
+    {
+        int gloves = CounterStrikeSharp.API.Modules.Memory.Schema.GetSchemaOffset("CCSPlayerPawn", "m_EconGloves");
+        foreach (string field in new[] { "m_iItemDefinitionIndex", "m_iItemIDHigh", "m_iItemIDLow", "m_iAccountID", "m_bInitialized" })
+            Utilities.SetStateChanged(pawn, "CEconItemView", field, gloves);
+        foreach (string list in new[] { "m_AttributeList", "m_NetworkedDynamicAttributes" })
+            Utilities.SetStateChanged(pawn, "CAttributeList", "m_Attributes", gloves + CounterStrikeSharp.API.Modules.Memory.Schema.GetSchemaOffset("CEconItemView", list));
+        Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_nEconGlovesChanged");
     }
 
     // A non-zero item ID makes clients render the item's paint.
