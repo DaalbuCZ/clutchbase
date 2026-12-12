@@ -471,6 +471,22 @@ this is deployed and awaits a game test. The chosen T agent had not been
 precached because the map had not changed since it was chosen; the 0.3.18
 restart loaded it, so agents also await a game test on the T side.
 
+In-game drop announcements and loadout refresh (implemented 2026-12-12, plugin
+0.3.19): the skin set carries the drops and gifts of the last ten minutes for
+its players (ID, drop time, SteamID, name, rarity, gift; at most 32; names
+without control characters, checked on both sides). They are left out of the
+skin set hash, so the applied-state check and older agents are unaffected; the
+agent rewrites skins.json when only the drops change. The plugin announces each
+drop once in chat in its rarity colour ("Alpha got ★ Karambit | Fade", or "was
+given" for a gift) when the player is on the server; the first file it loads
+after starting only records the drops it holds, so a restart does not repeat
+them. When a connected player's entry in the set changes, the plugin applies it
+at once if they are alive: agent (only if precached; otherwise the chat note
+says it shows after the next map change), gloves, and the knife and guns they
+carry, which are repainted in place. The player gets a "Loadout updated" chat
+line. Whether clients redraw a gun repainted in place is not yet verified; a
+newly bought or picked-up gun gets the finish in any case.
+
 Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
 byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
 migrations ran and the existing servers, players and admin credential were

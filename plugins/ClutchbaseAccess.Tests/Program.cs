@@ -234,6 +234,19 @@ try {
     Check(items.TryGloves(76561198154367261, false, out var sport) && sport.P == 10048 && !items.TryGloves(76561198154367261, true, out _));
     Check(items.TryAgent(76561198154367261, true, out var seal) && seal == "agents/models/ctm_st6/ctm_st6_variantj.vmdl" && !items.TryAgent(76561198154367261, false, out _));
     Check(items.AgentModels.SequenceEqual(new[] { "agents/models/ctm_st6/ctm_st6_variantj.vmdl" }));
+    // The same drop JSON the Go protocol test marshals; drops do not change a loadout.
+    const string drop = "{\"id\":4,\"at\":1765530000,\"steamId\":\"76561198154367261\",\"name\":\"★ Karambit | Doppler (Phase 2)\",\"rarity\":\"knife\",\"gift\":true}";
+    var announced = SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[" + itemsPlayer + "],\"drops\":[" + drop + "]}");
+    Check(announced.Drops.Count == 1 && announced.Drops[0] == new SkinDrop(4, 1765530000, "76561198154367261", "★ Karambit | Doppler (Phase 2)", "knife", true));
+    Check(items.Drops.Count == 0 && announced.SameFor(items, 76561198154367261) && SkinSet.Empty.SameFor(items, 76561198154367262));
+    Check(!items.SameFor(skinSet, 76561198154367261) && !SkinSet.Empty.SameFor(items, 76561198154367261));
+    foreach (string invalid in new[] {
+        drop.Replace("Karambit", "Karambit\\u0001"),
+        drop.Replace("\"knife\"", "\"legendary\""),
+        drop.Replace("\"id\":4", "\"id\":0"),
+        drop.Replace("76561198154367261", "7656119815436726") }) {
+        try { SkinSet.Parse("{\"hash\":\"" + skinsHash + "\",\"players\":[],\"drops\":[" + invalid + "]}"); throw new Exception("Invalid drop accepted: " + invalid); } catch (ArgumentException) { }
+    }
     Check(SkinSet.IsKnife("weapon_knife") && SkinSet.IsKnife("weapon_knife_t") && SkinSet.IsKnife("weapon_bayonet") && SkinSet.IsKnife("weapon_knife_karambit"));
     Check(!SkinSet.IsKnife("weapon_knifegg") && !SkinSet.IsKnife("weapon_taser") && !SkinSet.IsKnife("weapon_ak47"));
     foreach (string invalid in new[] {

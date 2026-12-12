@@ -16,7 +16,7 @@ namespace ClutchbaseAccess;
 public sealed class ClutchbaseAccess : BasePlugin
 {
     public override string ModuleName => "Clutchbase Access";
-    public override string ModuleVersion => "0.3.18";
+    public override string ModuleVersion => "0.3.19";
     public override string ModuleAuthor => "Clutchbase";
     public override string ModuleDescription => "Local runtime whitelist evidence; keeps password fallback.";
 
@@ -40,6 +40,8 @@ public sealed class ClutchbaseAccess : BasePlugin
     private string skinsStatus = "";
     private ulong nextItemId = 65578;
     private readonly HashSet<string> precachedAgents = new(StringComparer.Ordinal);
+    private bool skinsSeen;
+    private readonly HashSet<(long Id, long At)> seenDrops = new();
     private MemoryFunctionVoid<nint, string, float>? setAttribute;
 
     // CAttributeList::SetOrAddAttributeValueByName(list, name, value) in the
@@ -163,14 +165,69 @@ public sealed class ClutchbaseAccess : BasePlugin
             else if ((info.Length, info.LastWriteTimeUtc) != skinsStamp) {
                 skinsStamp = (info.Length, info.LastWriteTimeUtc);
                 if (info.Length > SkinSet.MaxFileBytes) throw new InvalidDataException("the file is too large");
+                var previous = skins;
                 skins = SkinSet.Parse(File.ReadAllText(path));
                 skinsError = "";
+                SkinsChanged(previous);
             }
         } catch (Exception ex) {
             skins = SkinSet.Empty;
             skinsError = "Could not load skins: " + ex.Message;
         }
         WriteSkinsStatus(File.Exists(path));
+    }
+
+    // Announces new drops and re-dresses players whose loadout changed. The
+    // first set loaded after the plugin starts only records its drops.
+    private void SkinsChanged(SkinSet previous)
+    {
+        bool first = !skinsSeen;
+        skinsSeen = true;
+        seenDrops.IntersectWith(skins.Drops.Select(d => (d.Id, d.At)));
+        foreach (var drop in skins.Drops)
+            if (seenDrops.Add((drop.Id, drop.At)) && !first) AnnounceDrop(drop);
+        if (first) return;
+        foreach (var player in Utilities.GetPlayers())
+            if (player.IsValid && !player.IsBot && !skins.SameFor(previous, player.SteamID)) RefreshLoadout(player);
+    }
+
+    private static void AnnounceDrop(SkinDrop drop)
+    {
+        var player = Utilities.GetPlayerFromSteamId(ulong.Parse(drop.SteamId, System.Globalization.CultureInfo.InvariantCulture));
+        if (player == null || !player.IsValid || player.IsBot) return;
+        string name = new(player.PlayerName.Where(c => !char.IsControl(c)).ToArray());
+        Server.PrintToChatAll($" {ChatColors.Green}Clutchbase{ChatColors.Default} · {name} {(drop.Gift ? "was given" : "got")} {RarityColor(drop.Rarity)}{drop.Name}");
+    }
+
+    private static char RarityColor(string rarity) => rarity switch {
+        "consumer" => ChatColors.Grey,
+        "industrial" => ChatColors.LightBlue,
+        "milspec" => ChatColors.Blue,
+        "restricted" => ChatColors.Purple,
+        "classified" or "agent" => ChatColors.Magenta,
+        "covert" => ChatColors.Red,
+        _ => ChatColors.Gold,
+    };
+
+    // A changed loadout applies to the living player now: agent, gloves, and
+    // the knife and guns they carry, which are repainted in place.
+    private void RefreshLoadout(CCSPlayerController player)
+    {
+        if (player.UserId is not int userId || (player.Team != CsTeam.CounterTerrorist && player.Team != CsTeam.Terrorist)) return;
+        var pawn = player.PlayerPawn.Value;
+        bool alive = pawn != null && pawn.IsValid && pawn.LifeState == (byte)LifeState_t.LIFE_ALIVE;
+        if (alive) {
+            DressPlayer(userId);
+            var weapons = pawn!.WeaponServices?.MyWeapons;
+            if (weapons != null)
+                foreach (var handle in weapons) {
+                    var weapon = handle.Value;
+                    if (weapon != null && weapon.IsValid) PaintWeapon((int)weapon.Index);
+                }
+        }
+        bool ct = player.Team == CsTeam.CounterTerrorist;
+        string agent = skins.TryAgent(player.SteamID, ct, out string model) && !precachedAgents.Contains(model) ? " The new agent appears after the next map change." : "";
+        player.PrintToChat($" {ChatColors.Green}Clutchbase{ChatColors.Default} · Loadout updated{(alive ? "" : "; it applies when you spawn")}.{agent}");
     }
 
     private void WriteSkinsStatus(bool enabled)

@@ -132,7 +132,34 @@ func serverSkinSet(ctx context.Context, tx pgx.Tx, whitelist []string) (protocol
 			set.Players = append(set.Players, player)
 		}
 	}
-	return set, rows.Err()
+	if err = rows.Err(); err != nil {
+		return set, err
+	}
+	set.Drops, err = recentDrops(ctx, tx, whitelist)
+	return set, err
+}
+
+// recentDrops are the drops and gifts of the last ten minutes, which a server
+// announces in chat when the player is on it.
+func recentDrops(ctx context.Context, tx pgx.Tx, whitelist []string) ([]protocol.SkinDrop, error) {
+	rows, err := tx.Query(ctx, `SELECT id,floor(extract(epoch FROM dropped_at))::bigint,steam_id,name,rarity,gifted FROM player_skin_drops
+		WHERE dropped_at>now()-interval '10 minutes' AND ($1::text[] IS NULL OR steam_id=ANY($1)) ORDER BY dropped_at DESC,id DESC LIMIT $2`, whitelist, protocol.MaxSkinDrops)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var drops []protocol.SkinDrop
+	for rows.Next() {
+		var d protocol.SkinDrop
+		if err = rows.Scan(&d.ID, &d.At, &d.SteamID, &d.Name, &d.Rarity, &d.Gift); err != nil {
+			return nil, err
+		}
+		if (&protocol.SkinSet{Drops: []protocol.SkinDrop{d}}).Valid() {
+			drops = append(drops, d)
+		}
+	}
+	slices.Reverse(drops)
+	return drops, rows.Err()
 }
 
 // cleanSkinsError keeps a plugin error printable and short.

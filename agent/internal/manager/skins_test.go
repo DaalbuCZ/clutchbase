@@ -34,6 +34,15 @@ func TestSkinsAreWrittenForThePluginAndRemovedWhenOff(t *testing.T) {
 	if err != nil || written.Hash != set.Hash() || len(written.Players) != 1 || written.Players[0].CT[0].Paint != 838 {
 		t.Fatalf("written: %+v %v", written, err)
 	}
+	// A new drop rewrites the file under the same loadout hash.
+	set.Drops = []protocol.SkinDrop{{ID: 1, At: 1765530000, SteamID: "76561198154367261", Name: "AWP | Dragon Lore", Rarity: "covert"}}
+	if err := m.SyncSkins("server", set); err != nil {
+		t.Fatal(err)
+	}
+	if written, err = readSkinsFile(path); err != nil || written.Hash != set.Hash() || len(written.Drops) != 1 || written.Drops[0].Name != "AWP | Dragon Lore" {
+		t.Fatalf("written: %+v %v", written, err)
+	}
+	set.Drops = nil
 	if m.SyncSkins("server", &protocol.SkinSet{Players: []protocol.PlayerSkins{{SteamID: "bad"}}}) == nil {
 		t.Fatal("accepted an invalid skin set")
 	}

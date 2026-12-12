@@ -7,11 +7,12 @@ public sealed record SkinPaint(int D, int P, int S, double W);
 public sealed record PlayerSkins(string SteamId, SkinPaint[]? Ct = null, SkinPaint[]? T = null,
     SkinPaint? CtKnife = null, SkinPaint? TKnife = null, SkinPaint? CtGloves = null, SkinPaint? TGloves = null,
     string? CtAgent = null, string? TAgent = null);
-public sealed record SkinsFile(string Hash, PlayerSkins[] Players);
+public sealed record SkinDrop(long Id, long At, string SteamId, string Name, string Rarity, bool Gift = false);
+public sealed record SkinsFile(string Hash, PlayerSkins[] Players, SkinDrop[]? Drops = null);
 
 /// The gun finishes, knife, gloves and agent the control plane chose for each
-/// player and team. The agent writes them to skins.json; an invalid file loads
-/// nothing.
+/// player and team, and recent drops to announce. The agent writes them to
+/// skins.json; an invalid file loads nothing.
 public sealed partial class SkinSet
 {
     public const long MaxFileBytes = 4 << 20;
@@ -20,14 +21,18 @@ public sealed partial class SkinSet
     private readonly Dictionary<(ulong SteamId, bool Ct), SkinPaint> knives = new();
     private readonly Dictionary<(ulong SteamId, bool Ct), SkinPaint> gloves = new();
     private readonly Dictionary<(ulong SteamId, bool Ct), string> agents = new();
+    private readonly Dictionary<ulong, string> entries = new();
     public string Hash { get; }
-    public static readonly SkinSet Empty = new("", []);
+    public IReadOnlyList<SkinDrop> Drops { get; }
+    public static readonly SkinSet Empty = new("", [], []);
 
-    private SkinSet(string hash, PlayerSkins[] players)
+    private SkinSet(string hash, PlayerSkins[] players, SkinDrop[] drops)
     {
         Hash = hash;
+        Drops = drops;
         foreach (var player in players) {
             ulong steam = ulong.Parse(player.SteamId, System.Globalization.CultureInfo.InvariantCulture);
+            entries[steam] = JsonSerializer.Serialize(player, Json);
             foreach (var paint in player.Ct ?? []) paints[(steam, true, paint.D)] = paint;
             foreach (var paint in player.T ?? []) paints[(steam, false, paint.D)] = paint;
             if (player.CtKnife != null) knives[(steam, true)] = player.CtKnife;
@@ -61,8 +66,21 @@ public sealed partial class SkinSet
                 !Valid(player.CtKnife, 0) || !Valid(player.TKnife, 0) || !Valid(player.CtGloves, 1) || !Valid(player.TGloves, 1) ||
                 !ValidAgent(player.CtAgent) || !ValidAgent(player.TAgent))
                 throw new ArgumentException("Invalid player skins");
-        return new SkinSet(file.Hash, file.Players);
+        var drops = file.Drops ?? [];
+        if (drops.Length > 32 || !drops.All(ValidDrop)) throw new ArgumentException("Invalid skin drops");
+        return new SkinSet(file.Hash, file.Players, drops);
     }
+
+    private static readonly HashSet<string> Rarities = ["consumer", "industrial", "milspec", "restricted", "classified", "covert", "knife", "gloves", "agent"];
+
+    // Names go into chat, so control characters, which colour chat text, are refused.
+    private static bool ValidDrop(SkinDrop? d) =>
+        d != null && d.Id > 0 && d.At > 0 && d.SteamId is { Length: 17 } && d.SteamId.All(char.IsAsciiDigit) && Rarities.Contains(d.Rarity ?? "") &&
+        d.Name is { Length: > 0 and <= 120 } && !d.Name.Any(char.IsControl);
+
+    /// Whether a player's knife, gloves, agent and gun finishes are the same in both sets.
+    public bool SameFor(SkinSet other, ulong steamId) =>
+        entries.TryGetValue(steamId, out var mine) == other.entries.TryGetValue(steamId, out var theirs) && mine == theirs;
 
     private static bool Valid(SkinPaint[]? paints) => paints == null || (paints.Length <= 64 && paints.All(p => Valid(p, 1)));
 

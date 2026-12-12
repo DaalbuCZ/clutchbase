@@ -371,4 +371,18 @@ func TestSpecialDropsAndGifts(t *testing.T) {
 		data, _ := json.Marshal(p)
 		t.Fatalf("player skins: %s", data)
 	}
+	// The three gifts are announced oldest first; the replaced knife once.
+	if len(set.Drops) != 3 || !set.Valid() || set.Drops[2].Name != "★ Butterfly Knife | Fade" || set.Drops[2].Rarity != "knife" || !set.Drops[2].Gift || set.Drops[2].SteamID != player {
+		t.Fatalf("drops: %+v", set.Drops)
+	}
+	if _, err = a.DB.Exec(ctx, `UPDATE player_skin_drops SET dropped_at=now()-interval '11 minutes' WHERE steam_id=$1`, player); err != nil {
+		t.Fatal(err)
+	}
+	if tx, err = a.DB.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if later, err := serverSkinSet(ctx, tx, []string{player}); err != nil || len(later.Drops) != 0 || later.Hash() != set.Hash() {
+		t.Fatalf("later: %+v %v", later.Drops, err)
+	}
 }

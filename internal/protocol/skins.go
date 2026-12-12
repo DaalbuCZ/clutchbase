@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"unicode"
+	"unicode/utf8"
 )
 
 // SkinPaint is the finish one weapon gets: item definition index, paint kit,
@@ -39,12 +41,39 @@ func (p PlayerSkins) Empty() bool {
 	return len(p.CT) == 0 && len(p.T) == 0 && p.CTKnife == nil && p.TKnife == nil && p.CTGloves == nil && p.TGloves == nil && p.CTAgent == "" && p.TAgent == ""
 }
 
-// SkinSet is every loadout a skin-enabled server applies, sorted by SteamID.
+// SkinSet is every loadout a skin-enabled server applies, sorted by SteamID,
+// and the recent drops and gifts the server announces in chat.
 type SkinSet struct {
 	Players []PlayerSkins `json:"players"`
+	Drops   []SkinDrop    `json:"drops,omitempty"`
 }
 
-const MaxSkinPlayers, MaxSkinsPerTeam = 128, 64
+// SkinDrop is a recent drop or gift. ID and At identify it, because a later
+// drop for the same weapon keeps the ID.
+type SkinDrop struct {
+	ID      int64  `json:"id"`
+	At      int64  `json:"at"`
+	SteamID string `json:"steamId"`
+	Name    string `json:"name"`
+	Rarity  string `json:"rarity"`
+	Gift    bool   `json:"gift,omitempty"`
+}
+
+const MaxSkinPlayers, MaxSkinsPerTeam, MaxSkinDrops = 128, 64, 32
+
+var dropRarities = map[string]bool{"consumer": true, "industrial": true, "milspec": true, "restricted": true, "classified": true, "covert": true, "knife": true, "gloves": true, "agent": true}
+
+func (d SkinDrop) valid() bool {
+	if d.ID < 1 || d.At < 1 || ValidateWhitelist([]string{d.SteamID}) != nil || !dropRarities[d.Rarity] || d.Name == "" || len(d.Name) > 120 || !utf8.ValidString(d.Name) {
+		return false
+	}
+	for _, r := range d.Name {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
 
 func (p SkinPaint) valid(minPaint int) bool {
 	return p.DefIndex >= 1 && p.DefIndex <= 65535 && p.Paint >= minPaint && p.Paint <= 99999 && p.Seed >= 0 && p.Seed <= 1000 && p.Wear >= 0 && p.Wear <= 1
@@ -81,15 +110,25 @@ func (s *SkinSet) Valid() bool {
 			return false
 		}
 	}
+	if len(s.Drops) > MaxSkinDrops {
+		return false
+	}
+	for _, d := range s.Drops {
+		if !d.valid() {
+			return false
+		}
+	}
 	return true
 }
 
-// Hash identifies a skin set; the plugin reports the hash it loaded.
+// Hash identifies the loadouts of a skin set; the plugin reports the hash it
+// loaded. Drops are announcements, not loadout, and are left out.
 func (s SkinSet) Hash() string {
-	if s.Players == nil {
-		s.Players = []PlayerSkins{}
+	players := s.Players
+	if players == nil {
+		players = []PlayerSkins{}
 	}
-	data, _ := json.Marshal(s)
+	data, _ := json.Marshal(SkinSet{Players: players})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

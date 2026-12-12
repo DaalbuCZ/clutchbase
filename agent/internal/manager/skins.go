@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -14,9 +15,11 @@ import (
 )
 
 // skinsFile is what the ClutchbaseAccess plugin reads; Hash identifies the set.
+// Drops are recent drops it announces in chat.
 type skinsFile struct {
 	Hash    string                 `json:"hash"`
 	Players []protocol.PlayerSkins `json:"players"`
+	Drops   []protocol.SkinDrop    `json:"drops,omitempty"`
 }
 
 const maxSkinsFile = 4 << 20
@@ -41,11 +44,11 @@ func (m *Manager) SyncSkins(name string, set *protocol.SkinSet) error {
 	if info, err := os.Stat(filepath.Dir(dir)); err != nil || !info.IsDir() {
 		return nil
 	}
-	want := skinsFile{Hash: set.Hash(), Players: set.Players}
+	want := skinsFile{Hash: set.Hash(), Players: set.Players, Drops: set.Drops}
 	if want.Players == nil {
 		want.Players = []protocol.PlayerSkins{}
 	}
-	if current, err := readSkinsFile(path); err == nil && current.Hash == want.Hash {
+	if current, err := readSkinsFile(path); err == nil && current.Hash == want.Hash && slices.Equal(current.Drops, want.Drops) {
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
