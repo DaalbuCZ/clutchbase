@@ -19,7 +19,7 @@ func TestFinishedResultsRetryUntilMatchingAcknowledgement(t *testing.T) {
 		t.Fatal(err)
 	}
 	team1, team2 := 2, 1
-	result := protocol.MatchResult{SetupID: "ABCDEFGHIJKLMNOPQRSTUVWX23", CT: 13, T: 9, Team1Score: &team1, Team2Score: &team2, Players: []protocol.ReportedPlayer{{SteamID: "76561198154367261", Kills: 10, Deaths: 5, Assists: 2}}}
+	result := protocol.MatchResult{SetupID: "ABCDEFGHIJKLMNOPQRSTUVWX23", CT: 13, T: 9, Team1Score: &team1, Team2Score: &team2, Players: []protocol.ReportedPlayer{{SteamID: "76561198154367261", Kills: 10, Deaths: 5, Assists: 2, Weapons: []protocol.WeaponStat{{Weapon: "ak47", Kills: 8, Damage: 900}, {Weapon: "deagle", Kills: 2, Damage: 210}}}}}
 	path := filepath.Join(dir, "result-finished-"+result.SetupID+".json")
 	wire := struct {
 		SetupID    string                    `json:"setupId"`
@@ -38,10 +38,10 @@ func TestFinishedResultsRetryUntilMatchingAcknowledgement(t *testing.T) {
 	if err := access.Read(path, &legacy); err != nil || legacy.Valid() {
 		t.Fatal("older agents could acknowledge an incomplete result")
 	}
-	if got := m.PendingMatchResult("server", false); got != nil {
+	if got := m.PendingMatchResult("server", false, false); got != nil {
 		t.Fatal("sent stats to an older API")
 	}
-	if got := m.PendingMatchResult("server", true); got == nil || !got.Equal(result) {
+	if got := m.PendingMatchResult("server", true, true); got == nil || !got.Equal(result) {
 		t.Fatalf("missing pending: %+v", got)
 	}
 	wrong := result
@@ -54,13 +54,13 @@ func TestFinishedResultsRetryUntilMatchingAcknowledgement(t *testing.T) {
 	if m.AcknowledgeMatchResult("server", wrong) == nil {
 		t.Fatal("accepted changed player stats")
 	}
-	if got := m.PendingMatchResult("server", true); got == nil || !got.Equal(result) {
+	if got := m.PendingMatchResult("server", true, true); got == nil || !got.Equal(result) {
 		t.Fatal("wrong acknowledgement lost result")
 	}
 	if err := m.AcknowledgeMatchResult("server", result); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.PendingMatchResult("server", true); got != nil {
+	if got := m.PendingMatchResult("server", true, true); got != nil {
 		t.Fatalf("delivered result replayed: %+v", got)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -69,8 +69,18 @@ func TestFinishedResultsRetryUntilMatchingAcknowledgement(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "result-ack-"+result.SetupID+".json")); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.PendingMatchResult("server", true); got == nil || !got.Equal(result) {
+	if got := m.PendingMatchResult("server", true, true); got == nil || !got.Equal(result) {
 		t.Fatal("lost acknowledgement did not retry")
+	}
+	stripped := m.PendingMatchResult("server", true, false)
+	if stripped == nil || !stripped.Equal(result.WithoutWeapons()) || stripped.Players[0].Weapons != nil {
+		t.Fatalf("sent weapon stats to an API without them: %+v", stripped)
+	}
+	if err := m.AcknowledgeMatchResult("server", *stripped); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.PendingMatchResult("server", true, true); got != nil {
+		t.Fatal("result acknowledged without weapon stats was replayed")
 	}
 	if m.AcknowledgeMatchResult("../bad", result) == nil {
 		t.Fatal("accepted invalid instance")

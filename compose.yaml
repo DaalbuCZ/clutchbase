@@ -22,6 +22,9 @@ services:
       CLUTCHBASE_LISTEN: :8080
       CLUTCHBASE_WEB_DIR: /app/web
       CLUTCHBASE_ORIGIN: ${CLUTCHBASE_ORIGIN:-http://127.0.0.1:8080}
+      CLUTCHBASE_DEMO_DIR: /app/demos
+    volumes:
+      - demos:/app/demos
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -29,3 +32,4 @@ services:
         condition: service_healthy
 volumes:
   postgres_data:
+  demos:

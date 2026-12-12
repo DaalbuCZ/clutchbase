@@ -71,7 +71,9 @@ func TestAutomaticResultIsScopedDurableAndIdempotent(t *testing.T) {
 	if _, err := a.DB.Exec(ctx, `UPDATE match_rooms SET status='open',reported_ct=NULL,reported_t=NULL,reported_at=NULL WHERE id='BCDEFGHIJKLMNOPQRSTUVWXY23'`); err != nil {
 		t.Fatal(err)
 	}
-	result := &protocol.MatchResult{SetupID: setup, CT: 13, T: 9, Players: []protocol.ReportedPlayer{{SteamID: steam, Kills: 12, Deaths: 7, Assists: 3}}}
+	result := &protocol.MatchResult{SetupID: setup, CT: 13, T: 9, Players: []protocol.ReportedPlayer{{SteamID: steam, Kills: 12, Deaths: 7, Assists: 3, Weapons: []protocol.WeaponStat{{Weapon: "ak47", Kills: 10, Damage: 1200}, {Weapon: "deagle", Kills: 2, Damage: 250}}}}}
+	defer func(old func(int) int) { dropRandom = old }(dropRandom)
+	dropRandom = func(int) int { return 0 }
 	report := protocol.MachineReport{Driver: "managed", Servers: []protocol.ServerReport{{ID: "server", Report: protocol.Report{Driver: "managed", State: "stopped", MatchResult: result}}}}
 	call := func(r protocol.MachineReport, secret string, want int) protocol.MachineDesired {
 		t.Helper()
@@ -118,6 +120,11 @@ func TestAutomaticResultIsScopedDurableAndIdempotent(t *testing.T) {
 	reply := call(report, token, 200)
 	if len(reply.Servers) != 1 || reply.Servers[0].ResultAck == nil || !reply.Servers[0].ResultAck.Equal(*result) {
 		t.Fatalf("ack: %+v", reply)
+	}
+	var weapons, drops int
+	var dropped string
+	if err := a.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM match_player_weapons WHERE steam_id=$1),(SELECT count(*) FROM player_skin_drops WHERE steam_id=$1),(SELECT weapon FROM player_skin_drops WHERE steam_id=$1)`, steam).Scan(&weapons, &drops, &dropped); err != nil || weapons != 2 || drops != 1 || dropped != "weapon_ak47" {
+		t.Fatalf("weapon stats %d, drops %d (%s): %v", weapons, drops, dropped, err)
 	}
 	rooms, err := a.matches(ctx)
 	if err != nil || len(rooms) != 1 || rooms[0].Status != "closed" || rooms[0].ReportedCT == nil || *rooms[0].ReportedCT != 13 || *rooms[0].ReportedT != 9 || *rooms[0].ResultCT != 15 || rooms[0].ResultRevision != 1 {

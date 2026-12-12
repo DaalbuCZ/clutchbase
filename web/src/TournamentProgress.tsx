@@ -1,4 +1,5 @@
 import type { Tournament } from "./api";
+import { Check } from "./ui";
 
 
 export function TournamentProgress({ tournament }: { tournament: Tournament }) {
@@ -25,7 +26,7 @@ export function TournamentProgress({ tournament }: { tournament: Tournament }) {
       const state = tournament.status === "complete" || index < stageIndex ? "complete" : index === stageIndex ? "current" : "upcoming";
       const stepLabel = tournament.status === "complete" ? "Complete" : state === "current" ? "Current" : state === "complete" ? "Complete" : "Next";
       return <li className={`tournament-progress-step is-${state}`} key={stage} aria-current={state === "current" ? "step" : undefined}>
-        <span className="tournament-step-marker" aria-hidden="true">{state === "complete" ? "✓" : index + 1}</span>
+        <span className="tournament-step-marker" aria-hidden="true">{state === "complete" ? <Check aria-hidden="true" className="icon" /> : index + 1}</span>
         <span><strong>{stage}</strong><small>{stepLabel}</small></span>
       </li>;
     })}</ol>

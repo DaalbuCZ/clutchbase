@@ -175,7 +175,15 @@ func (a *API) live(w http.ResponseWriter, r *http.Request) {
 			expires = identity.ExpiresAt
 			return wsjson.Write(readCtx, conn, page) == nil
 		}
-		state, err := a.workspace(readCtx)
+		var payload any
+		var state protocol.Workspace
+		var err error
+		if player {
+			payload, state, err = a.playerSnapshot(readCtx, identity.SteamID, identity.GameName)
+		} else {
+			state, err = a.workspace(readCtx)
+			payload = state
+		}
 		if err != nil {
 			return false
 		}
@@ -184,22 +192,6 @@ func (a *API) live(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		expires = nextExpiry(state, identity.ExpiresAt, time.Now())
-		var payload any = state
-		if player {
-			view := projectPlayer(state, identity.SteamID)
-			view.GameName = identity.GameName
-			view.Matches, err = a.playerMatches(readCtx, identity.SteamID)
-			if err != nil {
-				return false
-			}
-			a.projectPlayerRoomActions(&view, state, identity.SteamID)
-			view.Team, err = a.playerTeam(readCtx, identity.SteamID)
-			if err != nil {
-				return false
-			}
-			view.Tournaments = projectPlayerTournaments(state.Tournaments, identity.SteamID, view.Team)
-			payload = view
-		}
 		return wsjson.Write(readCtx, conn, payload) == nil
 	}
 	if !send() {

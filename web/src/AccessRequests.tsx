@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Checkbox, ErrorText, PageHeading, StatusBadge } from "./ui";
 import { APIError, request } from "./api";
 import type { AdminAccessRequest } from "./api";
 import { connectLive } from "./live";
+import { accessStatusLabel, accessStatusState } from "./accessRequestLabels";
+import "./AdminOperations.css";
+import "./MatchHistory.css";
 
-const statusLabel: Record<string, string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", revoked: "Revoked" };
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Something went wrong";
 
 export function AccessRequests({ token }: { token: string }) {
@@ -47,26 +50,29 @@ export function AccessRequests({ token }: { token: string }) {
   }
 
   return <section className="match-rooms access-requests" aria-labelledby="admin-access-requests-heading">
-    <div className="page-heading"><div><h1 id="admin-access-requests-heading">Access requests</h1><p className="small muted">Review player requests before granting server access.</p></div><button className="secondary" type="button" disabled={loading} onClick={() => void refresh()}>Refresh</button></div>
-    {error && <p className="error" role="alert">{error}</p>}
-    {loading && items.length === 0 ? <p role="status">Loading access requests…</p> : items.length === 0 ? <div className="empty"><p>No access requests.</p></div> : <div className="server-grid">{items.map((item) => <article className="server-card access-request-card" key={item.id}><div className="server-body"><div className="server-card-head"><div><h2>{item.hostName}</h2><p className="server-meta">{item.gameName || "Unnamed player"} · {item.steamId}</p></div><span className={`state-pill state-${item.status}`}>{statusLabel[item.status] || item.status}</span></div><p className="small muted">Revision {item.revision}</p>{item.blocker && <p className="small muted" role="status">{item.blocker}</p>}
+    <PageHeading id="admin-access-requests-heading" title="Access requests"><Button variant="secondary" type="button" disabled={loading} onClick={() => void refresh()}>Refresh</Button></PageHeading>
+    <ErrorText>{error}</ErrorText>
+    {loading && items.length === 0 ? <p role="status">Loading access requests…</p> : items.length === 0 ? <div className="empty"><p>No access requests.</p></div> : <div className="history-cards">{items.map((item) => <article className="history-card report-row access-request-row" key={item.id}>
+      <header className="history-card-heading"><h3>{item.gameName || "Unnamed player"}</h3><p className="small muted">{item.hostName} · <span className="mono">{item.steamId}</span></p></header>
+      <div className="report-state"><StatusBadge state={accessStatusState[item.status] || ""}>{accessStatusLabel[item.status] || item.status}</StatusBadge></div>
+      {item.blocker && <p className="small muted" role="status">{item.blocker}</p>}
       {item.status === "pending" && <div className="heading-actions">{confirm?.id === item.id ? (() => {
         const changed = confirm.revision !== item.revision || confirm.requiresWhitelistEnable !== item.requiresWhitelistEnable;
         const needsWhitelistConfirmation = confirm.action === "approve" && confirm.requiresWhitelistEnable;
         const valid = !changed && (confirm.action === "reject" || item.canApprove) && (!needsWhitelistConfirmation || enableWhitelistConfirmed);
         return <>
-          {changed && <span className="small error" role="alert">Request changed. Close this confirmation and review it.</span>}
+          {changed && <ErrorText small>Request changed. Close this confirmation and review it.</ErrorText>}
           {needsWhitelistConfirmation && <div className="access-request-warning">
             <p className="small"><strong>Approval will enable whitelist enforcement.</strong> Other players who use only the password and are not on the roster will lose access.</p>
-            <label><input type="checkbox" checked={enableWhitelistConfirmed} disabled={!live || changed || busy === item.id} onChange={(event) => setEnableWhitelistConfirmed(event.target.checked)} /> I understand that approving this request enables the whitelist and removes password-only access for players not on the roster.</label>
+            <Checkbox checked={enableWhitelistConfirmed} disabled={!live || changed || busy === item.id} onChange={(event) => setEnableWhitelistConfirmed(event.target.checked)}>I understand that approving this request enables the whitelist and removes password-only access for players not on the roster.</Checkbox>
           </div>}
-          {!changed && confirm.action === "approve" && !item.canApprove && <span className="small error" role="alert">This request cannot be approved in the current server state.</span>}
+          {!changed && confirm.action === "approve" && !item.canApprove && <ErrorText small>This request cannot be approved in the current server state.</ErrorText>}
           <span className="small">Confirm {confirm.action}?</span>
-          <button className="primary" disabled={!live || !valid || busy === item.id} onClick={() => void mutate(item, confirm.action, needsWhitelistConfirmation)}>{busy === item.id ? "Saving…" : `Confirm ${confirm.action}`}</button>
-          <button className="secondary" disabled={busy === item.id} onClick={() => setConfirm(null)}>Cancel</button>
+          <Button variant="primary" disabled={!live || !valid || busy === item.id} onClick={() => void mutate(item, confirm.action, needsWhitelistConfirmation)}>{busy === item.id ? "Saving…" : `Confirm ${confirm.action}`}</Button>
+          <Button variant="secondary" disabled={busy === item.id} onClick={() => setConfirm(null)}>Cancel</Button>
         </>;
-      })() : <><button className="primary" disabled={!live || !item.canApprove || !!busy} onClick={() => setConfirm({ id: item.id, action: "approve", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Approve</button><button className="secondary" disabled={!live || !!busy} onClick={() => setConfirm({ id: item.id, action: "reject", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Reject</button></>}</div>}
-    </div></article>)}</div>}
+      })() : <><Button variant="primary" disabled={!live || !item.canApprove || !!busy} onClick={() => setConfirm({ id: item.id, action: "approve", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Approve</Button><Button variant="secondary" disabled={!live || !!busy} onClick={() => setConfirm({ id: item.id, action: "reject", revision: item.revision, requiresWhitelistEnable: item.requiresWhitelistEnable })}>Reject</Button></>}</div>}
+    </article>)}</div>}
     <p className="small muted">{live ? "Live updates connected" : "Live updates unavailable; use Refresh"}{lastLoaded && ` · Last loaded ${new Date(lastLoaded).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</p>
   </section>;
 }

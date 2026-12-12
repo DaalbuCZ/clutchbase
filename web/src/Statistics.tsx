@@ -1,3 +1,4 @@
+import { ErrorText } from "./ui";
 import { useEffect, useState } from "react";
 import { connectLive } from "./live";
 import "./Statistics.css";
@@ -12,7 +13,7 @@ export function Statistics({ token, player = false }: { token?: string; player?:
   useEffect(() => connectLive<StatisticsSnapshot>(player ? "player-stats" : "stats", token,
     (next) => setSnapshot((old) => !old || next.capturedAt >= old.capturedAt ? next : old), setOnline, () => setExpired(true)), [player, token]);
   const heading = player ? <h2 id="stats-heading" className="visually-hidden">My statistics</h2> : <h1 id="stats-heading">Statistics</h1>;
-  if (expired) return <section className="statistics" aria-labelledby="stats-heading">{heading}<p className="error" role="alert">Session expired. Sign in again.</p></section>;
+  if (expired) return <section className="statistics" aria-labelledby="stats-heading">{heading}<ErrorText>Session expired. Sign in again.</ErrorText></section>;
   if (!snapshot) return <section className="statistics" aria-labelledby="stats-heading">{heading}<p role="status">{online ? "Loading statistics…" : "Connecting to statistics…"}</p></section>;
   const totals = snapshot.players.reduce((t, p) => ({ rooms: t.rooms + p.rooms, wins: t.wins + p.wins, losses: t.losses + p.losses, draws: t.draws + p.draws }), { rooms: 0, wins: 0, losses: 0, draws: 0 });
   return <section className="statistics" aria-labelledby="stats-heading">

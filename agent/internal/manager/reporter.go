@@ -74,6 +74,9 @@ func (m *Manager) ReporterStatus(name string) (ReporterInfo, error) {
 	return info, nil
 }
 
+// UpdateReporter installs the staged Clutchbase Access plugin on a stopped
+// server, first downloading whatever part of the pinned plugin stack is
+// missing and repairing the Metamod search path.
 func (m *Manager) UpdateReporter(ctx context.Context, name, expected string) error {
 	if !protocol.ValidReporterHash(expected) {
 		return errors.New("invalid staged reporter fingerprint")
@@ -103,19 +106,26 @@ func (m *Manager) UpdateReporter(ctx context.Context, name, expected string) err
 	if !m.installed(name) {
 		return errors.New("install the server before updating the reporter")
 	}
+	_, _, installed, _ := readReporterBundle(m.presetPluginDir(name))
+	var data []byte
+	var versions map[string][]byte
+	if installed != expected {
+		var source string
+		if data, versions, source, err = readReporterBundle(m.PresetPlugin); err != nil {
+			return err
+		}
+		if source != expected {
+			return errors.New("the staged reporter changed; refresh and try again")
+		}
+	}
+	if err = m.installPluginStack(ctx, name); err != nil {
+		return err
+	}
 	if err = m.checkWhitelistFiles(in, false); err != nil {
 		return errors.New("the existing plugin stack is not ready")
 	}
-	_, _, installed, _ := readReporterBundle(m.presetPluginDir(name))
 	if installed == expected {
 		return nil
-	}
-	data, versions, source, err := readReporterBundle(m.PresetPlugin)
-	if err != nil {
-		return err
-	}
-	if source != expected {
-		return errors.New("the staged reporter changed; refresh and try again")
 	}
 	if err = m.writeReporterBundle(name, data, versions); err != nil {
 		return errors.New("could not install the staged reporter")

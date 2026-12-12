@@ -35,39 +35,59 @@ func ValidReporterHash(hash string) bool {
 }
 
 type Host struct {
-	AvailableMaps           []string          `json:"availableMaps"`
-	WorkshopMaps            []string          `json:"-"`
-	WorkshopMapsSeen        *time.Time        `json:"-"`
-	RestartPhase            string            `json:"restartPhase"`
-	CanRestart              bool              `json:"restartSupported"`
-	Preset                  *string           `json:"preset"`
-	AppliedPreset           *string           `json:"-"`
-	ActivePreset            string            `json:"activePreset"`
-	PresetApplied           bool              `json:"presetApplied"`
-	PresetStatus            string            `json:"presetStatus"`
-	ModeCommandMode         string            `json:"modeCommandMode"`
-	ModeCommandStatus       string            `json:"modeCommandStatus"`
-	ModeCommandError        string            `json:"modeCommandError"`
-	ModeCommandID           string            `json:"-"`
-	ModeCommandRequestedAt  *time.Time        `json:"-"`
-	CanPreset               bool              `json:"-"`
-	CanLiveMode             bool              `json:"-"`
-	CanLoadMatch            bool              `json:"canLoadMatch"`
-	SupportsManualReady     bool              `json:"supportsManualReady"`
-	SupportsMatchSeries     bool              `json:"supportsMatchSeries"`
-	CanObserveMap           bool              `json:"canObserveMap"`
-	CanReporterUpdate       bool              `json:"-"`
-	CanUpdateGame           bool              `json:"gameUpdateSupported"`
-	AllowPlayerRooms        bool              `json:"allowPlayerRooms"`
-	ReporterSourceHash      string            `json:"-"`
-	ReporterInstalledHash   string            `json:"-"`
-	ReporterCommandID       string            `json:"-"`
-	ReporterRequestedHash   string            `json:"-"`
-	ReporterUpdateStatus    string            `json:"reporterUpdateStatus"`
-	ReporterUpdateError     string            `json:"reporterUpdateError"`
-	GameUpdateIssued        bool              `json:"-"`
-	GameUpdateStatus        string            `json:"gameUpdateStatus"`
-	GameUpdateError         string            `json:"gameUpdateError"`
+	Settings               ServerSettings `json:"settings"`
+	AppliedSettingsHash    string         `json:"-"`
+	SettingsApplied        bool           `json:"settingsApplied"`
+	CanSettings            bool           `json:"-"`
+	CanWorkshop            bool           `json:"canWorkshop"`
+	PasswordChangePending  bool           `json:"passwordChangePending"`
+	AvailableMaps          []string       `json:"availableMaps"`
+	WorkshopMaps           []string       `json:"-"`
+	WorkshopMapsSeen       *time.Time     `json:"-"`
+	RestartPhase           string         `json:"restartPhase"`
+	CanRestart             bool           `json:"restartSupported"`
+	Preset                 *string        `json:"preset"`
+	AppliedPreset          *string        `json:"-"`
+	ActivePreset           string         `json:"activePreset"`
+	PresetApplied          bool           `json:"presetApplied"`
+	PresetStatus           string         `json:"presetStatus"`
+	ModeCommandMode        string         `json:"modeCommandMode"`
+	ModeCommandStatus      string         `json:"modeCommandStatus"`
+	ModeCommandError       string         `json:"modeCommandError"`
+	ModeCommandID          string         `json:"-"`
+	ModeCommandRequestedAt *time.Time     `json:"-"`
+	CanPreset              bool           `json:"-"`
+	CanLiveMode            bool           `json:"-"`
+	CanLoadMatch           bool           `json:"canLoadMatch"`
+	SupportsManualReady    bool           `json:"supportsManualReady"`
+	SupportsMatchSeries    bool           `json:"supportsMatchSeries"`
+	CanObserveMap          bool           `json:"canObserveMap"`
+	CanReporterUpdate      bool           `json:"-"`
+	CanUpdateGame          bool           `json:"gameUpdateSupported"`
+	AllowPlayerRooms       bool           `json:"allowPlayerRooms"`
+	ReporterSourceHash     string         `json:"-"`
+	ReporterInstalledHash  string         `json:"-"`
+	ReporterCommandID      string         `json:"-"`
+	ReporterRequestedHash  string         `json:"-"`
+	ReporterUpdateStatus   string         `json:"reporterUpdateStatus"`
+	ReporterUpdateError    string         `json:"reporterUpdateError"`
+	GameUpdateIssued       bool           `json:"-"`
+	GameUpdateStatus       string         `json:"gameUpdateStatus"`
+	GameUpdateError        string         `json:"gameUpdateError"`
+	// AutoUpdate queues CS2 updates without an administrator; GameUpdateRestart
+	// marks an automatic update that stopped a running server and will start it.
+	AutoUpdate        bool       `json:"autoUpdate"`
+	GameUpdateRestart bool       `json:"gameUpdateRestart"`
+	EmptySince        *time.Time `json:"-"`
+	// RestartDailyMinute is a daily restart time in minutes after midnight UTC.
+	RestartDailyMinute *int       `json:"restartDailyMinute"`
+	ScheduledRestartAt *time.Time `json:"-"`
+	// Skins is whether this server applies player skins and whether its plugin
+	// has loaded the current loadouts.
+	Skins                   HostSkins         `json:"skins"`
+	SkinsDesiredHash        string            `json:"-"`
+	SkinsLoadedHash         string            `json:"-"`
+	CanSkins                bool              `json:"-"`
 	GameBuildStatus         string            `json:"gameBuildStatus"`
 	GameBuildInstalled      string            `json:"gameBuildInstalled"`
 	GameBuildLatest         string            `json:"gameBuildLatest"`
@@ -97,6 +117,7 @@ type Host struct {
 	Error                   string            `json:"error"`
 	Players                 *int              `json:"players"`
 	MaxPlayers              *int              `json:"maxPlayers"`
+	PlayerNames             []string          `json:"playerNames,omitempty"`
 	LogTail                 string            `json:"logTail"`
 	AccessStatus            string            `json:"accessStatus"`
 	LastSeen                *time.Time        `json:"lastSeen"`
@@ -105,11 +126,13 @@ type Host struct {
 	Status                  string            `json:"status"`
 	Actions                 Actions           `json:"actions"`
 	Removing                bool              `json:"removing"`
-	CanRemove               bool              `json:"-"`
-	Whitelist               []string          `json:"whitelist"`
-	WhitelistHash           string            `json:"-"`
-	WhitelistApplied        bool              `json:"whitelistApplied"`
-	CanWhitelist            bool              `json:"-"`
+	// Mode is what players get: the active MatchZy preset, or the configured game mode.
+	Mode             string   `json:"mode"`
+	CanRemove        bool     `json:"-"`
+	Whitelist        []string `json:"whitelist"`
+	WhitelistHash    string   `json:"-"`
+	WhitelistApplied bool     `json:"whitelistApplied"`
+	CanWhitelist     bool     `json:"-"`
 }
 
 // ReporterInventory describes files last observed by the agent, not loaded code.
@@ -120,36 +143,70 @@ type ReporterInventory struct {
 	CheckedAt     *time.Time `json:"checkedAt"`
 }
 
+// HostSkins is a server's skin state. Status is off, unsupported (the agent
+// cannot deliver skins), waiting (the running plugin has not loaded the current
+// loadouts), applied, error, or stopped.
+type HostSkins struct {
+	Enabled bool   `json:"enabled"`
+	Status  string `json:"status"`
+	Error   string `json:"error"`
+}
+
+func (h *Host) projectSkins() {
+	switch {
+	case !h.Skins.Enabled:
+		h.Skins.Status, h.Skins.Error = "off", ""
+	case !h.CanSkins || h.Driver != "managed":
+		h.Skins.Status, h.Skins.Error = "unsupported", ""
+	case h.ObservedState != "running" || !h.Online:
+		h.Skins.Status, h.Skins.Error = "stopped", ""
+	case h.Skins.Error != "":
+		h.Skins.Status = "error"
+	case h.SkinsDesiredHash != "" && h.SkinsLoadedHash == h.SkinsDesiredHash:
+		h.Skins.Status = "applied"
+	default:
+		h.Skins.Status = "waiting"
+	}
+}
+
 type Actions struct {
-	Restart           bool `json:"restart"`
-	CancelRestart     bool `json:"cancelRestart"`
-	OpenMatch         bool `json:"openMatch"`
-	UpdateReporter    bool `json:"updateReporter"`
-	UpdateGame        bool `json:"updateGame"`
-	StopAndUpdate     bool `json:"stopAndUpdate"`
-	CancelGameUpdate  bool `json:"cancelGameUpdate"`
-	ChangePreset      bool `json:"changePreset"`
-	SwitchMode        bool `json:"switchMode"`
-	PauseMatch        bool `json:"pauseMatch"`
-	ResumeMatch       bool `json:"resumeMatch"`
-	Start             bool `json:"start"`
-	Stop              bool `json:"stop"`
-	ChangeMap         bool `json:"changeMap"`
-	Remove            bool `json:"remove"`
-	ChangeWhitelist   bool `json:"changeWhitelist"`
-	ChangePlayerRooms bool `json:"changePlayerRooms"`
+	Restart               bool `json:"restart"`
+	CancelRestart         bool `json:"cancelRestart"`
+	OpenMatch             bool `json:"openMatch"`
+	UpdateReporter        bool `json:"updateReporter"`
+	UpdateGame            bool `json:"updateGame"`
+	StopAndUpdate         bool `json:"stopAndUpdate"`
+	CancelGameUpdate      bool `json:"cancelGameUpdate"`
+	ChangeAutoUpdate      bool `json:"changeAutoUpdate"`
+	ChangeRestartSchedule bool `json:"changeRestartSchedule"`
+	ChangeSkins           bool `json:"changeSkins"`
+	ChangePreset          bool `json:"changePreset"`
+	ChangeSettings        bool `json:"changeSettings"`
+	ChangePassword        bool `json:"changePassword"`
+	SwitchMode            bool `json:"switchMode"`
+	PauseMatch            bool `json:"pauseMatch"`
+	ResumeMatch           bool `json:"resumeMatch"`
+	Start                 bool `json:"start"`
+	Stop                  bool `json:"stop"`
+	ChangeMap             bool `json:"changeMap"`
+	Remove                bool `json:"remove"`
+	ChangeWhitelist       bool `json:"changeWhitelist"`
+	ChangePlayerRooms     bool `json:"changePlayerRooms"`
 }
 
 type Workspace struct {
-	Players     []Player     `json:"players"`
-	Teams       []Team       `json:"teams"`
-	Tournaments []Tournament `json:"tournaments"`
-	Presets     []string     `json:"presets"`
-	CapturedAt  string       `json:"capturedAt"`
-	Hosts       []Host       `json:"hosts"`
-	Matches     []Match      `json:"matches"`
-	Maps        []string     `json:"maps"`
-	Machines    []Machine    `json:"machines"`
+	Players     []Player        `json:"players"`
+	Teams       []Team          `json:"teams"`
+	Tournaments []Tournament    `json:"tournaments"`
+	Presets     []string        `json:"presets"`
+	GameModes   []GameMode      `json:"gameModes"`
+	Profiles    []ServerProfile `json:"serverProfiles"`
+	Version     string          `json:"version"`
+	CapturedAt  string          `json:"capturedAt"`
+	Hosts       []Host          `json:"hosts"`
+	Matches     []Match         `json:"matches"`
+	Maps        []string        `json:"maps"`
+	Machines    []Machine       `json:"machines"`
 }
 
 type TeamActions struct {
@@ -387,6 +444,8 @@ type Machine struct {
 	LastSeen     *time.Time        `json:"lastSeen"`
 	Online       bool              `json:"online"`
 	CreateServer bool              `json:"createServer"`
+	// Remove is offered once no server, including one still being removed, belongs to the machine.
+	Remove bool `json:"remove"`
 }
 
 type MachineResources struct {
@@ -434,6 +493,50 @@ type ReportedPlayer struct {
 	Kills   int    `json:"kills"`
 	Deaths  int    `json:"deaths"`
 	Assists int    `json:"assists"`
+	// Weapons lists live-phase kills and damage per weapon, sorted by weapon.
+	Weapons []WeaponStat `json:"weapons,omitempty"`
+}
+
+// WeaponStat is what one player did with one weapon, named as the game's
+// player_death event names it ("ak47", "usp_silencer").
+type WeaponStat struct {
+	Weapon string `json:"weapon"`
+	Kills  int    `json:"kills"`
+	Damage int    `json:"damage"`
+}
+
+// MaxReportedWeapons bounds the weapons reported per player.
+const MaxReportedWeapons = 48
+
+func validWeaponName(name string) bool {
+	if len(name) == 0 || len(name) > 40 {
+		return false
+	}
+	for _, c := range name {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func (p ReportedPlayer) Equal(other ReportedPlayer) bool {
+	return p.SteamID == other.SteamID && p.Kills == other.Kills && p.Deaths == other.Deaths && p.Assists == other.Assists && slices.Equal(p.Weapons, other.Weapons)
+}
+
+// WithoutWeapons is the result as a control plane without weapon statistics
+// receives and acknowledges it.
+func (r MatchResult) WithoutWeapons() MatchResult {
+	if len(r.Players) == 0 {
+		return r
+	}
+	players := make([]ReportedPlayer, len(r.Players))
+	for i, p := range r.Players {
+		p.Weapons = nil
+		players[i] = p
+	}
+	r.Players = players
+	return r
 }
 
 func (r *MatchResult) Valid() bool {
@@ -444,15 +547,20 @@ func (r *MatchResult) Valid() bool {
 		return false
 	}
 	for i, p := range r.Players {
-		if ValidateWhitelist([]string{p.SteamID}) != nil || (i > 0 && r.Players[i-1].SteamID >= p.SteamID) || p.Kills < 0 || p.Kills > 999 || p.Deaths < 0 || p.Deaths > 999 || p.Assists < 0 || p.Assists > 999 {
+		if ValidateWhitelist([]string{p.SteamID}) != nil || (i > 0 && r.Players[i-1].SteamID >= p.SteamID) || p.Kills < 0 || p.Kills > 999 || p.Deaths < 0 || p.Deaths > 999 || p.Assists < 0 || p.Assists > 999 || len(p.Weapons) > MaxReportedWeapons {
 			return false
+		}
+		for j, w := range p.Weapons {
+			if !validWeaponName(w.Weapon) || (j > 0 && p.Weapons[j-1].Weapon >= w.Weapon) || w.Kills < 0 || w.Kills > 999 || w.Damage < 0 || w.Damage > 99999 {
+				return false
+			}
 		}
 	}
 	return true
 }
 
 func (r MatchResult) Equal(other MatchResult) bool {
-	return r.SetupID == other.SetupID && r.CT == other.CT && r.T == other.T && sameInt(r.Team1Score, other.Team1Score) && sameInt(r.Team2Score, other.Team2Score) && slices.Equal(r.Players, other.Players)
+	return r.SetupID == other.SetupID && r.CT == other.CT && r.T == other.T && sameInt(r.Team1Score, other.Team1Score) && sameInt(r.Team2Score, other.Team2Score) && slices.EqualFunc(r.Players, other.Players, ReportedPlayer.Equal)
 }
 
 func sameInt(a, b *int) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
@@ -462,6 +570,8 @@ type MachineReport struct {
 	Resources                *MachineResources `json:"resources,omitempty"`
 	Storage                  *MachineStorage   `json:"storage,omitempty"`
 	SupportsPresets          bool              `json:"supportsPresets,omitempty"`
+	SupportsSettings         bool              `json:"supportsSettings,omitempty"`
+	SupportsWorkshop         bool              `json:"supportsWorkshop,omitempty"`
 	SupportsLiveMode         bool              `json:"supportsLiveMode,omitempty"`
 	SupportsMatchSetup       bool              `json:"supportsMatchSetup,omitempty"`
 	SupportsMatchSetupExpiry bool              `json:"supportsMatchSetupExpiry,omitempty"`
@@ -473,17 +583,33 @@ type MachineReport struct {
 	Driver                   string            `json:"driver"`
 	SupportsWhitelist        bool              `json:"supportsWhitelist,omitempty"`
 	SupportsRemoval          bool              `json:"supportsRemoval,omitempty"`
-	Servers                  []ServerReport    `json:"servers"`
+	// SupportsSkins means the agent writes Desired.Skins for the server plugin.
+	SupportsSkins bool           `json:"supportsSkins,omitempty"`
+	Servers       []ServerReport `json:"servers"`
 }
 
 type MachineDesired struct {
-	SupportsResultStats bool            `json:"supportsResultStats,omitempty"`
+	SupportsResultStats bool `json:"supportsResultStats,omitempty"`
+	// SupportsWeaponStats lets the agent send per-weapon statistics in results.
+	SupportsWeaponStats bool            `json:"supportsWeaponStats,omitempty"`
 	Servers             []ServerDesired `json:"servers"`
 }
 
 // Project is the single lifecycle/action policy used by reads and mutations.
 func (h *Host) Project(now time.Time) {
 	h.Online = h.LastSeen != nil && now.Sub(*h.LastSeen) < 20*time.Second
+	if !h.Online || h.ObservedState != "running" {
+		h.PlayerNames = nil
+	}
+	// A running server reports its preset; otherwise the configured one is what the next start loads.
+	preset := h.ActivePreset
+	if h.ObservedState != "running" {
+		preset = ""
+		if h.Preset != nil {
+			preset = *h.Preset
+		}
+	}
+	h.Mode = ModeLabel(h.Settings, preset)
 	h.AvailableMaps = append([]string{}, Maps...)
 	if h.Online && h.Driver == "managed" && h.WorkshopMapsSeen != nil && !h.WorkshopMapsSeen.After(now) && now.Sub(*h.WorkshopMapsSeen) < 20*time.Second && ValidWorkshopMaps(h.WorkshopMaps) {
 		h.AvailableMaps = append(h.AvailableMaps, h.WorkshopMaps...)
@@ -516,6 +642,9 @@ func (h *Host) Project(now time.Time) {
 	h.CanObserveMap = h.CanObserveMap && h.Online && h.Driver == "managed"
 	h.Actions = Actions{}
 	h.PresetApplied = h.Preset == nil || (h.Online && h.CanPreset && h.AppliedPreset != nil && *h.Preset == *h.AppliedPreset)
+	// Agents without settings support always launch the default competitive configuration.
+	h.Settings = h.Settings.OrDefault()
+	h.SettingsApplied = (h.CanSettings && h.Online && h.AppliedSettingsHash == h.Settings.Hash()) || (!h.CanSettings && h.Settings == DefaultSettings)
 	h.PresetStatus = ""
 	if h.Preset != nil && *h.Preset != "" {
 		switch {
@@ -563,14 +692,20 @@ func (h *Host) Project(now time.Time) {
 	h.Actions.ChangeMap = h.DesiredState == "stopped" && (h.ObservedState == "stopped" || h.ObservedState == "uninstalled")
 	h.Actions.ChangeWhitelist = h.CanWhitelist && h.MachineID != "" && h.DesiredState == "stopped" && h.ObservedState == "stopped"
 	h.Actions.ChangePreset = h.CanPreset && h.MachineID != "" && h.Actions.ChangeMap
+	h.Actions.ChangeSettings = h.CanSettings && h.MachineID != "" && h.Actions.ChangeMap
+	h.Actions.ChangePassword = h.Actions.ChangeSettings && !h.PasswordChangePending
 	h.Actions.SwitchMode = h.CanLiveMode && h.DesiredState == "running" && h.ObservedState == "running" && (h.ActivePreset == "match" || h.ActivePreset == "practice") && h.ModeCommandStatus != "pending"
 	canControlMatch := h.MachineID != "" && h.Driver == "managed" && h.Error == "" && h.DesiredState == "running" && h.ObservedState == "running" && h.ModeCommandStatus != "pending" && h.MatchControlStatus != "pending"
 	h.Actions.PauseMatch = canControlMatch && h.CanPauseMatch && h.MatchPhase == "live"
 	h.Actions.ResumeMatch = canControlMatch && h.CanResumeMatch && h.MatchPhase == "paused"
-	h.Actions.Start = h.Actions.Start && h.WhitelistApplied && h.PresetApplied && slices.Contains(h.AvailableMaps, h.Map)
+	h.Actions.Start = h.Actions.Start && h.WhitelistApplied && h.PresetApplied && h.SettingsApplied && !h.PasswordChangePending && slices.Contains(h.AvailableMaps, h.Map)
 	h.Actions.Remove = h.CanRemove && h.MachineID != "" && h.Actions.ChangeMap
 	h.Actions.UpdateReporter = h.ReporterUpdateAvailable && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.ReporterUpdateStatus != "pending"
 	h.Actions.UpdateGame = h.CanUpdateGame && h.Online && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "stopped" && h.ObservedState == "stopped" && h.GameUpdateStatus != "pending"
+	h.Actions.ChangeAutoUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed"
+	h.Actions.ChangeRestartSchedule = h.CanRestart && h.MachineID != "" && h.Driver == "managed"
+	h.Actions.ChangeSkins = h.CanSkins && h.MachineID != "" && h.Driver == "managed"
+	h.projectSkins()
 	h.Actions.StopAndUpdate = h.CanUpdateGame && h.MachineID != "" && h.Driver == "managed" && h.DesiredState == "running" && h.ObservedState == "running" && h.Error == "" && h.GameUpdateStatus != "pending" && h.ReporterUpdateStatus != "pending" && h.ModeCommandStatus != "pending" && h.MatchControlStatus != "pending" && h.MatchPhase != "live" && h.MatchPhase != "paused" && h.MatchPhase != "setup" && (h.ActivePreset != "match" || h.MatchPhase == "idle")
 	if h.GameUpdateStatus == "pending" || h.ReporterUpdateStatus == "pending" {
 		h.Actions.Start = false
@@ -588,7 +723,7 @@ func (h *Host) Project(now time.Time) {
 	if restarting {
 		h.Actions.ChangePlayerRooms = false
 		h.Actions.StopAndUpdate = false
-		h.Actions.Restart, h.Actions.Start, h.Actions.ChangeMap, h.Actions.ChangeWhitelist, h.Actions.ChangePreset, h.Actions.Remove, h.Actions.UpdateReporter, h.Actions.UpdateGame, h.Actions.SwitchMode = false, false, false, false, false, false, false, false, false
+		h.Actions.Restart, h.Actions.Start, h.Actions.ChangeMap, h.Actions.ChangeWhitelist, h.Actions.ChangePreset, h.Actions.ChangeSettings, h.Actions.ChangePassword, h.Actions.Remove, h.Actions.UpdateReporter, h.Actions.UpdateGame, h.Actions.SwitchMode = false, false, false, false, false, false, false, false, false, false, false
 		h.Actions.PauseMatch, h.Actions.ResumeMatch = false, false
 		h.Actions.CancelRestart = h.RestartPhase != "cancelling"
 	}
@@ -609,6 +744,10 @@ func (h *Host) Project(now time.Time) {
 }
 
 type Desired struct {
+	// Hostname is the dashboard name prepared by Hostname; agents apply it on the next start.
+	Hostname       string          `json:"hostname,omitempty"`
+	Settings       *ServerSettings `json:"settings,omitempty"`
+	PasswordChange *PasswordChange `json:"passwordChange,omitempty"`
 	Restart        *RestartCommand `json:"restart,omitempty"`
 	GameUpdate     *GameUpdate     `json:"gameUpdate,omitempty"`
 	ReporterUpdate *ReporterUpdate `json:"reporterUpdate,omitempty"`
@@ -618,9 +757,11 @@ type Desired struct {
 	MatchControl   *MatchControl   `json:"matchControl,omitempty"`
 	MatchCancel    *MatchCancel    `json:"matchCancel,omitempty"`
 	Whitelist      *[]string       `json:"whitelist,omitempty"`
-	State          string          `json:"state"`
-	Map            string          `json:"map"`
-	Port           int             `json:"port"`
+	// Skins are the loadouts a skin-enabled server applies; nil turns skins off.
+	Skins *SkinSet `json:"skins,omitempty"`
+	State string   `json:"state"`
+	Map   string   `json:"map"`
+	Port  int      `json:"port"`
 }
 
 type GameUpdate struct {
@@ -660,6 +801,11 @@ type MatchCancel struct {
 }
 
 type Report struct {
+	// SkinsHash is the skin set the server plugin loaded; SkinsError says why it could not.
+	SkinsHash                  string       `json:"skinsHash,omitempty"`
+	SkinsError                 string       `json:"skinsError,omitempty"`
+	SettingsHash               string       `json:"settingsHash,omitempty"`
+	PasswordChangeID           string       `json:"passwordChangeId,omitempty"`
 	WorkshopMaps               *[]string    `json:"workshopMaps,omitempty"`
 	RestartID                  string       `json:"restartId,omitempty"`
 	RestartPhase               string       `json:"restartPhase,omitempty"`
@@ -710,6 +856,8 @@ type Report struct {
 	Error                      string       `json:"error"`
 	Players                    *int         `json:"players,omitempty"`
 	MaxPlayers                 *int         `json:"maxPlayers,omitempty"`
-	LogTail                    string       `json:"logTail,omitempty"`
-	AccessStatus               string       `json:"accessStatus,omitempty"`
+	// PlayerNames come from the game's A2S_PLAYER reply, cleaned by CleanPlayerNames.
+	PlayerNames  *[]string `json:"playerNames,omitempty"`
+	LogTail      string    `json:"logTail,omitempty"`
+	AccessStatus string    `json:"accessStatus,omitempty"`
 }

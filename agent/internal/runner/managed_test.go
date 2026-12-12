@@ -86,6 +86,39 @@ func TestManagedGameUpdateRunsOnlyForStoppedServer(t *testing.T) {
 		t.Fatalf("unexpected game update result: %+v", got)
 	}
 }
+
+// The reporter command runs in the background, since it may first download
+// the plugin stack, and reports its outcome once per command.
+func TestManagedReporterUpdateReportsOnceFinished(t *testing.T) {
+	r, root := managedFixture(t)
+	ctx := context.Background()
+	in, err := r.Manager.Create(manager.Instance{Name: r.Name, Port: 27015, Map: "de_mirage"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Manager.Install(ctx, r.Name, false); err != nil {
+		t.Fatal(err)
+	}
+	command := &protocol.ReporterUpdate{ID: rand.Text(), Hash: strings.Repeat("a", 64)}
+	desired := protocol.Desired{State: "stopped", Map: in.Map, Port: in.Port, ReporterUpdate: command}
+	if err := r.Apply(ctx, desired); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return r.Status(ctx).ReporterUpdateStatus == "failed" })
+	if got := r.Status(ctx); got.ReporterUpdateID != command.ID || !strings.Contains(got.ReporterUpdateError, "staged") {
+		t.Fatalf("unexpected reporter result: %+v", got)
+	}
+	if err := r.Apply(ctx, protocol.Desired{State: "stopped", Map: in.Map, Port: in.Port, ReporterUpdate: &protocol.ReporterUpdate{ID: command.ID, Hash: strings.Repeat("b", 64)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Status(ctx); got.ReporterUpdateError != "Reporter update ID was reused" {
+		t.Fatalf("reused ID: %+v", got)
+	}
+}
+
 func eventually(t *testing.T, check func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)

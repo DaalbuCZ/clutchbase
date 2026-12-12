@@ -42,6 +42,7 @@ printf '%s\n' "$@" > "$CB_TEST_ARGS"
 if [ "$CB_TEST_FAIL" = 1 ]; then exit 8; fi
 if [ "$CB_TEST_SLOW" = 1 ]; then sleep 60; fi
 mkdir -p "$2/game/csgo/cfg"
+if [ "$CB_TEST_GAMEINFO" = 1 ]; then printf '\t\tGame\tcsgo\n' > "$2/game/csgo/gameinfo.gi"; fi
 printf '#!/bin/sh\nexit 0\n' > "$2/game/cs2.sh"
 chmod +x "$2/game/cs2.sh"
 if [ "$CB_TEST_PARTIAL" = 1 ]; then exit 0; fi

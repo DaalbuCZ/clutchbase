@@ -36,7 +36,7 @@ async function mount(props = {}) {
   };
   globalThis.fetch = async (url, options) => { requests.push({ url, body: JSON.parse(options.body) }); return new Response(null, { status: 204 }); };
   const root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(React.createElement(MatchHistory, { token: 'test-admin', onClose() {}, ...props })));
+  await act(async () => root.render(React.createElement(MatchHistory, { token: 'test-admin', ...props })));
   return {
     window, sockets, requests,
     async snapshot(matches = [match], nextCursor = '', capturedAt = '2026-11-15T10:00:00Z') {
@@ -170,4 +170,28 @@ test('older snapshots cannot replace canonical results and session expiry leaves
     assert.equal(button('Edit result').disabled, true);
     assert.equal(button('Next').disabled, true);
   } finally { await ui.finish(); }
+});
+
+test('demos link straight to the player download and fetch with the administrator token', async () => {
+  const withDemo = { ...match, demos: [{ name: '2026-12-11_1_de_mirage.dem', size: 52428800 }] };
+  const player = await mount({ player: true });
+  try {
+    await player.snapshot([withDemo]);
+    const link = document.querySelector('.history-demos a');
+    assert.equal(link.getAttribute('href'), '/api/player/matches/match/demos/2026-12-11_1_de_mirage.dem');
+    assert.match(document.querySelector('.history-demos').textContent, /50 MB/);
+  } finally { await player.finish(); }
+  const admin = await mount();
+  try {
+    await admin.snapshot([withDemo]);
+    let fetched;
+    globalThis.fetch = async (url, options) => { fetched = { url, auth: options.headers.Authorization }; return new Response('demo'); };
+    admin.window.URL.createObjectURL = () => 'blob:demo';
+    admin.window.URL.revokeObjectURL = () => {};
+    globalThis.URL.createObjectURL = () => 'blob:demo';
+    globalThis.URL.revokeObjectURL = () => {};
+    await click(button('2026-12-11_1_de_mirage.dem'));
+    assert.deepEqual(fetched, { url: '/api/matches/match/demos/2026-12-11_1_de_mirage.dem', auth: 'Bearer test-admin' });
+    assert.equal(document.querySelector('.history-demos a'), null);
+  } finally { await admin.finish(); }
 });

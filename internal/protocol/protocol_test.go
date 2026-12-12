@@ -277,3 +277,29 @@ func TestReporterInventoryUsesFreshAgentEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchResultWeaponStats(t *testing.T) {
+	result := MatchResult{SetupID: "ABCDEFGHIJKLMNOPQRSTUVWX23", CT: 13, T: 9, Players: []ReportedPlayer{{SteamID: "76561198154367261", Kills: 3, Weapons: []WeaponStat{{"ak47", 2, 300}, {"deagle", 1, 120}}}}}
+	if !result.Valid() {
+		t.Fatal("valid weapon stats rejected")
+	}
+	for _, weapons := range [][]WeaponStat{
+		{{"deagle", 1, 120}, {"ak47", 2, 300}}, // unsorted
+		{{"ak47", 2, 300}, {"ak47", 1, 120}},   // duplicate
+		{{"AK47", 1, 1}},
+		{{"ak47;quit", 1, 1}},
+		{{"", 1, 1}},
+		{{"ak47", -1, 1}},
+		{{"ak47", 1, 100000}},
+	} {
+		bad := result
+		bad.Players = []ReportedPlayer{{SteamID: "76561198154367261", Weapons: weapons}}
+		if bad.Valid() {
+			t.Errorf("accepted %+v", weapons)
+		}
+	}
+	stripped := result.WithoutWeapons()
+	if stripped.Players[0].Weapons != nil || result.Players[0].Weapons == nil || stripped.Equal(result) || !stripped.Equal(result.WithoutWeapons()) {
+		t.Fatal("WithoutWeapons must copy players and drop only weapon stats")
+	}
+}

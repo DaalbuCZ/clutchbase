@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "./ui";
 import { viewHash } from "./view";
 
 export function ShareRoom({ id, title }: { id: string; title: string }) {
@@ -14,7 +15,7 @@ export function ShareRoom({ id, title }: { id: string; title: string }) {
     }
   }
   return <div className="share-room">
-    <button type="button" className="secondary" aria-label={`Share ${title}`} onClick={() => void copy()}>Copy match link</button>
+    <Button type="button" variant="secondary" aria-label={`Share ${title}`} onClick={() => void copy()}>Copy match link</Button>
     {message && <p className="small muted" role="status">{message}</p>}
     {fallback && <label>Match link<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} /></label>}
   </div>;

@@ -38,7 +38,7 @@ func (a *API) registerTournamentRoutes(mux *http.ServeMux) {
 }
 
 func (a *API) teams(ctx context.Context) ([]protocol.Team, error) {
-	rows, err := a.DB.Query(ctx, `SELECT t.id,t.name,t.captain_steam_id,COALESCE(json_agg(json_build_object('steamId',m.steam_id,'gameName',p.game_name) ORDER BY m.joined_at,m.steam_id) FILTER(WHERE m.steam_id IS NOT NULL),'[]'::json),t.revision,(`+teamRosterLockedSQL+`),(`+teamRegisteredSQL+`)
+	rows, err := a.q(ctx).Query(ctx, `SELECT t.id,t.name,t.captain_steam_id,COALESCE(json_agg(json_build_object('steamId',m.steam_id,'gameName',p.game_name) ORDER BY m.joined_at,m.steam_id) FILTER(WHERE m.steam_id IS NOT NULL),'[]'::json),t.revision,(`+teamRosterLockedSQL+`),(`+teamRegisteredSQL+`)
 		FROM teams t LEFT JOIN team_members m ON m.team_id=t.id LEFT JOIN players p ON p.steam_id=m.steam_id WHERE t.disbanded_at IS NULL GROUP BY t.id ORDER BY lower(t.name),t.id`)
 	if err != nil {
 		return nil, err
@@ -60,21 +60,25 @@ func (a *API) teams(ctx context.Context) ([]protocol.Team, error) {
 }
 
 func (a *API) tournaments(ctx context.Context) ([]protocol.Tournament, error) {
-	rows, err := a.DB.Query(ctx, `SELECT id,name,players_per_side,status,COALESCE(winner_team_id,''),map_pool,best_of,format FROM tournaments ORDER BY created_at DESC,id DESC`)
+	rows, err := a.q(ctx).Query(ctx, `SELECT id,name,players_per_side,status,COALESCE(winner_team_id,''),map_pool,best_of,format FROM tournaments ORDER BY created_at DESC,id DESC`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []protocol.Tournament{}
-	for rows.Next() {
+	// A snapshot transaction has one connection, so read the list before nested queries.
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (protocol.Tournament, error) {
 		var t protocol.Tournament
-		if err := rows.Scan(&t.ID, &t.Name, &t.PlayersPerSide, &t.Status, &t.WinnerTeamID, &t.MapPool, &t.BestOf, &t.Format); err != nil {
-			return nil, err
-		}
+		err := row.Scan(&t.ID, &t.Name, &t.PlayersPerSide, &t.Status, &t.WinnerTeamID, &t.MapPool, &t.BestOf, &t.Format)
+		return t, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []protocol.Tournament{}
+	for _, t := range list {
 		t.Entries = []protocol.TournamentEntry{}
 		t.Matches = []protocol.TournamentMatch{}
 		checkedIn := 0
-		entries, err := a.DB.Query(ctx, `SELECT e.team_id,t.name,e.status,(SELECT count(*) FROM team_members WHERE team_id=e.team_id)::int FROM tournament_entries e JOIN teams t ON t.id=e.team_id WHERE e.tournament_id=$1 ORDER BY lower(t.name),e.team_id`, t.ID)
+		entries, err := a.q(ctx).Query(ctx, `SELECT e.team_id,t.name,e.status,(SELECT count(*) FROM team_members WHERE team_id=e.team_id)::int FROM tournament_entries e JOIN teams t ON t.id=e.team_id WHERE e.tournament_id=$1 ORDER BY lower(t.name),e.team_id`, t.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +98,7 @@ func (a *API) tournaments(ctx context.Context) ([]protocol.Tournament, error) {
 			return nil, err
 		}
 		entries.Close()
-		games, err := a.DB.Query(ctx, `SELECT m.id,m.bracket_stage,m.round,m.number,m.status,m.team_a,COALESCE(a.name,''),m.team_b,COALESCE(b.name,''),COALESCE(m.winner_team_id,''),COALESCE(m.room_id,''),COALESCE(r.status,''),COALESCE(r.map,m.selected_map,''),COALESCE(r.status='closed' AND r.load_status='complete' AND ((t.best_of>1 AND (r.reported_team1_score IS NULL OR r.reported_team2_score IS NULL OR NOT ((r.reported_team1_score=t.best_of/2+1 AND r.reported_team2_score<t.best_of/2+1) OR (r.reported_team2_score=t.best_of/2+1 AND r.reported_team1_score<t.best_of/2+1)))) OR (t.best_of=1 AND ((r.reported_ct IS NOT NULL AND r.reported_t IS NOT NULL AND r.reported_ct=r.reported_t) OR (r.reported_ct IS NULL AND r.result_ct IS NOT NULL)))),false),m.veto_bans,m.veto_maps,m.map_sequence,m.veto_step,COALESCE(m.veto_turn_team_id,''),COALESCE(turn.name,''),COALESCE(m.team_b_side,''),r.reported_ct,r.reported_t,r.result_ct,r.result_t,r.reported_team1_score,r.reported_team2_score,m.scheduled_at,m.schedule_revision,COALESCE(d.reason,''),COALESCE(d.resolution,''),COALESCE(d.revision,0),COALESCE(ARRAY(SELECT steam_id FROM match_room_players WHERE match_id=m.room_id),ARRAY[]::text[]),COALESCE(r.status='closed' AND r.load_status='complete' AND ((r.reported_ct IS NOT NULL AND r.reported_t IS NOT NULL) OR (r.reported_team1_score IS NOT NULL AND r.reported_team2_score IS NOT NULL)),false),m.result_revision,EXISTS(SELECT 1 FROM tournament_winner_history wh WHERE wh.match_id=m.id AND wh.previous_winner IS NOT NULL),COALESCE((SELECT json_agg(json_build_object('previousWinner',COALESCE(old.name,wh.previous_winner,''),'newWinner',COALESCE(new.name,wh.new_winner,''),'revision',wh.revision,'changedAt',wh.changed_at) ORDER BY wh.revision) FROM tournament_winner_history wh LEFT JOIN teams old ON old.id=wh.previous_winner LEFT JOIN teams new ON new.id=wh.new_winner WHERE wh.match_id=m.id AND wh.previous_winner IS NOT NULL),'[]'::json) FROM tournament_matches m JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN teams a ON a.id=m.team_a LEFT JOIN teams b ON b.id=m.team_b LEFT JOIN teams turn ON turn.id=m.veto_turn_team_id LEFT JOIN match_rooms r ON r.id=m.room_id LEFT JOIN tournament_disputes d ON d.match_id=m.id WHERE m.tournament_id=$1 ORDER BY m.round,m.number`, t.ID)
+		games, err := a.q(ctx).Query(ctx, `SELECT m.id,m.bracket_stage,m.round,m.number,m.status,m.team_a,COALESCE(a.name,''),m.team_b,COALESCE(b.name,''),COALESCE(m.winner_team_id,''),COALESCE(m.room_id,''),COALESCE(r.status,''),COALESCE(r.map,m.selected_map,''),COALESCE(r.status='closed' AND r.load_status='complete' AND ((t.best_of>1 AND (r.reported_team1_score IS NULL OR r.reported_team2_score IS NULL OR NOT ((r.reported_team1_score=t.best_of/2+1 AND r.reported_team2_score<t.best_of/2+1) OR (r.reported_team2_score=t.best_of/2+1 AND r.reported_team1_score<t.best_of/2+1)))) OR (t.best_of=1 AND ((r.reported_ct IS NOT NULL AND r.reported_t IS NOT NULL AND r.reported_ct=r.reported_t) OR (r.reported_ct IS NULL AND r.result_ct IS NOT NULL)))),false),m.veto_bans,m.veto_maps,m.map_sequence,m.veto_step,COALESCE(m.veto_turn_team_id,''),COALESCE(turn.name,''),COALESCE(m.team_b_side,''),r.reported_ct,r.reported_t,r.result_ct,r.result_t,r.reported_team1_score,r.reported_team2_score,m.scheduled_at,m.schedule_revision,COALESCE(d.reason,''),COALESCE(d.resolution,''),COALESCE(d.revision,0),COALESCE(ARRAY(SELECT steam_id FROM match_room_players WHERE match_id=m.room_id),ARRAY[]::text[]),COALESCE(r.status='closed' AND r.load_status='complete' AND ((r.reported_ct IS NOT NULL AND r.reported_t IS NOT NULL) OR (r.reported_team1_score IS NOT NULL AND r.reported_team2_score IS NOT NULL)),false),m.result_revision,EXISTS(SELECT 1 FROM tournament_winner_history wh WHERE wh.match_id=m.id AND wh.previous_winner IS NOT NULL),COALESCE((SELECT json_agg(json_build_object('previousWinner',COALESCE(old.name,wh.previous_winner,''),'newWinner',COALESCE(new.name,wh.new_winner,''),'revision',wh.revision,'changedAt',wh.changed_at) ORDER BY wh.revision) FROM tournament_winner_history wh LEFT JOIN teams old ON old.id=wh.previous_winner LEFT JOIN teams new ON new.id=wh.new_winner WHERE wh.match_id=m.id AND wh.previous_winner IS NOT NULL),'[]'::json) FROM tournament_matches m JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN teams a ON a.id=m.team_a LEFT JOIN teams b ON b.id=m.team_b LEFT JOIN teams turn ON turn.id=m.veto_turn_team_id LEFT JOIN match_rooms r ON r.id=m.room_id LEFT JOIN tournament_disputes d ON d.match_id=m.id WHERE m.tournament_id=$1 ORDER BY m.round,m.number`, t.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +155,7 @@ func (a *API) tournaments(ctx context.Context) ([]protocol.Tournament, error) {
 		}
 		games.Close()
 		if t.Status == "active" && t.Format == "double_elimination" {
-			rows, err := a.DB.Query(ctx, `SELECT m.id FROM tournament_matches m JOIN tournament_matches wn ON wn.id=m.winner_next_match_id AND wn.tournament_id=m.tournament_id LEFT JOIN tournament_matches ln ON ln.id=m.loser_next_match_id AND ln.tournament_id=m.tournament_id WHERE m.tournament_id=$1 AND m.bracket_stage IN ('winners','losers') AND m.status='complete' AND m.team_a IS NOT NULL AND m.team_b IS NOT NULL AND m.winner_team_id IS NOT NULL AND wn.status='pending' AND wn.veto_step=0 AND wn.room_id IS NULL AND (CASE m.winner_next_slot WHEN 1 THEN wn.team_a WHEN 2 THEN wn.team_b END)=m.winner_team_id AND ((m.bracket_stage='winners' AND ln.status='pending' AND ln.veto_step=0 AND ln.room_id IS NULL AND (CASE m.loser_next_slot WHEN 1 THEN ln.team_a WHEN 2 THEN ln.team_b END)=CASE WHEN m.winner_team_id=m.team_a THEN m.team_b ELSE m.team_a END) OR (m.bracket_stage='losers' AND EXISTS(SELECT 1 FROM tournament_entries e WHERE e.tournament_id=m.tournament_id AND e.team_id=m.winner_team_id AND e.status='checked_in') AND EXISTS(SELECT 1 FROM tournament_entries e WHERE e.tournament_id=m.tournament_id AND e.team_id=CASE WHEN m.winner_team_id=m.team_a THEN m.team_b ELSE m.team_a END AND e.status='eliminated'))) `, t.ID)
+			rows, err := a.q(ctx).Query(ctx, `SELECT m.id FROM tournament_matches m JOIN tournament_matches wn ON wn.id=m.winner_next_match_id AND wn.tournament_id=m.tournament_id LEFT JOIN tournament_matches ln ON ln.id=m.loser_next_match_id AND ln.tournament_id=m.tournament_id WHERE m.tournament_id=$1 AND m.bracket_stage IN ('winners','losers') AND m.status='complete' AND m.team_a IS NOT NULL AND m.team_b IS NOT NULL AND m.winner_team_id IS NOT NULL AND wn.status='pending' AND wn.veto_step=0 AND wn.room_id IS NULL AND (CASE m.winner_next_slot WHEN 1 THEN wn.team_a WHEN 2 THEN wn.team_b END)=m.winner_team_id AND ((m.bracket_stage='winners' AND ln.status='pending' AND ln.veto_step=0 AND ln.room_id IS NULL AND (CASE m.loser_next_slot WHEN 1 THEN ln.team_a WHEN 2 THEN ln.team_b END)=CASE WHEN m.winner_team_id=m.team_a THEN m.team_b ELSE m.team_a END) OR (m.bracket_stage='losers' AND EXISTS(SELECT 1 FROM tournament_entries e WHERE e.tournament_id=m.tournament_id AND e.team_id=m.winner_team_id AND e.status='checked_in') AND EXISTS(SELECT 1 FROM tournament_entries e WHERE e.tournament_id=m.tournament_id AND e.team_id=CASE WHEN m.winner_team_id=m.team_a THEN m.team_b ELSE m.team_a END AND e.status='eliminated'))) `, t.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -173,7 +177,7 @@ func (a *API) tournaments(ctx context.Context) ([]protocol.Tournament, error) {
 				t.Matches[i].CanCorrectWinner = eligible[t.Matches[i].ID]
 			}
 			var grandID string
-			err = a.DB.QueryRow(ctx, `SELECT m.id FROM tournament_matches m JOIN tournament_matches n ON n.id=m.winner_next_match_id AND n.tournament_id=m.tournament_id WHERE m.tournament_id=$1 AND m.bracket_stage='grand_final' AND m.status='complete' AND m.team_a IS NOT NULL AND m.winner_team_id=m.team_b AND n.bracket_stage='reset_final' AND n.status='pending' AND n.team_a=m.team_b AND n.team_b=m.team_a AND n.winner_team_id IS NULL AND n.room_id IS NULL AND n.veto_step=0`, t.ID).Scan(&grandID)
+			err = a.q(ctx).QueryRow(ctx, `SELECT m.id FROM tournament_matches m JOIN tournament_matches n ON n.id=m.winner_next_match_id AND n.tournament_id=m.tournament_id WHERE m.tournament_id=$1 AND m.bracket_stage='grand_final' AND m.status='complete' AND m.team_a IS NOT NULL AND m.winner_team_id=m.team_b AND n.bracket_stage='reset_final' AND n.status='pending' AND n.team_a=m.team_b AND n.team_b=m.team_a AND n.winner_team_id IS NULL AND n.room_id IS NULL AND n.veto_step=0`, t.ID).Scan(&grandID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, err
 			}
@@ -216,7 +220,7 @@ func (a *API) tournaments(ctx context.Context) ([]protocol.Tournament, error) {
 		}
 		if t.Status == "complete" && t.Format == "double_elimination" {
 			var grandID string
-			err := a.DB.QueryRow(ctx, `SELECT m.id FROM tournament_matches m JOIN tournament_matches n ON n.id=m.winner_next_match_id AND n.tournament_id=m.tournament_id WHERE m.tournament_id=$1 AND m.bracket_stage='grand_final' AND m.status='complete' AND m.winner_team_id=m.team_a AND m.team_b IS NOT NULL AND n.bracket_stage='reset_final' AND n.status='skipped' AND n.team_a IS NULL AND n.team_b IS NULL AND n.winner_team_id IS NULL AND n.room_id IS NULL AND n.veto_step=0`, t.ID).Scan(&grandID)
+			err := a.q(ctx).QueryRow(ctx, `SELECT m.id FROM tournament_matches m JOIN tournament_matches n ON n.id=m.winner_next_match_id AND n.tournament_id=m.tournament_id WHERE m.tournament_id=$1 AND m.bracket_stage='grand_final' AND m.status='complete' AND m.winner_team_id=m.team_a AND m.team_b IS NOT NULL AND n.bracket_stage='reset_final' AND n.status='skipped' AND n.team_a IS NULL AND n.team_b IS NULL AND n.winner_team_id IS NULL AND n.room_id IS NULL AND n.veto_step=0`, t.ID).Scan(&grandID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, err
 			}
@@ -245,7 +249,7 @@ func (a *API) tournaments(ctx context.Context) ([]protocol.Tournament, error) {
 		t.CanBuildBracket = t.Status == "checkin" && checkedIn >= 2
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (a *API) createTeam(w http.ResponseWriter, r *http.Request) {

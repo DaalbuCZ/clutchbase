@@ -54,7 +54,7 @@ func (a *API) updateGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := rand.Text()
-	if _, err = tx.Exec(r.Context(), `INSERT INTO game_updates(host_id,request_id,status) VALUES($1,$2,'pending') ON CONFLICT(host_id) DO UPDATE SET request_id=EXCLUDED.request_id,status='pending',error='',issued_at=NULL,requested_at=now(),updated_at=now()`, h.ID, id); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO game_updates(host_id,request_id,status) VALUES($1,$2,'pending') ON CONFLICT(host_id) DO UPDATE SET request_id=EXCLUDED.request_id,status='pending',error='',issued_at=NULL,restart_after=false,requested_at=now(),updated_at=now()`, h.ID, id); err != nil {
 		internal(w, err)
 		return
 	}

@@ -8,13 +8,15 @@ enabled during startup and the watchdog detection window.
 
 ## Reference releases
 
-Reviewed on 2026-10-23. These are pinned candidates for a real-server test,
-not a claim that their combination has passed CS2 client tests.
+Reviewed on 2026-10-23 and updated on 2026-12-11, when CS2 game updates
+required CounterStrikeSharp 1.0.380 or newer. These are pinned candidates for a
+real-server test, not a claim that their combination has passed CS2 client tests.
+The ClutchbaseAccess plugin accepts CounterStrikeSharp 1.0.378 to 1.0.381.
 
 | Component | Official Linux archive | SHA-256 |
 | --- | --- | --- |
-| Metamod 2.0 build 1483 | [mmsource-2.0.0-git1483-linux.tar.gz](https://github.com/alliedmodders/metamod-source/releases/download/2.0.0.1483/mmsource-2.0.0-git1483-linux.tar.gz) | `0fdcccaa369937ed7f521c78462314b5266f39c1d65a84e4c2d3847324cd7776` |
-| CounterStrikeSharp 1.0.378, including runtime | [counterstrikesharp-with-runtime-linux-1.0.378.zip](https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.378/counterstrikesharp-with-runtime-linux-1.0.378.zip) | `b7fcbd99619ab17e32b07a6af2bd5179d83e2c7a4c045e33cbd11e5492c87b7d` |
+| Metamod 2.0 build 1494 | [mmsource-2.0.0-git1494-linux.tar.gz](https://github.com/alliedmodders/metamod-source/releases/download/2.0.0.1494/mmsource-2.0.0-git1494-linux.tar.gz) | `5f9bd83abd8a3188e048c1c6ff6c4e8fee50ec2e982f6dd277262c3e8c5b7881` |
+| CounterStrikeSharp 1.0.381, including runtime | [counterstrikesharp-with-runtime-linux-1.0.381.zip](https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.381/counterstrikesharp-with-runtime-linux-1.0.381.zip) | `3de07c58ebc152dc4121e45c6cd58622566df2146ae6ccf134f6b44aa339782a` |
 | Original MatchZy 0.9.2, plugin only | [MatchZy-0.9.2.zip](https://github.com/shobhit-pathak/MatchZy/releases/download/0.9.2/MatchZy-0.9.2.zip) | `8618294d1cfd1f951eeedc2e0b97b0780435cc62df9f9b0afe6738900ea71d88` |
 
 Hashes come from GitHub's release-asset metadata and all three archives were
@@ -22,15 +24,15 @@ hashed locally. Their Linux loader paths and .NET runtime metadata were
 inspected without executing the plugins. MatchZy's
 [project at 0.9.2](https://github.com/shobhit-pathak/MatchZy/blob/0.9.2/MatchZy.csproj)
 targets .NET 10 and references CounterStrikeSharp.API 1.0.376.
-[CounterStrikeSharp's pinned instructions](https://github.com/roflmuffin/CounterStrikeSharp/blob/v1.0.378/docfx/docs/guides/getting-started.md)
+[CounterStrikeSharp's pinned instructions](https://github.com/roflmuffin/CounterStrikeSharp/blob/v1.0.381/docfx/docs/guides/getting-started.md)
 require Metamod **2.x build 1467 or newer** and recommend the bundled runtime.
 Metamod's latest stable 1.12 release does not satisfy that requirement.
 The host may also need ICU and the usual game runtime libraries.
 
 Original [MatchZy 0.9.2 is MIT](https://github.com/shobhit-pathak/MatchZy/blob/0.9.2/LICENSE).
 [Metamod uses the zLib/libpng license](https://github.com/alliedmodders/metamod-source/blob/master/LICENSE.txt).
-[CounterStrikeSharp 1.0.378 uses GPLv3 with an MIT exception for plugins,
-extensions and software referencing published .NET packages](https://github.com/roflmuffin/CounterStrikeSharp/blob/v1.0.378/LICENSE).
+[CounterStrikeSharp 1.0.381 uses GPLv3 with an MIT exception for plugins,
+extensions and software referencing published .NET packages](https://github.com/roflmuffin/CounterStrikeSharp/blob/v1.0.381/LICENSE).
 That exception does not relicense its core. Archives also contain runtime and
 third-party libraries with their own terms. Clutchbase does not vendor or
 redistribute these binaries; review bundled notices and source obligations
@@ -38,6 +40,15 @@ before distributing an image containing them. No restricted Auto-Tournament or
 Ready Up dependency is involved.
 
 ## Configure a stopped instance
+
+**Install plugins** in a server's Updates section, or
+`clutchbase-host reporter --install NAME`, performs steps 3 and 5 and the copy in step 4 below on a
+stopped instance: it downloads only the missing archives from the URLs above,
+checks their SHA-256, extracts regular files into `server/game/csgo/` (keeping
+existing `cfg/`, `configs/` and `metaplugins.ini` files), adds the Metamod
+search path and creates `core.json` from CounterStrikeSharp's example, with
+`FollowCS2ServerGuidelines` false only when the server applies player skins. An
+existing `core.json` is not changed. The steps below are the manual equivalent.
 
 1. Stop the game through its current controller, wait until it is stopped, then
    stop the linked agent. The CLI refuses changes while an agent holds its lease.
@@ -58,6 +69,10 @@ Ready Up dependency is involved.
    `server/game/csgo/addons/counterstrikesharp/plugins/ClutchbaseAccess/`.
    Run `make build` and keep `clutchbase-guard` beside the host and agent binaries.
    The whitelist command copies this watchdog into the private instance directory.
+   Only on a private friends' server where you turned on "Apply player skins":
+   set `"FollowCS2ServerGuidelines": false` in
+   `addons/counterstrikesharp/configs/core.json`. Valve's server rules forbid
+   giving players items they do not own; Steam can ban the server's GSLT for it.
 5. In `server/game/csgo/gameinfo.gi`, insert `Game csgo/addons/metamod` inside
    `SearchPaths`, immediately after `Game_LowViolence csgo_lv`, following the
    CounterStrikeSharp instructions. Tabs and spaces are accepted. SteamCMD can

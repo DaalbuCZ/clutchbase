@@ -29,6 +29,7 @@ type Managed struct {
 	gameUpdateStatus string
 	gameUpdateError  string
 	restartStopReady bool
+	passwordChangeID string
 }
 
 func (m *Managed) Status(ctx context.Context) protocol.Report {
@@ -46,6 +47,7 @@ func (m *Managed) Status(ctx context.Context) protocol.Report {
 	}
 	report.WhitelistHash = m.whitelistHash
 	report.AppliedPreset = m.appliedPreset
+	report.PasswordChangeID = m.passwordChangeID
 	report.LogTail = m.Manager.LogTail(m.Name)
 	report.ReporterUpdateID = m.reporterID
 	report.ReporterUpdateStatus = m.reporterStatus
@@ -53,6 +55,9 @@ func (m *Managed) Status(ctx context.Context) protocol.Report {
 	report.GameUpdateID = m.gameUpdateID
 	report.GameUpdateStatus = m.gameUpdateStatus
 	report.GameUpdateError = m.gameUpdateError
+	if report.State == "running" {
+		report.SkinsHash, report.SkinsError = m.Manager.SkinsStatus(m.Name)
+	}
 	if m.installError != nil {
 		report.State = "error"
 		report.Error = m.installError.Error()
@@ -71,6 +76,9 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	}
 	if desired.Preset != nil && !protocol.ValidPreset(*desired.Preset) {
 		return errors.New("unsupported preset")
+	}
+	if (desired.Hostname != "" && !protocol.ValidHostname(desired.Hostname)) || (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
+		return errors.New("backend returned invalid server settings")
 	}
 	if desired.LiveMode != nil && (!protocol.ValidCommandID(desired.LiveMode.ID) || (desired.LiveMode.Mode != "match" && desired.LiveMode.Mode != "practice")) {
 		return errors.New("backend returned an invalid live mode action")
@@ -104,6 +112,9 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	if in.Port != desired.Port {
 		return errors.New("registered port differs from local instance; register the correct game port")
 	}
+	if err := m.Manager.SyncSkins(m.Name, desired.Skins); err != nil {
+		return err
+	}
 	if _, phase, err := m.Manager.RestartFence(m.Name); err == nil && (phase == "stopping" || phase == "stopped" || phase == "starting") && desired.State == "running" {
 		return errors.New("pending restart requires an explicit matching start command")
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -112,7 +123,7 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 	if desired.State == "stopped" {
 		m.installError = nil
 		if m.cancel != nil {
-			if m.installKind == "game-update" {
+			if m.installKind == "game-update" || m.installKind == "reporter" {
 				return nil
 			}
 			m.cancel()
@@ -122,18 +133,7 @@ func (m *Managed) Apply(ctx context.Context, desired protocol.Desired) error {
 			return m.updateGame(ctx, desired.GameUpdate.ID)
 		}
 		if desired.ReporterUpdate != nil {
-			command := desired.ReporterUpdate
-			if m.reporterID == command.ID && m.reporterHash != command.Hash {
-				m.reporterStatus, m.reporterError = "failed", "Reporter update ID was reused"
-				return nil
-			}
-			m.reporterID, m.reporterHash = command.ID, command.Hash
-			if err := m.Manager.UpdateReporter(ctx, m.Name, command.Hash); err != nil {
-				m.reporterStatus, m.reporterError = "failed", err.Error()
-			} else {
-				m.reporterStatus, m.reporterError = "complete", ""
-			}
-			return nil
+			return m.updateReporter(ctx, *desired.ReporterUpdate)
 		}
 		if err := m.Manager.Stop(ctx, m.Name); err != nil {
 			return err
@@ -222,6 +222,9 @@ func (m *Managed) applyRestart(ctx context.Context, desired protocol.Desired, co
 	}
 	if desired.Preset != nil && !protocol.ValidPreset(*desired.Preset) {
 		return errors.New("unsupported preset")
+	}
+	if (desired.Hostname != "" && !protocol.ValidHostname(desired.Hostname)) || (desired.Settings != nil && !desired.Settings.Valid()) || (desired.PasswordChange != nil && (!desired.PasswordChange.Valid() || desired.Settings == nil)) {
+		return errors.New("backend returned invalid server settings")
 	}
 	if desired.Whitelist != nil {
 		if err := protocol.ValidateWhitelist(*desired.Whitelist); err != nil {
@@ -370,6 +373,42 @@ func (m *Managed) updateGame(ctx context.Context, id string) error {
 	}()
 	return nil
 }
+
+// updateReporter installs the plugin stack and reporter in the background,
+// since a missing stack is downloaded first. The result is reported once the
+// command finishes; an interrupted command runs again.
+func (m *Managed) updateReporter(ctx context.Context, command protocol.ReporterUpdate) error {
+	if m.reporterID == command.ID {
+		if m.reporterHash != command.Hash {
+			m.reporterStatus, m.reporterError = "failed", "Reporter update ID was reused"
+		}
+		return nil
+	}
+	job, cancel := context.WithCancel(ctx)
+	m.cancel, m.installKind, m.done = cancel, "reporter", make(chan struct{})
+	done := m.done
+	go func() {
+		err := m.Manager.UpdateReporter(job, m.Name, command.Hash)
+		cancel()
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.cancel, m.installKind = nil, ""
+		if !errors.Is(err, context.Canceled) {
+			m.reporterID, m.reporterHash = command.ID, command.Hash
+			if err != nil {
+				m.reporterStatus, m.reporterError = "failed", err.Error()
+				if len(m.reporterError) > 200 {
+					m.reporterError = m.reporterError[:200]
+				}
+			} else {
+				m.reporterStatus, m.reporterError = "complete", ""
+			}
+		}
+		close(done)
+	}()
+	return nil
+}
+
 func (m *Managed) Close() {
 	m.mu.Lock()
 	cancel, done := m.cancel, m.done
@@ -396,6 +435,24 @@ func (m *Managed) syncWhitelist(ctx context.Context, desired protocol.Desired) e
 }
 
 func (m *Managed) syncPreset(ctx context.Context, desired protocol.Desired) error {
+	if desired.Hostname != "" {
+		if err := m.Manager.SyncHostname(m.Name, desired.Hostname); err != nil {
+			return err
+		}
+	}
+	if desired.Settings != nil {
+		var password *string
+		if desired.PasswordChange != nil {
+			password = &desired.PasswordChange.Password
+		}
+		stored, err := m.Manager.SyncConfig(ctx, m.Name, *desired.Settings, password)
+		if err != nil {
+			return err
+		}
+		if stored && desired.PasswordChange != nil {
+			m.passwordChangeID = desired.PasswordChange.ID
+		}
+	}
 	m.appliedPreset = nil
 	if desired.Preset == nil {
 		return nil

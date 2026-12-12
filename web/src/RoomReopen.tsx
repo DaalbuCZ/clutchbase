@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Confirmation } from "./ui";
 import { request } from "./api";
 
 export function RoomReopen({ id, title, revision, allowed, connected, token }: { id: string; title: string; revision?: number; allowed: boolean; connected: boolean; token?: string }) {
@@ -20,12 +21,9 @@ export function RoomReopen({ id, title, revision, allowed, connected, token }: {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not reopen room"); }
     finally { setBusy(false); }
   }
-  return <div className="team-confirmation" aria-label={`Reopen ${title}`}>
-    {confirmation === null ? <button className="secondary" disabled={!connected || busy || revision == null} onClick={() => { setConfirmation(revision!); setError(""); }}>Reopen room</button> : <>
+  return <>
+    {confirmation === null ? <Button variant="secondary" disabled={!connected || busy || revision == null} onClick={() => { setConfirmation(revision!); setError(""); }}>Reopen room</Button> : <Confirmation label={`Reopen ${title}`} stale={stale && "The room or server changed. Cancel and review the current state."} error={error} actions={<><Button variant="secondary" disabled={!connected || busy || stale || submitted} onClick={() => void reopen()}>{busy ? "Reopening…" : "Confirm reopen"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setConfirmation(null); setSubmitted(false); setError(""); }}>Cancel</Button></>}>
       <p>{submitted ? "Reopen requested. Waiting for the room to update." : "Reopen this room? Everyone will need to ready up again."}</p>
-      {stale && <p className="error" role="alert">The room or server changed. Cancel and review the current state.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="heading-actions"><button className="secondary" disabled={!connected || busy || stale || submitted} onClick={() => void reopen()}>{busy ? "Reopening…" : "Confirm reopen"}</button><button className="secondary" disabled={busy} onClick={() => { setConfirmation(null); setSubmitted(false); setError(""); }}>Cancel</button></div>
-    </>}
-  </div>;
+    </Confirmation>}
+  </>;
 }
