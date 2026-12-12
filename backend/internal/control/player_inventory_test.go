@@ -21,7 +21,7 @@ const inventoryFixture = `{"success":1,"total_inventory_count":5,"more_items":0,
   {"category":"Type","internal_name":"CSGO_Type_Rifle"},{"category":"Weapon","internal_name":"weapon_ak47"},
   {"category":"Quality","internal_name":"strange"},{"category":"Exterior","localized_tag_name":"Field-Tested"},
   {"category":"Rarity","localized_tag_name":"Classified","color":"D32CE6"}]},
- {"classid":"2","instanceid":"0","market_hash_name":"★ Karambit | Doppler (Factory New)","tags":[
+ {"classid":"2","instanceid":"0","icon_url":"-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j--YXygED6_UZrMTzwcYeVdQ5vYF6E_1TslOq8gp68vs6ayXRmvHIm7SnfzRepwUYbo5oV8lY","market_hash_name":"★ Karambit | Doppler (Factory New)","tags":[
   {"category":"Type","internal_name":"CSGO_Type_Knife"},{"category":"Weapon","internal_name":"weapon_knife_karambit"},
   {"category":"Exterior","localized_tag_name":"Factory New"},{"category":"Rarity","localized_tag_name":"Covert","color":"url(x)"}]},
  {"classid":"3","instanceid":"0","market_hash_name":"★ Sport Gloves | Vice (Minimal Wear)","tags":[
@@ -41,7 +41,7 @@ func TestParseInventoryKeepsOnlyValidSkins(t *testing.T) {
 	if ak.AssetID != "100" || ak.Kind != "weapon" || ak.Weapon != "weapon_ak47" || !ak.StatTrak || ak.Exterior != "Field-Tested" || ak.Rarity != "Classified" || ak.RarityColor != "d32ce6" || ak.DefIndex != 7 || ak.PaintKit != 282 {
 		t.Fatalf("rifle: %+v", ak)
 	}
-	if knife := items[1]; knife.Kind != "knife" || knife.Weapon != "weapon_knife_karambit" || knife.RarityColor != "" || knife.PaintKit != 0 {
+	if knife := items[1]; knife.Kind != "knife" || knife.Weapon != "weapon_knife_karambit" || knife.RarityColor != "" || knife.PaintKit != 0 || !strings.HasPrefix(knife.Image, "-9a81dlWLw") || ak.Image != "" {
 		t.Fatalf("knife: %+v", knife)
 	}
 	if gloves := items[2]; gloves.Kind != "gloves" || gloves.Weapon != "sporty_gloves" || gloves.DefIndex != 5030 || gloves.PaintKit != 10048 || gloves.Exterior != "Minimal Wear" {

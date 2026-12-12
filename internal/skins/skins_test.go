@@ -57,3 +57,31 @@ func TestAgentsAndKnifeIndexes(t *testing.T) {
 		t.Fatal("the default knife has no finishes to learn its index from")
 	}
 }
+
+func TestEveryCatalogueItemHasAnImage(t *testing.T) {
+	missing := []string{}
+	for _, f := range AllFinishes() {
+		if Image(f.Name) == "" {
+			missing = append(missing, f.Name)
+		}
+	}
+	for _, kind := range []string{Knife, Gloves} {
+		for _, f := range SpecialFinishes(kind) {
+			if Image(f.Name) == "" {
+				missing = append(missing, f.Name)
+			}
+		}
+	}
+	for _, a := range Agents() {
+		if Image(a.Name) == "" {
+			missing = append(missing, a.Name)
+		}
+	}
+	if len(missing) > 0 {
+		t.Fatalf("%d without an image, such as %q", len(missing), missing[0])
+	}
+	hash := Image("AK-47 | Redline")
+	if !KnownImage(hash) || ImageFor("StatTrak™ AK-47 | Redline (Field-Tested)", "Field-Tested") != hash || KnownImage("not-a-catalogue-image-at-all") || ValidImage("../../x") {
+		t.Fatal("image lookup")
+	}
+}

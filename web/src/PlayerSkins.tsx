@@ -1,16 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { APIError, request } from "./api";
 import { Button } from "./ui";
+import { ItemGrid, type ItemTile } from "./ItemImage";
 
-export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves" | "agent"; weapon?: string; team?: "ct" | "t"; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number };
+export type InventoryItem = { assetId: string; name: string; kind: "weapon" | "knife" | "gloves" | "agent"; weapon?: string; team?: "ct" | "t"; exterior?: string; rarity?: string; rarityColor?: string; statTrak?: boolean; drop?: boolean; seed?: number; droppedAt?: string; image?: string };
 export type LoadoutEntry = { slot: string; label: string; team: "ct" | "t"; assetId: string; chosen: boolean };
-export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; drops?: InventoryItem[]; skinServers?: string[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number };
+export type PlayerInventory = { status: "" | "public" | "private" | "unavailable"; items: InventoryItem[]; drops?: InventoryItem[]; skinServers?: string[]; total: number; itemsAt: string | null; checkedAt: string | null; loadout: LoadoutEntry[]; loadoutRevision: number; dropsSeenAt?: string | null };
 
-const kindLabel = { knife: "Knife", gloves: "Gloves", agent: "Agent", weapon: "Weapon" };
-
-// The skin name without the exterior suffix, which has its own column.
-function skinName(item: InventoryItem): string {
+// The skin name without the exterior suffix, which is shown separately.
+export function skinName(item: InventoryItem): string {
   return item.exterior && item.name.endsWith(` (${item.exterior})`) ? item.name.slice(0, -item.exterior.length - 3) : item.name;
 }
 
@@ -37,13 +36,33 @@ function when(value: string | null): string {
   return value ? new Date(value).toLocaleString() : "";
 }
 
-export function PlayerSkins() {
+// A drop is new when it arrived after the player last looked at their drops.
+export function isNewDrop(item: InventoryItem, seenAt: string | null | undefined): boolean {
+  return !!item.drop && !!item.droppedAt && (!seenAt || Date.parse(item.droppedAt) > Date.parse(seenAt));
+}
+
+export function itemTile(item: InventoryItem, seenAt?: string | null): ItemTile {
+  const detail = item.drop ? item.kind === "agent" ? "Drop" : `0.0 float · pattern ${item.seed ?? "—"}` : [item.exterior, item.rarity].filter(Boolean).join(" · ");
+  const badges = [isNewDrop(item, seenAt) ? "New" : "", item.statTrak ? "StatTrak" : ""].filter(Boolean);
+  return { key: item.assetId, name: skinName(item), kind: item.kind, image: item.image, rarityColor: item.rarityColor, detail, badges };
+}
+
+// New drops stay marked while the page is open; opening it marks them seen.
+export function PlayerSkins({ onDropsSeen }: { onDropsSeen?: () => void }) {
   const [inventory, setInventory] = useState<PlayerInventory | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const seenAt = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
-    request<PlayerInventory>("", "/player/inventory").then((value) => { if (active) setInventory(value); }, (err) => { if (active) setError(err instanceof Error ? err.message : "Inventory unavailable"); });
+    request<PlayerInventory>("", "/player/inventory").then((value) => {
+      if (!active) return;
+      seenAt.current = value.dropsSeenAt ?? null;
+      setInventory(value);
+      if ((value.drops ?? []).some((item) => isNewDrop(item, value.dropsSeenAt))) {
+        request("", "/player/drops/seen", { method: "POST" }).then(() => onDropsSeen?.(), () => { /* The marker is cosmetic. */ });
+      }
+    }, (err) => { if (active) setError(err instanceof Error ? err.message : "Inventory unavailable"); });
     return () => { active = false; };
   }, []);
   async function refresh() {
@@ -95,26 +114,10 @@ export function PlayerSkins() {
           </tr>;
         })}</tbody>
       </table></div>}
-      {drops.length > 0 && <details><summary>Drops · {drops.length} skins</summary><div className="fleet-table-wrap"><table className="fleet-table">
-        <thead><tr><th>Skin</th><th>Float</th><th>Pattern</th><th>Rarity</th></tr></thead>
-        <tbody>{drops.map((item) => <tr key={item.assetId}>
-          <td>{item.name}</td>
-          <td>{item.kind === "agent" ? "—" : "0.0"}</td>
-          <td>{item.seed ?? "—"}</td>
-          <td><span className="status"><i aria-hidden="true" style={item.rarityColor ? { background: `#${item.rarityColor}` } : undefined} />{item.rarity}</span></td>
-        </tr>)}</tbody>
-      </table></div></details>}
-      {inventory.itemsAt && (inventory.items.length === 0 ? <p className="muted">No skins or agents in your inventory.</p> : <details><summary>Inventory · {inventory.items.length} skins</summary><div className="fleet-table-wrap"><table className="fleet-table">
-        <thead><tr><th>Skin</th><th>Type</th><th>Exterior</th><th>Rarity</th></tr></thead>
-        <tbody>{inventory.items.map((item) => <tr key={item.assetId}>
-          <td>{skinName(item)}</td>
-          <td>{kindLabel[item.kind]}</td>
-          <td>{item.exterior || "—"}</td>
-          <td>{item.rarity ? <span className="status"><i aria-hidden="true" style={item.rarityColor ? { background: `#${item.rarityColor}` } : undefined} />{item.rarity}</span> : "—"}</td>
-        </tr>)}</tbody>
-      </table></div></details>)}
-      {inventory.itemsAt && <p className="small muted">{inventory.items.length} skins from {inventory.total} inventory items.</p>}
-      {slots.length > 0 && <p className="small muted">{inventory.skinServers?.length ? `Your loadout is applied on ${inventory.skinServers.join(", ")}. A new agent shows from the next map.` : "No server you can join applies skins."}</p>}
+      {slots.length > 0 && <p className="small muted">{inventory.skinServers?.length ? `Your loadout is applied on ${inventory.skinServers.join(", ")}, also while you play. A new agent shows from the next map.` : "No server you can join applies skins."}</p>}
+      {drops.length + inventory.items.length > 0 && <ItemGrid label="Your items" items={[...drops.map((item) => itemTile(item, seenAt.current)), ...inventory.items.map((item) => itemTile(item))]} />}
+      {inventory.itemsAt && inventory.items.length === 0 && <p className="muted">No skins or agents in your inventory.</p>}
+      {inventory.itemsAt && <p className="small muted">{inventory.items.length} skins from {inventory.total} inventory items{drops.length > 0 ? `, and ${drops.length} drop${drops.length === 1 ? "" : "s"}` : ""}.</p>}
     </>}
   </section>;
 }

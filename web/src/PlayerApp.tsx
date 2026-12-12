@@ -172,6 +172,15 @@ export function PlayerApp() {
       .catch(() => { if (!cancelled) setError("The API is unavailable."); });
     return () => { cancelled = true; };
   }, [sessionAttempt]);
+  // Drops arrive when a match closes, so the count is read again then.
+  const [newDrops, setNewDrops] = useState(0);
+  const closedRooms = (snapshot?.matches || []).filter((match) => match.status === "closed").length;
+  useEffect(() => {
+    if (!identity?.steamId) { setNewDrops(0); return; }
+    let cancelled = false;
+    request<{ count: number }>("", "/player/drops/new").then((value) => { if (!cancelled) setNewDrops(value.count); }, () => { /* The badge is optional. */ });
+    return () => { cancelled = true; };
+  }, [identity?.steamId, closedRooms]);
   useEffect(() => {
     if (!identity?.steamId) return;
     return connectLive<PlayerWorkspace>("player", undefined,
@@ -332,7 +341,7 @@ export function PlayerApp() {
             <button className={`nav-item nav-button ${shownView === "schedule" ? "selected" : ""}`} aria-current={shownView === "schedule" ? "page" : undefined} onClick={() => setView("schedule")}>Schedule</button>
             <button className={`nav-item nav-button ${shownView === "stats" ? "selected" : ""}`} aria-current={shownView === "stats" ? "page" : undefined} onClick={() => setView("stats")}>My statistics</button>
             <button className={`nav-item nav-button ${shownView === "leaderboard" ? "selected" : ""}`} aria-current={shownView === "leaderboard" ? "page" : undefined} onClick={() => setView("leaderboard")}>Leaderboard</button>
-            <button className={`nav-item nav-button ${shownView === "skins" ? "selected" : ""}`} aria-current={shownView === "skins" ? "page" : undefined} onClick={() => setView("skins")}>Skins</button>
+            <button className={`nav-item nav-button ${shownView === "skins" ? "selected" : ""}`} aria-current={shownView === "skins" ? "page" : undefined} onClick={() => setView("skins")}>Skins{newDrops > 0 && <span className="nav-badge">{newDrops} new</span>}</button>
             <button className={`nav-item nav-button ${shownView === "reports" ? "selected" : ""}`} aria-current={shownView === "reports" ? "page" : undefined} onClick={() => setView("reports")}>My reports</button>
             <button className={`nav-item nav-button ${shownView === "access" ? "selected" : ""}`} aria-current={shownView === "access" ? "page" : undefined} onClick={() => setView("access")}>Access requests</button>
             <button className={`nav-item nav-button ${shownView === "profile" ? "selected" : ""}`} aria-current={shownView === "profile" ? "page" : undefined} onClick={() => setView("profile")}>Profile</button>
@@ -456,7 +465,7 @@ export function PlayerApp() {
           {identity?.steamId && shownView === "history" && <MatchHistory player />}
           {identity?.steamId && shownView === "stats" && <Statistics player />}
           {identity?.steamId && shownView === "leaderboard" && <Leaderboard player />}
-          {identity?.steamId && shownView === "skins" && <PlayerSkins key={identity.steamId} />}
+          {identity?.steamId && shownView === "skins" && <PlayerSkins key={identity.steamId} onDropsSeen={() => setNewDrops(0)} />}
           {identity?.steamId && shownView === "reports" && <Reports player />}
           {shownView === "access" && <PlayerAccessRequests key={`${identity?.steamId || "anonymous"}:${selectedEntityID}`} identity={identity} hostId={selectedEntityID} />}
           {identity?.steamId && shownView === "schedule" && <FixtureSchedule tournaments={snapshot?.tournaments || []} connected={live} loading={!snapshot} onOpen={(id) => setView("tournaments", id)} />}

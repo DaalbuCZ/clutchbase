@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { APIError, request } from "./api";
 import { Button } from "./ui";
+import { ItemImage } from "./ItemImage";
 import "./ServerDetail.css";
 
 // Gun rarities, then the specials; the server rolls them in this order.
@@ -11,11 +12,12 @@ export const rarityColor: Record<Rarity, string> = { consumer: "b0c3d9", industr
 const gunRarities = rarities.slice(0, 6);
 
 export type DropRules = { enabled: boolean; chance: number; guaranteeAfter: number; weeklyLimit: number; weights: Record<Rarity, number>; revision: number };
-type SkinDrop = { id: string; steamId: string; player: string; name: string; rarity: Rarity; matchId: string | null; gifted?: boolean; droppedAt: string };
+type SkinDrop = { id: string; steamId: string; player: string; name: string; rarity: Rarity; matchId: string | null; gifted?: boolean; droppedAt: string; image?: string };
 type DropsSnapshot = { rules: DropRules; recent: SkinDrop[] };
 type GiftKind = "knife" | "gloves" | "agent" | "weapon";
 type Catalogue = Record<GiftKind, string[]>;
-const giftKinds: [GiftKind, string][] = [["knife", "Knife"], ["gloves", "Gloves"], ["agent", "Agent"], ["weapon", "Gun skin"]];
+const giftKinds: [GiftKind, string][] = [["knife", "Knives"], ["gloves", "Gloves"], ["agent", "Agents"], ["weapon", "Gun skins"]];
+const pickerLimit = 60;
 
 const percent = (weight: number, total: number) => total > 0 ? `${(Math.round((weight / total) * 1000) / 10).toString()}%` : "—";
 
@@ -87,7 +89,7 @@ export function SkinDrops({ token, players }: { token: string; players: { steamI
         <thead><tr><th>Player</th><th>Skin</th><th>Rarity</th><th>Received</th></tr></thead>
         <tbody>{snapshot.recent.map((drop) => <tr key={drop.id}>
           <td>{drop.player}</td>
-          <td>{drop.name}{drop.gifted && <span className="muted"> · gift</span>}</td>
+          <td><span className="item-cell"><ItemImage item={drop} size="sm" /><span>{drop.name}{drop.gifted && <span className="muted"> · gift</span>}</span></span></td>
           <td><span className="status"><i aria-hidden="true" style={{ background: `#${rarityColor[drop.rarity]}` }} />{rarityLabel[drop.rarity]}</span></td>
           <td><time dateTime={drop.droppedAt}>{new Date(drop.droppedAt).toLocaleString()}</time></td>
         </tr>)}</tbody>
@@ -96,11 +98,13 @@ export function SkinDrops({ token, players }: { token: string; players: { steamI
   </section>;
 }
 
-// Administrators can give any knife, gloves, agent or gun skin from the catalogue.
+// Administrators can give any knife, gloves, agent or gun skin from the
+// catalogue, picked by type and search from pictures.
 function GiveSkin({ token, players, onGiven }: { token: string; players: { steamId: string; gameName: string }[]; onGiven: (snapshot: DropsSnapshot) => void }) {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [player, setPlayer] = useState("");
   const [kind, setKind] = useState<GiftKind>("knife");
+  const [search, setSearch] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
@@ -109,8 +113,8 @@ function GiveSkin({ token, players, onGiven }: { token: string; players: { steam
     request<Catalogue>(token, "/skin-drops/catalogue").then((value) => { if (active) setCatalogue(value); }, (err) => { if (active) setMessage({ error: true, text: err instanceof Error ? err.message : "The skin list is unavailable" }); });
     return () => { active = false; };
   }, [token]);
-  const options = catalogue?.[kind] ?? [];
-  const known = options.includes(name);
+  const words = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (catalogue?.[kind] ?? []).filter((option) => words.every((word) => option.toLocaleLowerCase().includes(word)));
   async function give() {
     setBusy(true); setMessage(null);
     try {
@@ -127,14 +131,18 @@ function GiveSkin({ token, players, onGiven }: { token: string; players: { steam
         <option value="">Choose a player</option>
         {players.map((p) => <option key={p.steamId} value={p.steamId}>{p.gameName || p.steamId}</option>)}
       </select></label>
-      <label>Type<select value={kind} disabled={busy} onChange={(event) => { setKind(event.target.value as GiftKind); setName(""); }}>
-        {giftKinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <label>Item<input list="gift-items" value={name} disabled={busy || !catalogue} placeholder={catalogue ? `${options.length} to choose from` : "Loading…"} onChange={(event) => setName(event.target.value)} /></label>
-      <datalist id="gift-items">{options.map((option) => <option key={option} value={option} />)}</datalist>
-      <div className="settings-actions"><Button variant="primary" type="submit" disabled={busy || !player || !known}>Give</Button></div>
+      <label>Search<input type="search" value={search} disabled={busy || !catalogue} placeholder={catalogue ? "Name or finish" : "Loading…"} onChange={(event) => setSearch(event.target.value)} /></label>
+      <div className="settings-actions"><Button variant="primary" type="submit" disabled={busy || !player || !name}>{name ? `Give ${name}` : "Give"}</Button></div>
     </div>
+    <div className="match-filter" role="group" aria-label="Item type">
+      {giftKinds.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value} disabled={busy} onClick={() => { setKind(value); setName(""); }}>{label}<span>{catalogue?.[value]?.length ?? 0}</span></button>)}
+    </div>
+    {catalogue && (matches.length === 0 ? <p className="muted">No items match the search.</p> : <ul className="item-picker" aria-label="Items">
+      {matches.slice(0, pickerLimit).map((option) => <li key={option}><button type="button" aria-pressed={name === option} disabled={busy} onClick={() => setName(option)}>
+        <ItemImage item={{ name: option }} />{option}
+      </button></li>)}
+    </ul>)}
     {message ? <p className={message.error ? "error" : "small muted"} role={message.error ? "alert" : "status"}>{message.text}</p>
-      : <p className="small muted">Gifts are 0.0 float, do not count towards the weekly limit, and replace the player's earlier drop of the same weapon, knife or glove type, or agent.</p>}
+      : <p className="small muted">{matches.length > pickerLimit ? `Showing ${pickerLimit} of ${matches.length}; search to narrow the list. ` : ""}Gifts are 0.0 float, do not count towards the weekly limit, and replace the player's earlier drop of the same weapon, knife or glove type, or agent.</p>}
   </form>;
 }

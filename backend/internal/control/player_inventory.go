@@ -53,6 +53,10 @@ type InventoryItem struct {
 	// Drop marks a Clutchbase skin dropped after a match: 0.0 float with Seed.
 	Drop bool `json:"drop,omitempty"`
 	Seed *int `json:"seed,omitempty"`
+	// DroppedAt is when a drop or gift arrived.
+	DroppedAt *time.Time `json:"droppedAt,omitempty"`
+	// Image is the Steam economy image path, served by /api/skin-images.
+	Image string `json:"image,omitempty"`
 }
 
 type playerInventory struct {
@@ -68,6 +72,8 @@ type playerInventory struct {
 	// Loadout is the effective choice per slot and team, from Items and Drops.
 	Loadout         []LoadoutEntry `json:"loadout"`
 	LoadoutRevision int64          `json:"loadoutRevision"`
+	// DropsSeenAt is when the player last looked at their drops.
+	DropsSeenAt *time.Time `json:"dropsSeenAt"`
 }
 
 type steamTag struct {
@@ -92,6 +98,7 @@ type steamInventoryPage struct {
 		InstanceID     string     `json:"instanceid"`
 		Name           string     `json:"name"`
 		MarketHashName string     `json:"market_hash_name"`
+		IconURL        string     `json:"icon_url"`
 		Tags           []steamTag `json:"tags"`
 	} `json:"descriptions"`
 }
@@ -120,6 +127,9 @@ func parseInventoryPage(page steamInventoryPage) []InventoryItem {
 	described := map[key]InventoryItem{}
 	for _, d := range page.Descriptions {
 		item := InventoryItem{Name: inventoryText(cmp.Or(d.MarketHashName, d.Name))}
+		if skins.ValidImage(d.IconURL) {
+			item.Image = d.IconURL
+		}
 		for _, tag := range d.Tags {
 			switch tag.Category {
 			case "Type":
@@ -224,9 +234,9 @@ func (a *API) readInventory(ctx context.Context, steamID string) (playerInventor
 		return inv, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `SELECT status,items,total,items_at,checked_at,loadout_revision,
+	err = tx.QueryRow(ctx, `SELECT status,items,total,items_at,checked_at,loadout_revision,drops_seen_at,
 		COALESCE((SELECT jsonb_agg(jsonb_build_object('team',team,'slot',slot,'assetId',asset_id)) FROM player_loadouts l WHERE l.steam_id=i.steam_id),'[]')
-		FROM player_inventories i WHERE steam_id=$1`, steamID).Scan(&inv.Status, &raw, &inv.Total, &inv.ItemsAt, &inv.CheckedAt, &inv.LoadoutRevision, &chosen)
+		FROM player_inventories i WHERE steam_id=$1`, steamID).Scan(&inv.Status, &raw, &inv.Total, &inv.ItemsAt, &inv.CheckedAt, &inv.LoadoutRevision, &inv.DropsSeenAt, &chosen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return inv, nil
 	}
@@ -236,6 +246,11 @@ func (a *API) readInventory(ctx context.Context, steamID string) (playerInventor
 	var choices []loadoutChoice
 	if err = json.Unmarshal(raw, &inv.Items); err != nil {
 		return inv, err
+	}
+	for i, item := range inv.Items {
+		if item.Image == "" { // Read before images were kept.
+			inv.Items[i].Image = skins.ImageFor(item.Name, item.Exterior)
+		}
 	}
 	if err = json.Unmarshal(chosen, &choices); err != nil {
 		return inv, err

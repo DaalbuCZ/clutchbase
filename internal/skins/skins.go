@@ -208,6 +208,48 @@ func Agents() []Agent {
 	return out
 }
 
+//go:embed images.json
+var imageTable []byte
+
+var imageHash = regexp.MustCompile(`^[A-Za-z0-9_-]{20,512}$`)
+
+// ValidImage accepts a Steam economy image path, the part of the image URL
+// after /economy/image/.
+func ValidImage(hash string) bool { return imageHash.MatchString(hash) }
+
+var images, knownImages = func() (map[string]string, map[string]bool) {
+	byName := map[string]string{}
+	if err := json.Unmarshal(imageTable, &byName); err != nil {
+		panic(err)
+	}
+	known := map[string]bool{}
+	for name, hash := range byName {
+		if !ValidImage(hash) {
+			delete(byName, name)
+			continue
+		}
+		known[hash] = true
+	}
+	return byName, known
+}()
+
+// Image is the Steam economy image path of a gun finish, knife, glove or
+// agent name, such as "AK-47 | Redline" or "★ Karambit | Doppler (Phase 2)".
+func Image(name string) string { return images[name] }
+
+// ImageFor finds the image of an inventory market name the way Lookup does.
+func ImageFor(marketName, exterior string) string {
+	name := marketName
+	if exterior != "" {
+		name = strings.TrimSuffix(name, " ("+exterior+")")
+	}
+	name = strings.Replace(name, "StatTrak™ ", "", 1)
+	return images[strings.TrimPrefix(name, "Souvenir ")]
+}
+
+// KnownImage reports whether an image path belongs to the catalogue.
+func KnownImage(hash string) bool { return knownImages[hash] }
+
 // Key is the per-player drop key of an agent: one drop per agent.
 func (a Agent) Key() string { return agentClass + strconv.Itoa(a.DefIndex) }
 

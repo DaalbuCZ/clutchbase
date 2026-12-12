@@ -498,6 +498,31 @@ test('management navigation shows the selected view, including empty views', asy
   } finally { await ui.finish(); }
 });
 
+test('management shows a player\'s drops and Steam items with pictures', async () => {
+  const requested = [];
+  const ui = await page('/manage#players', async (url) => {
+    requested.push(url);
+    if (url === '/api/players/76561198154367261/items') return response({ status: 'public', itemsAt: '2026-12-12T09:00:00Z',
+      drops: [{ assetId: 'd1', name: '★ Karambit | Fade', kind: 'knife', weapon: 'weapon_knife_karambit', drop: true, seed: 7, rarityColor: 'e4ae39', image: 'fade-image-path-from-the-catalogue' }],
+      items: [{ assetId: '9', name: "'Blueberries' Buckshot | NSWC SEAL", kind: 'agent', team: 'ct', rarity: 'Exceptional' }] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token'); await ui.render();
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot({ capturedAt: '2026-12-12T10:00:00Z', hosts: [], machines: [], matches: [], maps: [], players: [{ steamId: '76561198154367261', gameName: 'Alice' }] }); });
+    assert.equal(requested.length, 0, 'items load only when opened');
+    await act(async () => button('Items of Alice').click());
+    await act(async () => {});
+    assert.equal(button('Items of Alice').getAttribute('aria-expanded'), 'true');
+    const tiles = [...document.querySelectorAll('.item-grid li')].map((tile) => tile.textContent);
+    assert.deepEqual(tiles, ['★ Karambit | Fade0.0 float · pattern 7Drop', "'Blueberries' Buckshot | NSWC SEALExceptional"]);
+    assert.equal(document.querySelector('.item-grid img').getAttribute('src'), '/api/skin-images/fade-image-path-from-the-catalogue');
+    assert.match(document.body.textContent, /1 drop · 1 Steam skins read/);
+    await act(async () => button('Items of Alice').click());
+    assert.equal(document.querySelector('.item-grid'), null);
+  } finally { await ui.finish(); }
+});
+
 test('management copies SteamID and handles clipboard failure', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard');
   const copied = [];
@@ -1722,7 +1747,7 @@ test('player skins read the Steam inventory only on request', async () => {
     { slot: 'knife', label: 'Knife', team: 'ct', assetId: '2', chosen: false }, { slot: 'knife', label: 'Knife', team: 't', assetId: '2', chosen: false },
     { slot: 'weapon_ak47', label: 'AK-47', team: 'ct', assetId: '1', chosen: false }, { slot: 'weapon_ak47', label: 'AK-47', team: 't', assetId: '1', chosen: false }], items: [
     { assetId: '2', name: '★ Karambit | Doppler (Factory New)', kind: 'knife', weapon: 'weapon_knife_karambit', exterior: 'Factory New', rarity: 'Covert', rarityColor: 'eb4b4b' },
-    { assetId: '1', name: 'AK-47 | Redline (Field-Tested)', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Field-Tested' }] };
+    { assetId: '1', name: 'AK-47 | Redline (Field-Tested)', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Field-Tested', image: 'redline-image-path-from-steam' }] };
   const ui = await page('/play#skins', async (url, options) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/inventory') return response({ status: '', items: [], total: 0, itemsAt: null, checkedAt: null, loadout: [], loadoutRevision: 0 });
@@ -1739,9 +1764,15 @@ test('player skins read the Steam inventory only on request', async () => {
     assert.match(document.body.textContent, /read from your public Steam inventory/);
     await act(async () => button('Read Steam inventory').click());
     assert.equal(refreshes, 1);
-    const rows = [...document.querySelectorAll('details .fleet-table tbody tr')].map((row) => row.textContent);
-    assert.deepEqual(rows, ['★ Karambit | DopplerKnifeFactory NewCovert', 'AK-47 | RedlineWeaponField-Tested—']);
-    assert.match(document.body.textContent, /2 skins from 7 inventory items/);
+    const tiles = () => [...document.querySelectorAll('.item-grid li')].map((tile) => tile.textContent);
+    assert.deepEqual(tiles(), ['★ Karambit | DopplerFactory New · Covert', 'AK-47 | RedlineField-Tested']);
+    const images = [...document.querySelectorAll('.item-grid img')].map((image) => image.getAttribute('src'));
+    assert.deepEqual(images, ['/api/skin-images?name=%E2%98%85%20Karambit%20%7C%20Doppler', '/api/skin-images/redline-image-path-from-steam']);
+    await act(async () => button('Knives').click());
+    assert.deepEqual(tiles(), ['★ Karambit | DopplerFactory New · Covert']);
+    await act(async () => button('All').click());
+    assert.equal(tiles().length, 2);
+    assert.match(document.body.textContent, /2 skins from 7 inventory items\./);
     const ak = document.querySelector('select[aria-label="AK-47 skin for T"]');
     assert.equal(ak.value, 'auto');
     assert.match(ak.textContent, /Automatic · AK-47 \| Redline · Field-Tested/);
@@ -1753,28 +1784,50 @@ test('player skins read the Steam inventory only on request', async () => {
     await act(async () => button('Refresh from Steam').click());
     assert.match(document.body.textContent, /Your Steam inventory is private/);
     assert.equal(document.querySelector('.fleet-table'), null);
+    assert.equal(document.querySelector('.item-grid'), null);
   } finally { await ui.finish(); }
 });
 
-test('player skins offer match drops in the loadout', async () => {
-  const inventory = { status: '', total: 0, itemsAt: null, checkedAt: null, items: [], loadoutRevision: 1,
-    drops: [{ assetId: 'd4', name: 'AWP | Atheris', kind: 'weapon', weapon: 'weapon_awp', exterior: 'Factory New', rarity: 'Restricted', rarityColor: '8847ff', drop: true, seed: 412 }],
+test('player skins offer match drops in the loadout and mark new drops seen', async () => {
+  let seen = 0, newCount = 1;
+  const inventory = { status: '', total: 0, itemsAt: null, checkedAt: null, items: [], loadoutRevision: 1, dropsSeenAt: '2026-12-12T08:00:00Z',
+    drops: [{ assetId: 'd4', name: 'AWP | Atheris', kind: 'weapon', weapon: 'weapon_awp', exterior: 'Factory New', rarity: 'Restricted', rarityColor: '8847ff', drop: true, seed: 412, droppedAt: '2026-12-12T09:00:00Z' },
+      { assetId: 'd5', name: 'AK-47 | Slate', kind: 'weapon', weapon: 'weapon_ak47', exterior: 'Factory New', rarity: 'Mil-Spec Grade', drop: true, seed: 3, droppedAt: '2026-12-11T09:00:00Z' }],
     loadout: [{ slot: 'weapon_awp', label: 'AWP', team: 'ct', assetId: 'd4', chosen: false }, { slot: 'weapon_awp', label: 'AWP', team: 't', assetId: 'd4', chosen: false }] };
-  const ui = await page('/play#skins', async (url) => {
+  const ui = await page('/play#skins', async (url, options = {}) => {
     if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
     if (url === '/api/player/inventory') return response(inventory);
+    if (url === '/api/player/drops/new') return response({ count: newCount });
+    if (url === '/api/player/drops/seen' && options.method === 'POST') { seen++; newCount = 0; return new Response(null, { status: 204 }); }
     if (url === '/api/player/state') return response({ servers: [], matches: [] });
     throw new Error(`Unexpected fetch ${url}`);
   });
   try {
     await ui.render();
     await act(async () => {});
+    await act(async () => {});
+    assert.equal(seen, 1);
+    assert.equal(button('Skins').textContent, 'Skins');
     const awp = document.querySelector('select[aria-label="AWP skin for CT"]');
     assert.match(awp.textContent, /Automatic · AWP \| Atheris · 0\.0 float drop/);
     assert.ok([...awp.options].some((option) => option.value === 'd4'));
-    const rows = [...document.querySelectorAll('details .fleet-table tbody tr')].map((row) => row.textContent);
-    assert.deepEqual(rows, ['AWP | Atheris0.0412Restricted']);
+    const tiles = [...document.querySelectorAll('.item-grid li')].map((tile) => tile.textContent);
+    assert.deepEqual(tiles, ['AWP | Atheris0.0 float · pattern 412New', 'AK-47 | Slate0.0 float · pattern 3']);
     assert.match(document.body.textContent, /No server you can join applies skins/);
+  } finally { await ui.finish(); }
+});
+
+test('the Skins navigation shows how many drops are new', async () => {
+  const ui = await page('/play#servers', async (url) => {
+    if (url === '/api/player/session') return response({ steamId: '76561198154367261', steamEnabled: true, gameName: 'Friend' });
+    if (url === '/api/player/drops/new') return response({ count: 2 });
+    if (url === '/api/player/state') return response({ servers: [], matches: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    await ui.render();
+    await act(async () => {});
+    assert.equal(button('Skins').textContent, 'Skins2 new');
   } finally { await ui.finish(); }
 });
 
@@ -1798,7 +1851,7 @@ test('player agents are offered only to their own side', async () => {
     assert.deepEqual([...ct.options].map((option) => option.value), ['auto', '', '1']);
     assert.deepEqual([...t.options].map((option) => option.value), ['auto', '', '2']);
     assert.match(t.textContent, /Automatic · Sir Bloody Miami Darryl/);
-    assert.match(document.body.textContent, /Your loadout is applied on Friends\. A new agent shows from the next map\./);
+    assert.match(document.body.textContent, /Your loadout is applied on Friends, also while you play\. A new agent shows from the next map\./);
   } finally { await ui.finish(); }
 });
 
@@ -1858,12 +1911,18 @@ test('administrators give a player a knife from the catalogue', async () => {
     const form = document.querySelector('form[aria-label="Give a skin"]');
     const setValue = (element, value, event) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, value); element.dispatchEvent(new ui.window.Event(event, { bubbles: true })); };
     await act(async () => setValue(form.querySelector('select'), '76561198154367261', 'change'));
-    const item = form.querySelector('input[list="gift-items"]');
-    await act(async () => setValue(item, '★ Karambit | Fa', 'input'));
-    assert.equal(button('Give').disabled, true, 'only catalogue names can be given');
-    assert.deepEqual([...document.querySelectorAll('#gift-items option')].map((option) => option.value), ['★ Karambit', '★ Karambit | Fade']);
-    await act(async () => setValue(item, '★ Karambit | Fade', 'input'));
-    await act(async () => button('Give').click());
+    const picks = () => [...form.querySelectorAll('.item-picker button')].map((pick) => pick.textContent);
+    assert.equal(button('Give').disabled, true, 'only catalogue items can be given');
+    assert.deepEqual(picks(), ['★ Karambit', '★ Karambit | Fade']);
+    assert.equal(form.querySelector('.item-picker img').getAttribute('src'), '/api/skin-images?name=%E2%98%85%20Karambit');
+    await act(async () => setValue(form.querySelector('input[type="search"]'), 'kara fa', 'input'));
+    assert.deepEqual(picks(), ['★ Karambit | Fade']);
+    await act(async () => button('Gloves').click());
+    assert.deepEqual(picks(), []);
+    assert.match(form.textContent, /No items match the search/);
+    await act(async () => button('Knives').click());
+    await act(async () => form.querySelector('.item-picker button').click());
+    await act(async () => button('Give ★ Karambit | Fade').click());
     assert.deepEqual(gift, { steamId: '76561198154367261', kind: 'knife', name: '★ Karambit | Fade' });
     assert.match(document.body.textContent, /Gave ★ Karambit \| Fade to Ace\./);
     assert.match(document.body.textContent, /Ace★ Karambit \| Fade · gift★ Knife/);

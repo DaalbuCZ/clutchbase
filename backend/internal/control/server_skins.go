@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"clutchbase/internal/protocol"
@@ -30,12 +31,15 @@ type storedDrop struct {
 	Name     string `json:"name"`
 	Rarity   string `json:"rarity"`
 	Seed     int    `json:"seed"`
+	// DroppedAt is set where the drop list shows it.
+	DroppedAt *time.Time `json:"at,omitempty"`
 }
 
 func (d storedDrop) item() InventoryItem {
 	seed := d.Seed
 	item := InventoryItem{AssetID: "d" + strconv.FormatInt(d.ID, 10), Name: d.Name, Kind: cmp.Or(d.Kind, "weapon"), Weapon: d.Weapon, Exterior: "Factory New",
-		Rarity: rarityNames[d.Rarity], RarityColor: rarityColors[d.Rarity], DefIndex: d.DefIndex, PaintKit: d.Paint, Drop: true, Seed: &seed}
+		Rarity: rarityNames[d.Rarity], RarityColor: rarityColors[d.Rarity], DefIndex: d.DefIndex, PaintKit: d.Paint, Drop: true, Seed: &seed,
+		DroppedAt: d.DroppedAt, Image: skins.Image(d.Name)}
 	if item.Kind == skins.AgentDrop {
 		item.Weapon, item.Exterior, item.Seed = "", "", nil
 		if agent, ok := skins.AgentByName(d.Name); ok {

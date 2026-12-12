@@ -1189,7 +1189,7 @@ function ManagementApp() {
           </section>}
           {view === "players" && <section className="match-rooms" id="players" aria-labelledby="players-heading">
             <div className="page-heading"><h1 id="players-heading">Players</h1></div>
-            <PlayerDirectory players={players} servers={hosts} />
+            <PlayerDirectory players={players} servers={hosts} token={token} />
           </section>}
           {view === "teams" && <section className="match-rooms" aria-labelledby="teams-heading"><div className="page-heading"><h1 id="teams-heading">Teams</h1></div><p className="small muted">Captains manage their own teams from the public page. Invite codes expire after 24 hours; roster size is capped at five.</p>{snapshot ? <TeamDirectory teams={snapshot.teams || []} /> : <p role="status">Loading teams…</p>}</section>}
           {view === "access-requests" && <AccessRequests token={token} />}

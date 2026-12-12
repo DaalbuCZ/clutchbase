@@ -1,4 +1,4 @@
-// Command gen builds paintkits.json, finishes.json, specials.json and agents.json from
+// Command gen builds paintkits.json, finishes.json, specials.json, agents.json and images.json from
 // ByMykel/CSGO-API's skins.json and agents.json (MIT):
 //
 //	go run ./internal/skins/gen path/to/skins.json path/to/agents.json internal/skins
@@ -44,6 +44,7 @@ func main() {
 		Rarity struct {
 			ID string `json:"id"`
 		} `json:"rarity"`
+		Image string `json:"image"`
 	}
 	if err = json.Unmarshal(data, &source); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -69,6 +70,7 @@ func main() {
 		rarity := gunRarities[strings.TrimSuffix(strings.TrimPrefix(s.Rarity.ID, "rarity_"), "_weapon")]
 		if s.Category != nil && gunCategories[s.Category.ID] && rarity != "" && !seen[[2]int{kit.DefIndex, kit.Paint}] {
 			seen[[2]int{kit.DefIndex, kit.Paint}] = true
+			addImage(s.Name, s.Image)
 			finishes = append(finishes, skins.Finish{Name: s.Name, PaintKit: kit, Rarity: rarity})
 		}
 	}
@@ -130,6 +132,7 @@ func main() {
 		if f.Weapon == "" || seenSpecial[[2]int{f.DefIndex, f.Paint}] || !f.ValidSpecial() {
 			continue
 		}
+		addImage(name, s.Image)
 		seenSpecial[[2]int{f.DefIndex, f.Paint}] = true
 		specials = append(specials, f)
 	}
@@ -146,6 +149,38 @@ func main() {
 	out.WriteString("]\n")
 	write(filepath.Join(os.Args[3], "specials.json"), out.String())
 	writeAgents(os.Args[2], filepath.Join(os.Args[3], "agents.json"))
+	writeImages(filepath.Join(os.Args[3], "images.json"))
+}
+
+const imagePrefix = "https://community.akamai.steamstatic.com/economy/image/"
+
+// images maps the name of every gun finish, knife, glove and agent to its
+// Steam economy image path.
+var images = map[string]string{}
+
+func addImage(name, url string) {
+	if hash, ok := strings.CutPrefix(url, imagePrefix); ok && skins.ValidImage(hash) {
+		if _, seen := images[name]; !seen {
+			images[name] = hash
+		}
+	}
+}
+
+func writeImages(path string) {
+	names := make([]string, 0, len(images))
+	for name := range images {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	var out strings.Builder
+	out.WriteString("{\n")
+	for i, name := range names {
+		key, _ := json.Marshal(name)
+		value, _ := json.Marshal(images[name])
+		out.WriteString(string(key) + ":" + string(value) + separator(i, len(names)) + "\n")
+	}
+	out.WriteString("}\n")
+	write(path, out.String())
 }
 
 func writeAgents(source, path string) {
@@ -161,6 +196,7 @@ func writeAgents(source, path string) {
 		Team     struct {
 			ID string `json:"id"`
 		} `json:"team"`
+		Image string `json:"image"`
 	}
 	if err = json.Unmarshal(data, &list); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -175,6 +211,7 @@ func writeAgents(source, path string) {
 		if err == nil && agent.Valid() {
 			seen[a.Name]++
 			agents = append(agents, agent)
+			addImage(a.Name, a.Image)
 		}
 	}
 	agents = slices.DeleteFunc(agents, func(a skins.Agent) bool { return seen[a.Name] > 1 })

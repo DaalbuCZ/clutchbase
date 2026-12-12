@@ -509,6 +509,26 @@ result. A private CS2 update re-adds the Metamod search path when the server had
 it (shared installs already did). Not yet run against the real GitHub downloads
 on a fresh server.
 
+Item pictures and skin UI (implemented 2026-12-12): items show their Steam
+picture. Imported inventory items keep Steam's `icon_url`; gun finishes,
+knives, gloves and agents get theirs from `internal/skins/images.json` (2184
+names, generated with the other tables from the same ByMykel commit c571c74; a
+test requires a picture for every catalogue item). Browsers load pictures only
+from Clutchbase: `GET /api/skin-images/{path}` and `GET /api/skin-images?name=`
+are public, fetch a 128 px thumbnail from Steam's economy image CDN once (at
+most four at a time, 15 s timeout, 512 KiB, type taken from the bytes: PNG,
+JPEG or WebP) and keep it in `skin_images`. Only catalogue pictures and pictures
+of items in a stored inventory are fetched, so the endpoint is not an open
+proxy. The player Skins page shows drops and Steam items as one picture grid with
+All/Knives/Gloves/Agents/Guns tabs; drops that arrived after the player last
+opened the page are marked New and the Skins navigation shows how many
+(`GET /api/player/drops/new`, read again when a room closes; opening the page
+calls `POST /api/player/drops/seen`, stored as `player_inventories.drops_seen_at`).
+The gift form picks items from pictures with type tabs and a search (60 shown at
+a time). The recent drops table shows thumbnails, and the Players page opens a
+player's drops and last read Steam items (`GET /api/players/{steamId}/items`,
+administrators only).
+
 Byttorrent deployment (2026-12-11): the `clutchbase` Compose project on
 byttorrent was rebuilt from commit c41e354 after a private `pg_dump` backup;
 migrations ran and the existing servers, players and admin credential were

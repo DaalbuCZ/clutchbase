@@ -43,6 +43,7 @@ type SkinDrop struct {
 	MatchID   *string   `json:"matchId"`
 	Gifted    bool      `json:"gifted"`
 	DroppedAt time.Time `json:"droppedAt"`
+	Image     string    `json:"image,omitempty"`
 }
 
 // dropKinds are the weight keys in roll order: gun rarities, then specials.
@@ -313,7 +314,7 @@ func storeDrop(ctx context.Context, tx pgx.Tx, steamID string, matchID *string, 
 		return err
 	}
 	// The loadout gains a choice; an open loadout editor must refresh first.
-	_, err = tx.Exec(ctx, `INSERT INTO player_inventories(steam_id,refresh_started_at,loadout_revision) VALUES($1,'-infinity',1)
+	_, err = tx.Exec(ctx, `INSERT INTO player_inventories(steam_id,refresh_started_at,loadout_revision,drops_seen_at) VALUES($1,'-infinity',1,'-infinity')
 		ON CONFLICT(steam_id) DO UPDATE SET loadout_revision=player_inventories.loadout_revision+1`, steamID)
 	return err
 }
@@ -447,7 +448,7 @@ func recordWeaponStats(ctx context.Context, tx pgx.Tx, matchID string, players [
 func dropItems(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, steamID string) ([]InventoryItem, error) {
-	rows, err := q.Query(ctx, `SELECT id,kind,weapon,def_index,paint,name,rarity,seed FROM player_skin_drops WHERE steam_id=$1 ORDER BY name,id`, steamID)
+	rows, err := q.Query(ctx, `SELECT id,kind,weapon,def_index,paint,name,rarity,seed,dropped_at FROM player_skin_drops WHERE steam_id=$1 ORDER BY name,id`, steamID)
 	if err != nil {
 		return nil, err
 	}
@@ -455,7 +456,7 @@ func dropItems(ctx context.Context, q interface {
 	items := []InventoryItem{}
 	for rows.Next() {
 		var d storedDrop
-		if err = rows.Scan(&d.ID, &d.Kind, &d.Weapon, &d.DefIndex, &d.Paint, &d.Name, &d.Rarity, &d.Seed); err != nil {
+		if err = rows.Scan(&d.ID, &d.Kind, &d.Weapon, &d.DefIndex, &d.Paint, &d.Name, &d.Rarity, &d.Seed, &d.DroppedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, d.item())
@@ -485,6 +486,7 @@ func (a *API) skinDrops(w http.ResponseWriter, r *http.Request) {
 	recent, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (SkinDrop, error) {
 		var d SkinDrop
 		err := row.Scan(&d.ID, &d.SteamID, &d.Player, &d.Name, &d.Rarity, &d.MatchID, &d.Gifted, &d.DroppedAt)
+		d.Image = skins.Image(d.Name)
 		return d, err
 	})
 	if err != nil {
