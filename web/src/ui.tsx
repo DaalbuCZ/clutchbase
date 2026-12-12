@@ -1,4 +1,4 @@
-import { Fragment, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Fragment, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronRight, Crosshair, type LucideIcon } from "lucide-react";
 
 export { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, LogOut, Plus, X } from "lucide-react";
@@ -9,6 +9,20 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   icon?: LucideIcon;
   iconEnd?: LucideIcon;
 };
+
+type LinkButtonProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  variant?: ButtonProps["variant"];
+  size?: ButtonProps["size"];
+  icon?: ButtonProps["icon"];
+};
+
+// A link that looks like a button, for actions that leave the page.
+export function LinkButton({ variant = "secondary", size = "md", icon: Lead, className = "", children, ...rest }: LinkButtonProps) {
+  return <a className={`btn btn-${variant}${size === "sm" ? " btn-sm" : ""}${className ? ` ${className}` : ""}`} {...rest}>
+    {Lead && <Lead aria-hidden="true" className="icon" />}
+    {children}
+  </a>;
+}
 
 // One button for every action; the variant carries meaning, not the page it is on.
 export function Button({ variant = "secondary", size = "md", icon: Lead, iconEnd: Trail, className = "", children, type = "button", ...rest }: ButtonProps) {

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Play } from "lucide-react";
 import type { PlayerMatch, PlayerServer } from "./api";
-import { connection, matchRoomStatus } from "./api";
+import { connection, matchRoomStatus, steamConnect } from "./api";
 import { mapLabel } from "./AdminServerFleet";
-import { Button } from "./ui";
+import { Button, LinkButton } from "./ui";
 import "./AdminOperations.css";
 import "./PlayerJoin.css";
 
@@ -46,7 +46,8 @@ export function PlayerServerTable({ servers, rooms, live, onCopy, onRoom }: Serv
                 <td className="num has-value">{server.status === "running" && server.players != null && server.maxPlayers != null ? `${server.players}/${server.maxPlayers}` : "—"}</td>
                 <td>{room ? <button className="fleet-name" onClick={() => onRoom(room.id)}>{room.title}</button> : <span className="muted">—</span>}</td>
                 <td className="fleet-actions">
-                  <Button variant={server.canJoin ? "primary" : "secondary"} size="sm" icon={Copy} disabled={!live || !server.canJoin} onClick={() => onCopy(server)}>Copy join command</Button>
+                  {live && server.canJoin && <LinkButton variant="primary" size="sm" icon={Play} href={steamConnect(server)} aria-label={`Join ${server.name} in CS2`}>Join</LinkButton>}
+                  <Button variant="secondary" size="sm" icon={Copy} disabled={!live || !server.canJoin} onClick={() => onCopy(server)}>Copy join command</Button>
                 </td>
               </tr>
             );

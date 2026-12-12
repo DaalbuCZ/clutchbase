@@ -116,6 +116,46 @@ func (a *API) renameServer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// changeServerAddress sets the address players connect to, such as a LAN,
+// VPN or DNS name. It only changes what the dashboards show.
+func (a *API) changeServerAddress(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Revision *int64 `json:"revision"`
+		Address  string `json:"address"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.Address = strings.TrimSpace(in.Address)
+	if !validAddress(in.Address) {
+		fail(w, 400, "Provide a host name or IP address without a port")
+		return
+	}
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	h, ok := lockForSettings(ctx, w, tx, r.PathValue("id"), in.Revision)
+	if !ok {
+		return
+	}
+	if h.Removing {
+		fail(w, 409, "This server is being removed")
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE hosts SET address=$2,revision=revision+1 WHERE id=$1`, h.ID, in.Address); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // changeJoinPassword queues a password for the agent. The API keeps it only
 // until the agent confirms it; afterwards it is readable through the reveal flow.
 func (a *API) changeJoinPassword(w http.ResponseWriter, r *http.Request) {

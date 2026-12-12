@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, X } from "./ui";
+import { Button, LinkButton, ArrowLeft, ArrowRight, BrandMark, Check, Copy, Plus, Sequence, X } from "./ui";
 import { ChevronRight, Download, Play, RotateCw, Square } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
-import { APIError, connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
+import { APIError, connection, steamConnect, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, tournamentSeriesDecided, matchRoomStatus } from "./api";
 import type { Host, Machine, MatchRoom, Workspace } from "./api";
 import { connectLive } from "./live";
 import { PlayerApp } from "./PlayerApp";
@@ -13,6 +13,7 @@ import { Statistics } from "./Statistics";
 import { Leaderboard } from "./Leaderboard";
 import { Reports } from "./Reports";
 import { SkinDrops } from "./SkinDrops";
+import { ServerAddress } from "./ServerAddress";
 import { ServerSkins } from "./ServerSkins";
 import { MachineResources } from "./MachineResources";
 import { MachineStrip } from "./MachineStrip";
@@ -836,6 +837,7 @@ function ManagementApp() {
                       <div className="connection">
                         <code>connect {connection(host)}</code>
                         <Button variant="ghost" size="sm" icon={Copy} aria-label={`Copy connection for ${host.name}`} onClick={() => void copy(`connect ${connection(host)}`)}>Copy</Button>
+                        {state === "running" && <LinkButton variant="ghost" size="sm" icon={Play} href={steamConnect(host)} aria-label={`Join ${host.name} in CS2`}>Join</LinkButton>}
                       </div>
                       {state === "running" && !!host.playerNames?.length && <p className="small"><span className="muted">In game:</span> {host.playerNames.join(", ")}</p>}
                       {host.gameUpdateStatus === "pending" && <p className="small muted" role="status">{host.observedState === "stopped" ? "CS2 update requested. Waiting for the machine to finish." : "Stop requested. The CS2 update will start after the agent reports the server stopped."} Server changes are unavailable until the update finishes.</p>}
@@ -952,6 +954,7 @@ function ManagementApp() {
                       </>}
                       {serverSection === "setup" && <>
                       <ServerName host={host} disabled={unavailable || busy === host.id} onRename={(name, revision) => hostCommand(host, "/name", "PUT", { name, revision })} />
+                      <ServerAddress host={host} disabled={unavailable || busy === host.id} onSave={(address, revision) => hostCommand(host, "/address", "PUT", { address, revision })} />
                       {host.machineId && <ServerSettings host={host} gameModes={snapshot?.gameModes || []} profiles={snapshot?.serverProfiles || []} disabled={unavailable || busy === host.id}
                         onSave={(settings, revision) => hostCommand(host, "/settings", "PUT", { ...settings, revision })}
                         onPassword={(body, revision) => hostCommand(host, "/join-password", "POST", { ...body, revision })}

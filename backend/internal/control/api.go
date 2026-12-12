@@ -97,6 +97,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/hosts/{id}/mode", a.admin(a.changeLiveMode))
 	mux.HandleFunc("PUT /api/hosts/{id}/settings", a.admin(a.changeServerSettings))
 	mux.HandleFunc("PUT /api/hosts/{id}/name", a.admin(a.renameServer))
+	mux.HandleFunc("PUT /api/hosts/{id}/address", a.admin(a.changeServerAddress))
 	mux.HandleFunc("POST /api/server-profiles", a.admin(a.createServerProfile))
 	mux.HandleFunc("PUT /api/server-profiles/{id}", a.admin(a.updateServerProfile))
 	mux.HandleFunc("DELETE /api/server-profiles/{id}", a.admin(a.deleteServerProfile))

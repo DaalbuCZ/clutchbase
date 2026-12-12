@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BrandMark, Check, Copy, ExternalLink, LogOut, Sequence } from "./ui";
 import type { FormEvent } from "react";
-import { connection, newerSnapshot, request, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
+import { connection, newerSnapshot, request, steamConnect, presetName, presetStatus, tournamentMatchProgress, matchRoomStatus } from "./api";
 import type { PlayerMatch, PlayerServer, PlayerWorkspace, Tournament } from "./api";
 import { connectLive } from "./live";
 import { MatchHistory } from "./MatchHistory";
@@ -32,8 +32,8 @@ import { TournamentPicker } from "./TournamentPicker";
 import { TournamentStandings } from "./TournamentStandings";
 import { useView, viewHash } from "./view";
 import { JoinSteps, PlayerMatchTable, PlayerServerTable, joinSteps } from "./PlayerJoin";
-import { Button } from "./ui";
-import { ArrowLeft } from "lucide-react";
+import { Button, LinkButton } from "./ui";
+import { ArrowLeft, Play } from "lucide-react";
 import { PlayerSkins } from "./PlayerSkins";
 import { entryStatusLabel, formatLabel, tournamentStatusLabel, tournamentStatusState } from "./tournamentLabels";
 import { TournamentTeams } from "./TournamentTeams";
@@ -403,7 +403,7 @@ export function PlayerApp() {
                   {match.actions.load && <Button variant="primary" disabled={!live || busyMatch === match.id} onClick={() => void manageOwnRoom(match, "load")}>Load match</Button>}
                   {(match.actions.ready || match.actions.unready) && <Button variant={match.myReady ? "secondary" : "primary"} disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "ready")}>{busyMatch === match.id ? "Saving…" : match.myReady ? "Unready" : "Ready up"}</Button>}
                   {match.actions.switchSide && <Button disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "side")}>Switch sides</Button>}
-                  {match.joined && match.loadStatus === "complete" && !match.setupUnloaded && matchServer?.canJoin && <><code>connect {connection(matchServer)}</code><Button variant="primary" icon={Copy} disabled={!live} onClick={() => void copy(`connect ${connection(matchServer)}`)}>Copy connect command</Button></>}
+                  {match.joined && match.loadStatus === "complete" && !match.setupUnloaded && matchServer?.canJoin && <><code>connect {connection(matchServer)}</code>{live && <LinkButton variant="primary" icon={Play} href={steamConnect(matchServer)}>Join in CS2</LinkButton>}<Button variant="secondary" icon={Copy} disabled={!live} onClick={() => void copy(`connect ${connection(matchServer)}`)}>Copy connect command</Button></>}
                   {match.actions.leave && <Button variant="ghost" disabled={!live || busyMatch === match.id} onClick={() => void matchAction(match, "leave")}>Leave room</Button>}
                 </JoinSteps> : <p className="small muted" role="status">{matchNextStep(match, matchServer, live)}</p>}
                 {match.joined && match.loadBlockers && match.loadBlockers.length > 0 && <div className="match-preflight"><strong>Before loading</strong><ul>{loadBlockerLabels(match.loadBlockers).map((blocker, index) => <li key={index}>{blocker}</li>)}</ul></div>}

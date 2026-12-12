@@ -152,6 +152,11 @@ export function connection(host: Pick<Host, "address" | "port">): string {
   return `${host.address.includes(":") ? `[${host.address}]` : host.address}:${host.port}`;
 }
 
+// steamConnect opens CS2 and joins the server from a browser link.
+export function steamConnect(host: Pick<Host, "address" | "port">): string {
+  return `steam://connect/${connection(host)}`;
+}
+
 
 export type PlayerServer = {
   mode?: string;

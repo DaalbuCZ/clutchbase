@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -69,5 +70,48 @@ func TestRenameIsRevisionCheckedAndReachesTheAgentAsHostname(t *testing.T) {
 	}
 	if got := hostname(); got != "Friday crew night" {
 		t.Fatalf("desired hostname %q is not the sanitized name", got)
+	}
+}
+
+func TestConnectAddressIsRevisionChecked(t *testing.T) {
+	a := integrationAPI(t)
+	ctx := context.Background()
+	const id = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	if _, err := a.DB.Exec(ctx, `INSERT INTO hosts(id,name,address,port,token_hash) VALUES($1,'Host','10.0.0.2',27015,'')`, id); err != nil {
+		t.Fatal(err)
+	}
+	put := func(body string) int {
+		t.Helper()
+		req := httptest.NewRequest("PUT", "/api/hosts/"+id+"/address", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+a.AdminToken)
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		return w.Code
+	}
+	var start int64
+	if err := a.DB.QueryRow(ctx, `SELECT revision FROM hosts WHERE id=$1`, id).Scan(&start); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{`{"address":"100.89.5.109:27015","revision":%d}`, 400},
+		{`{"address":"bad host!","revision":%d}`, 400},
+		{`{"address":"cs3.example.com","revision":%d}`, 409},
+		{`{"address":" cs3.example.com ","revision":%d}`, 204},
+	} {
+		revision := start
+		if c.want == 409 {
+			revision = start + 7
+		}
+		if got := put(fmt.Sprintf(c.body, revision)); got != c.want {
+			t.Fatalf("%s: %d, want %d", c.body, got, c.want)
+		}
+	}
+	var address string
+	var revision int64
+	if err := a.DB.QueryRow(ctx, `SELECT address,revision FROM hosts WHERE id=$1`, id).Scan(&address, &revision); err != nil || address != "cs3.example.com" || revision != start+1 {
+		t.Fatalf("address %q revision %d %v", address, revision, err)
 	}
 }

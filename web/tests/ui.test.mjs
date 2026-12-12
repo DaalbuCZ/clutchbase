@@ -185,8 +185,10 @@ test('public server filters follow the current snapshot without losing the searc
     assert.equal(search.value, 'nuke');
     assert.match(document.body.textContent, /Friday/);
     assert.equal(button('Copy join command').disabled, false);
+    assert.equal(document.querySelector('a[href^="steam://connect/"]').getAttribute('href'), 'steam://connect/127.0.0.1:27015');
     await act(async () => ui.sockets[0].onclose());
     assert.equal(button('Copy join command').disabled, true);
+    assert.equal(document.querySelector('a[href^="steam://connect/"]'), null);
   } finally { await ui.finish(); }
 });
 
@@ -1593,6 +1595,36 @@ test('turning on server skins requires confirming the GSLT risk', async () => {
     assert.match(document.body.textContent, /the server plugin reported: Could not apply a skin: blocked/);
     await act(async () => box().click());
     assert.deepEqual(bodies.at(-1), { enabled: false, revision: 7 });
+  } finally { await ui.finish(); }
+});
+
+test('management sets the connect address and offers a Join link while running', async () => {
+  let body;
+  let current;
+  const ui = await page('/manage#servers?server=server', async (url, options) => {
+    if (url === '/api/hosts/server/address') { assert.equal(options.method, 'PUT'); body = JSON.parse(options.body); return new Response(null, { status: 204 }); }
+    if (url === '/api/state') return response(current);
+    throw new Error(`Unexpected fetch ${url}`);
+  });
+  try {
+    sessionStorage.setItem('clutchbase-token', 'test-admin-token');
+    await ui.render();
+    const host = { id:'server', name:'Friends', address:'127.0.0.1', port:27015, map:'de_mirage', activeMap:'de_mirage', desiredState:'running', observedState:'running', status:'running', online:true, driver:'managed', machineId:'machine', revision:4, whitelist:null, players:0, maxPlayers:10, actions:{ stop:true } };
+    const snapshot = (value, time) => ({ capturedAt:time, hosts:[value], machines:[], matches:[], players:[], maps:['de_mirage'], presets:[] });
+    current = snapshot(host, '2026-12-12T10:00:00Z');
+    await act(async () => { ui.sockets[0].open(); ui.sockets[0].snapshot(current); });
+    assert.equal(document.querySelector('a[href^="steam://connect/"]').getAttribute('href'), 'steam://connect/127.0.0.1:27015');
+    const input = () => document.querySelector('input[aria-label="Connect address for Friends"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(ui.window.HTMLInputElement.prototype, 'value').set.call(input(), ' play.example.net '); input().dispatchEvent(new ui.window.Event('input', { bubbles: true })); });
+    assert.match(document.body.textContent, /Players see connect play\.example\.net:27015/);
+    await act(async () => button('Save address').click());
+    assert.deepEqual(body, { address: 'play.example.net', revision: 4 });
+    current = snapshot({ ...host, address:'play.example.net', revision:5 }, '2026-12-12T10:00:01Z');
+    await act(async () => ui.sockets[0].snapshot(current));
+    assert.equal(input().value, 'play.example.net');
+    assert.equal(document.querySelector('a[href^="steam://connect/"]').getAttribute('href'), 'steam://connect/play.example.net:27015');
+    await act(async () => ui.sockets[0].snapshot(snapshot({ ...host, address:'play.example.net', revision:6, desiredState:'stopped', observedState:'stopped', status:'stopped' }, '2026-12-12T10:00:02Z')));
+    assert.equal(document.querySelector('a[href^="steam://connect/"]'), null);
   } finally { await ui.finish(); }
 });
 

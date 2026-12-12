@@ -276,6 +276,15 @@ name in game; a rename shows in game after the next start. The local instance
 name, unit and directory never change. Older agents ignore the field. Whether
 CS2 displays every Unicode name correctly is unverified.
 
+Connect details (implemented 2026-12-12): the server Setup section edits the
+connect address players see (an IP or host name without a port, such as a VPN
+or DNS name) with a revision-checked `PUT /api/hosts/{id}/address`, including
+while the server runs. The address is display-only; the agent never uses it.
+Running servers in management, joinable servers on `/play` and match rooms
+offer a Join link (`steam://connect/<address>:<port>`) next to the copied
+console command. The link opens CS2 through Steam; join passwords are not put
+in the link. Changing the port is not offered yet.
+
 Shared CS2 install (implemented 2026-12-07, opt-in): `--shared-install` makes
 the agent download CS2 once per machine root and build each instance from
 hardlinks, not symlinks, because CS2 locates game/csgo from its resolved
